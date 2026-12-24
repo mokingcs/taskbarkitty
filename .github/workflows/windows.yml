@@ -34,9 +34,9 @@ jobs:
           [Win]::Shot("$PWD\desktop.png")
           if ($p.HasExited) { throw "The cat ran away (exit code $($p.ExitCode))" }
           $cat = New-Object Win+RECT; $bar = New-Object Win+RECT
-          $h = [Win]::FindWindow($null, 'Taskbar Kitty')
+          $h = [Win]::FindWindow([NullString]::Value, 'Taskbar Kitty')
           if ($h -eq [IntPtr]::Zero) { throw 'No cat window' }
-          $t = [Win]::FindWindow('Shell_TrayWnd', $null)
+          $t = [Win]::FindWindow('Shell_TrayWnd', [NullString]::Value)
           if ($t -eq [IntPtr]::Zero) { throw 'This machine has no taskbar' }
           [void][Win]::GetWindowRect($h, [ref]$cat); [void][Win]::GetWindowRect($t, [ref]$bar)
           "Cat bottom: $($cat.B), taskbar top: $($bar.T), cat size: $($cat.R - $cat.L)x$($cat.B - $cat.T)"
