@@ -1,8 +1,8 @@
 # Taskbar Kitty
 
-A little cat, drawn hair by hair, that sits on top of the Windows 11 taskbar.
+A little tabby cat that sits on top of the Windows 11 taskbar.
 
-![Every pose in every coat](docs/poses.png)
+![Every pose with every hat](docs/poses.png)
 
 ## Install
 
@@ -16,9 +16,11 @@ There is nothing else to install. She doesn't need admin rights or the internet.
 
 - **Click** her to pet her.
 - **Drag** her to pick her up, then let go to drop or throw her. From high up she opens a little parachute and floats back down to the taskbar.
-- **Right-click** her, or her icon near the clock, for naps, walks, coat, size and quit. **Real tabby** is the most lifelike coat, modelled on a real cat.
+- **Right-click** her, or her icon near the clock, for naps, walks, hats, size and quit.
 
-Left alone she sits, watches the mouse, wanders, washes and sleeps. She hides while a game or video is full screen, and wears a Santa hat in December.
+Left alone she sits, wanders, washes and sleeps. She hides while a game or video is full screen.
+
+She has a Santa hat for winter, a straw hat for summer and a pumpkin for autumn. **By season** picks one for her, and she goes bareheaded in spring.
 
 She lives on the main screen, with the taskbar at the bottom.
 

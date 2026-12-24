@@ -11,11 +11,10 @@ namespace TaskbarKitty
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "TaskbarKitty";
 
-        public static int Coat { get { return Get("Coat", 0, Cat.Length - 1); } set { Set("Coat", value); } }
+        /// <summary>0 by season, 1 none, 2 winter, 3 summer, 4 autumn.</summary>
+        public static int Hat { get { return Get("Hat", 0, 4); } set { Set("Hat", value); } }
         /// <summary>0 small, 1 normal, 2 big.</summary>
         public static int Size { get { return Get("Size", 1, 2); } set { Set("Size", value); } }
-
-        static Coat[] Cat { get { return TaskbarKitty.Coat.All; } }
 
         public static bool StartWithWindows
         {

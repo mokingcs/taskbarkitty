@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/TaskbarKitty/Cat/*.cs" />
+    <EmbeddedResource Include="../../src/TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
   </ItemGroup>
 </Project>
