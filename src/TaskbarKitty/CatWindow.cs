@@ -24,7 +24,8 @@ namespace TaskbarKitty
         Rectangle screen;
         int floor, scale = 2;
         uint[] shown;
-        int shownX, shownY, shownScale;
+        int shownX, shownY;
+        (Pose, double, bool, int, int, int, bool, int) shownLook;
 
         bool pressed, dragging;
         Point pressedAt, lastMouse;
@@ -93,22 +94,20 @@ namespace TaskbarKitty
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
             var mouse = Cursor.Position;
             int lookX = Look(mouse.X - (x + w / 2), w), lookY = Look(mouse.Y - (y + h - CatArt.CatH * scale / 2), CatArt.CatH * scale);
-            // 12 pictures a second suits pixel art, and keeps the app close to idle.
+            // 12 pictures a second is enough for a cat, and keeps the app close to idle.
             double t = Math.Floor(brain.Time * 12) / 12;
-            uint[] px = art.Render(brain.Pose, t, brain.FaceLeft, lookX, lookY, Coat.All[coat], DateTime.Now.Month == 12);
-
-            if (shown != null && x == shownX && y == shownY && scale == shownScale && px.SequenceEqual(shown)) return;
-            shown = (uint[])px.Clone(); shownX = x; shownY = y; shownScale = scale;
+            // Drawing fur is the expensive part, so only do it when the picture really changes.
+            var look = (brain.Pose, t, brain.FaceLeft, lookX, lookY, coat, DateTime.Now.Month == 12, scale);
+            bool same = shown != null && look.Equals(shownLook);
+            if (same && x == shownX && y == shownY) return;
+            uint[] px = same ? shown : art.Render(brain.Pose, t, brain.FaceLeft, lookX, lookY, Coat.All[coat], look.Item7, scale);
+            if (shown != null && x == shownX && y == shownY && px.Length == shown.Length && px.SequenceEqual(shown)) { shownLook = look; return; }
+            shown = px; shownX = x; shownY = y; shownLook = look;
 
             using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
             {
                 var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-                var row = new int[w];
-                for (int py = 0; py < h; py++)
-                {
-                    for (int pxl = 0; pxl < w; pxl++) row[pxl] = unchecked((int)px[py / scale * CatArt.W + pxl / scale]);
-                    Marshal.Copy(row, 0, data.Scan0 + py * data.Stride, w);
-                }
+                Marshal.Copy(unchecked((int[])(object)px), 0, data.Scan0, px.Length);       // 32-bit rows have no padding
                 bmp.UnlockBits(data);
                 Native.Paint(Handle, bmp, x, y);
             }

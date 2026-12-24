@@ -9,17 +9,17 @@ using System.Linq;
 using System.Text;
 using TaskbarKitty;
 
-const int W = CatArt.W, H = CatArt.H;
+const int S = 3, W = CatArt.W * S, H = CatArt.H * S;      // S: screen pixels per cat unit in the pictures
 string outDir = args.Length > 0 ? args[0] : "preview";
 Directory.CreateDirectory(outDir);
 var art = new CatArt();
 void Check(bool ok, string what) { if (!ok) { Console.Error.WriteLine("FAIL: " + what); Environment.Exit(1); } Console.WriteLine("ok: " + what); }
 
-// --- art: her outline must reach the last pixel row, which sits on the taskbar's top edge
+// --- art: her paws must reach the last pixel row, which sits on the taskbar's top edge
 foreach (var coat in Coat.All)
     foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy })
         for (double t = 0; t < 5; t += 0.05)
-            if (!art.Render(pose, t, false, 0, 0, coat, true).Skip((H - 1) * W).Any(p => p != 0))
+            if (!art.Render(pose, t, false, 0, 0, coat, true, S).Skip((H - 1) * W).Any(p => p >> 24 > 100))
                 Check(false, $"{coat.Name} {pose} floats at t={t:0.00}");
 Check(true, "every grounded pose touches the taskbar in every frame");
 
@@ -63,27 +63,37 @@ foreach (var coat in Coat.All)
     foreach (var (pose, t, left, hat) in new[] {
         (Pose.Sit, 1.0, false, false), (Pose.Walk, 0.15, false, false), (Pose.Walk, 0.5, true, false), (Pose.Sleep, 1.0, false, false),
         (Pose.Groom, 0.2, false, false), (Pose.Happy, 0.6, false, false), (Pose.Held, 0.3, false, false), (Pose.Parachute, 0.05, false, false), (Pose.Parachute, 1.0, false, true), (Pose.Sit, 0.5, false, true), (Pose.Sleep, 1.0, true, true) })
-        cells.Add((uint[])art.Render(pose, t, left, 0, 0, coat, hat).Clone());
-int cols = 11, rows = Coat.All.Length, S = 3, bar = 4;
-int sw = cols * W * S, sh = rows * (H + bar) * S;
+        cells.Add(art.Render(pose, t, left, 0, 0, coat, hat, S));
+int cols = 11, rows = Coat.All.Length, bar = 12;
+int sw = cols * W, sh = rows * (H + bar);
 var sheet = new uint[sw * sh];
 for (int y = 0; y < sh; y++)
     for (int x = 0; x < sw; x++)
     {
-        int cy = y / S % (H + bar), p = y / S / (H + bar) * cols + x / S / W;
-        uint c = cy < H ? cells[p][cy * W + x / S % W] : 0xFF202634;
-        sheet[y * sw + x] = c != 0 ? c : 0xFF7FB2E0;
+        int cy = y % (H + bar);
+        sheet[y * sw + x] = cy < H ? OnTop(cells[y / (H + bar) * cols + x / W][cy * W + x % W], 0xFF7FB2E0) : 0xFF202634;
     }
 File.WriteAllBytes(Path.Combine(outDir, "poses.png"), Png(sheet, sw, sh));
 
 // --- icon: her head, cropped square
 if (args.Length > 1)
 {
-    var img = art.Render(Pose.Sit, 1, false, 0, 0, Coat.All[0], false);
     var pngs = new[] { 1, 2, 8 }.Select(k =>
     {
-        int n = 32 * k; var o = new uint[n * n];
-        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) o[y * n + x] = img[(y / k + 4 + CatArt.Sky) * W + x / k + 11];
+        const int crop = 24, left = 17, top = 3;        // cat units; 24 * 4 / 3 = 32
+        int n = 32 * k, big = Math.Max(4, 4 * k); var o = new uint[n * n];
+        var img = art.Render(Pose.Sit, 1, false, 0, 0, Coat.All[0], false, big);
+        int step = crop * big / n;                      // 3 pixels drawn for each icon pixel
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+        {
+            double a = 0, r = 0, g = 0, b = 0;
+            for (int j = 0; j < step * step; j++)
+            {
+                uint p = img[((top + CatArt.Sky) * big + y * step + j / step) * CatArt.W * big + left * big + x * step + j % step];
+                double q = p >> 24; a += q; r += q * (p >> 16 & 255); g += q * (p >> 8 & 255); b += q * (p & 255);
+            }
+            if (a > 0) o[y * n + x] = (uint)(a / step / step) << 24 | (uint)(r / a) << 16 | (uint)(g / a) << 8 | (uint)(b / a);
+        }
         return (n, data: Png(o, n, n));
     }).ToArray();
     using var w = new BinaryWriter(File.Create(args[1]));
@@ -95,6 +105,13 @@ if (args.Length > 1)
         w.Write(data.Length); w.Write(off); off += data.Length;
     }
     foreach (var (_, data) in pngs) w.Write(data);
+}
+
+static uint OnTop(uint c, uint under)
+{
+    uint a = c >> 24, o = 0xFF000000;
+    for (int s = 0; s < 24; s += 8) o |= ((c >> s & 255) * a + (under >> s & 255) * (255 - a)) / 255 << s;
+    return o;
 }
 
 static byte[] Png(uint[] argb, int w, int h)
