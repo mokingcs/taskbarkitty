@@ -17,7 +17,7 @@ namespace TaskbarKitty
         readonly NotifyIcon tray;
         readonly ContextMenuStrip menu = new ContextMenuStrip();
 
-        int coat = Settings.Coat, size = Settings.Size;
+        int hat = Settings.Hat, size = Settings.Size;
         double lastTick, lastOnTop;
         bool placed, hidden;
 
@@ -25,7 +25,7 @@ namespace TaskbarKitty
         int floor, scale = 2;
         uint[] shown;
         int shownX, shownY;
-        (Pose, double, bool, int, int, int, bool, int) shownLook;
+        (Pose, double, bool, Hat, int) shownLook;
 
         bool pressed, dragging;
         Point pressedAt, lastMouse;
@@ -92,15 +92,13 @@ namespace TaskbarKitty
         void Draw(int w, int h)
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
-            var mouse = Cursor.Position;
-            int lookX = Look(mouse.X - (x + w / 2), w), lookY = Look(mouse.Y - (y + h - CatArt.CatH * scale / 2), CatArt.CatH * scale);
             // 12 pictures a second is enough for a cat, and keeps the app close to idle.
             double t = Math.Floor(brain.Time * 12) / 12;
-            // Drawing fur is the expensive part, so only do it when the picture really changes.
-            var look = (brain.Pose, t, brain.FaceLeft, lookX, lookY, coat, DateTime.Now.Month == 12, scale);
+            Hat wear = hat == 0 ? Season.HatFor(DateTime.Now) : (Hat)(hat - 1);
+            var look = (brain.Pose, t, brain.FaceLeft, wear, scale);        // only redraw when the picture really changes
             bool same = shown != null && look.Equals(shownLook);
             if (same && x == shownX && y == shownY) return;
-            uint[] px = same ? shown : art.Render(brain.Pose, t, brain.FaceLeft, lookX, lookY, Coat.All[coat], look.Item7, scale);
+            uint[] px = same ? shown : art.Render(brain.Pose, t, brain.FaceLeft, wear, scale);
             if (shown != null && x == shownX && y == shownY && px.Length == shown.Length && px.SequenceEqual(shown)) { shownLook = look; return; }
             shown = px; shownX = x; shownY = y; shownLook = look;
 
@@ -112,8 +110,6 @@ namespace TaskbarKitty
                 Native.Paint(Handle, bmp, x, y);
             }
         }
-
-        static int Look(int distance, int near) { return distance > near ? 1 : distance < -near ? -1 : 0; }
 
         // ---- mouse: click to pet, drag to pick her up ----
 
@@ -186,7 +182,7 @@ namespace TaskbarKitty
                 brain.WalkTo(brain.X > middle ? screen.Left + screen.Width * 0.15 : screen.Left + screen.Width * 0.75);
             });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Choices("Coat", Coat.All.Select(c => c.Name).ToArray(), () => coat, i => Settings.Coat = coat = i));
+            menu.Items.Add(Choices("Hat", new[] { "By season", "No hat", "Winter", "Summer", "Autumn" }, () => hat, i => Settings.Hat = hat = i));
             menu.Items.Add(Choices("Size", new[] { "Small", "Normal", "Big" }, () => size, i => Settings.Size = size = i));
             var start = new ToolStripMenuItem("Start with Windows");
             start.Click += (s, e) => Settings.StartWithWindows = !Settings.StartWithWindows;

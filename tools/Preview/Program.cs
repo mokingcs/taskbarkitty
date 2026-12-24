@@ -16,11 +16,12 @@ var art = new CatArt();
 void Check(bool ok, string what) { if (!ok) { Console.Error.WriteLine("FAIL: " + what); Environment.Exit(1); } Console.WriteLine("ok: " + what); }
 
 // --- art: her paws must reach the last pixel row, which sits on the taskbar's top edge
-foreach (var coat in Coat.All)
+var hats = new[] { Hat.None, Hat.Winter, Hat.Summer, Hat.Autumn };
+foreach (var hat in hats)
     foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy })
-        for (double t = 0; t < 5; t += 0.05)
-            if (!art.Render(pose, t, false, 0, 0, coat, true, S).Skip((H - 1) * W).Any(p => p >> 24 > 100))
-                Check(false, $"{coat.Name} {pose} floats at t={t:0.00}");
+        for (double t = 0; t < (pose == Pose.Sleep ? 50 : 5); t += pose == Pose.Sleep ? 0.5 : 0.05)
+            if (!art.Render(pose, t, false, hat, S).Skip((H - 1) * W).Any(p => p >> 24 > 100))
+                Check(false, $"{hat} {pose} floats at t={t:0.00}");
 Check(true, "every grounded pose touches the taskbar in every frame");
 
 // --- behaviour: an hour or so of cat life
@@ -59,12 +60,12 @@ Check(brain.Feet == 1078, "follows an auto-hiding taskbar");
 
 // --- contact sheet
 var cells = new List<uint[]>();
-foreach (var coat in Coat.All)
-    foreach (var (pose, t, left, hat) in new[] {
-        (Pose.Sit, 1.0, false, false), (Pose.Walk, 0.15, false, false), (Pose.Walk, 0.5, true, false), (Pose.Sleep, 1.0, false, false),
-        (Pose.Groom, 0.2, false, false), (Pose.Happy, 0.6, false, false), (Pose.Held, 0.3, false, false), (Pose.Parachute, 0.05, false, false), (Pose.Parachute, 1.0, false, true), (Pose.Sit, 0.5, false, true), (Pose.Sleep, 1.0, true, true) })
-        cells.Add(art.Render(pose, t, left, 0, 0, coat, hat, S));
-int cols = 11, rows = Coat.All.Length, bar = 12;
+foreach (var hat in hats)
+    foreach (var (pose, t, left) in new[] {
+        (Pose.Sit, 1.0, false), (Pose.Walk, 0.15, false), (Pose.Walk, 0.43, true), (Pose.Groom, 0.2, false), (Pose.Happy, 0.6, false),
+        (Pose.Sleep, 1.0, false), (Pose.Sleep, 10.0, false), (Pose.Sleep, 30.0, false), (Pose.Held, 0.3, false), (Pose.Parachute, 1.0, false) })
+        cells.Add(art.Render(pose, t, left, hat, S));
+int cols = 10, rows = hats.Length, bar = 12;
 int sw = cols * W, sh = rows * (H + bar);
 var sheet = new uint[sw * sh];
 for (int y = 0; y < sh; y++)
@@ -80,9 +81,9 @@ if (args.Length > 1)
 {
     var pngs = new[] { 1, 2, 8 }.Select(k =>
     {
-        const int crop = 24, left = 17, top = 3;        // cat units; 24 * 4 / 3 = 32
+        const int crop = 24, left = 17, top = 6;        // cat units; 24 * 4 / 3 = 32
         int n = 32 * k, big = Math.Max(4, 4 * k); var o = new uint[n * n];
-        var img = art.Render(Pose.Sit, 1, false, 0, 0, Coat.All[0], false, big);
+        var img = art.Render(Pose.Sit, 1, false, Hat.None, big);
         int step = crop * big / n;                      // 3 pixels drawn for each icon pixel
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
         {
