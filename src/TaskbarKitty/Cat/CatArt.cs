@@ -2,7 +2,7 @@ using System;
 
 namespace TaskbarKitty
 {
-    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall }
+    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute }
 
     public sealed class Coat
     {
@@ -30,8 +30,9 @@ namespace TaskbarKitty
     /// <summary>Draws the cat into a small pixel buffer. No Windows code here, so it can be previewed anywhere.</summary>
     public sealed class CatArt
     {
-        public const int W = 52, H = 48;
-        const int Ground = H - 2;               // last fur row; the outline below it touches the taskbar
+        /// <summary>The cat fits in W x CatH. Sky is the room above her for the parachute, at negative y.</summary>
+        public const int W = 52, CatH = 48, Sky = 28, H = CatH + Sky;
+        const int Ground = CatH - 2;               // last fur row; the outline below it touches the taskbar
         const uint Pink = 0xFFF58FA0, Blush = 0xFFFFB3AE, White = 0xFFFFFFFF, Red = 0xFFE0404F, Heart = 0xFFFF5C7A;
 
         readonly uint[] px = new uint[W * H];
@@ -51,6 +52,7 @@ namespace TaskbarKitty
                 case Pose.Walk: DrawWalk(t, santaHat); break;
                 case Pose.Sleep: DrawSleep(t, santaHat); break;
                 case Pose.Held: DrawHeld(t, santaHat); break;
+                case Pose.Parachute: DrawParachute(t, santaHat); break;
                 case Pose.Fall: DrawHeld(t * 2, santaHat); break;
                 default: DrawSit(pose, t, lookX, lookY, santaHat); break;
             }
@@ -128,7 +130,41 @@ namespace TaskbarKitty
             Tail(9, Ground - 2, 14, Ground - 1, 21, Ground - 1, 27, Ground - 2);
         }
 
-        void DrawHeld(double t, bool hat)
+        void DrawParachute(double t, bool hat)
+        {
+            double open = Math.Min(1, 0.3 + t * 2.5);          // unfolds as it catches the air
+            const int cx = 27, brim = -5;
+            double rx = 22 * open, ry = 20 * open;
+
+            foreach (double s in new[] { -0.95, -0.4, 0.4, 0.95 })
+                for (int i = 0; i <= 60; i++)
+                {
+                    double u = i / 60.0, from = cx + s * rx, to = cx + Math.Sign(s) * 11;
+                    Set((int)Math.Round(from + (to - from) * u), (int)Math.Round(brim - 1 + (28 - brim) * u), coat.Outline);
+                }
+
+            Begin();
+            for (int x = 0; x < W; x++)
+            {
+                double u = (x - cx) / rx;
+                if (Math.Abs(u) > 1) continue;
+                int bottom = brim - (int)Math.Round(2 * Math.Abs(Math.Cos(u * Math.PI * 2.5)));
+                for (int y = (int)Math.Round(brim - ry * Math.Sqrt(1 - u * u)); y <= bottom; y++) Mark(x, y);
+            }
+            Flush(White);
+            for (int y = -Sky; y <= brim; y++)
+            {
+                double half = rx * Math.Sqrt(Math.Max(0, 1 - Math.Pow((y - brim) / ry, 2)));
+                for (int x = 0; x < W; x++)
+                {
+                    int panel = (int)Math.Floor(((x - cx) / Math.Max(1, half) + 1) * 2.5);
+                    if (panel % 2 == 0) TintRect(x, y, x, y, Heart);
+                }
+            }
+            DrawHeld(t * 0.6, hat, true);
+        }
+
+        void DrawHeld(double t, bool hat, bool floating = false)
         {
             double s = Math.Sin(t * 5) * 1.5;
             Tail(26, 37, 24 - s, 42, 19 - s * 2, 43, 17 - s * 2, 38);
@@ -142,10 +178,11 @@ namespace TaskbarKitty
             BodyMarks(20, 30);
             Tint(26.5, 33, 4, 7, coat.Belly);
             Begin();
-            Line(20, 28, 18 - s * .5, 33, 2);
-            Line(33, 28, 35 - s * .5, 33, 2);
+            double hand = floating ? 23 : 33, reach = floating ? 5 : 2;    // paws up, holding the strings
+            Line(20, 28, 20 - reach - s * .5, hand, 2);
+            Line(33, 28, 33 + reach - s * .5, hand, 2);
             Flush(coat.Belly);
-            Head(27, 18, Eyes.Wide, 0, 0, hat);
+            Head(27, 18, floating ? t % 2 > 1.85 ? Eyes.Closed : Eyes.Open : Eyes.Wide, 0, floating ? 1 : 0, hat);
         }
 
         // ---- parts ----
@@ -289,23 +326,24 @@ namespace TaskbarKitty
 
         // ---- tiny rasteriser: shapes collect in a mask, Flush outlines and fills them ----
 
+        static int At(int x, int y) { return (y + Sky) * W + x; }
         void Begin() { Array.Clear(mask, 0, mask.Length); }
 
         void Flush(uint fill) { Flush(fill, coat.Outline); }
 
         void Flush(uint fill, uint outline)
         {
-            for (int y = 0; y < H; y++)
+            for (int y = -Sky; y < CatH; y++)
                 for (int x = 0; x < W; x++)
                 {
-                    if (mask[y * W + x]) px[y * W + x] = fill;
-                    else if (M(x - 1, y) || M(x + 1, y) || M(x, y - 1) || M(x, y + 1)) px[y * W + x] = outline;
+                    if (mask[At(x, y)]) px[At(x, y)] = fill;
+                    else if (M(x - 1, y) || M(x + 1, y) || M(x, y - 1) || M(x, y + 1)) px[At(x, y)] = outline;
                 }
         }
 
-        bool M(int x, int y) { return x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x]; }
-        void Mark(int x, int y) { if (x >= 0 && y >= 0 && x < W && y <= Ground) mask[y * W + x] = true; }
-        void Set(int x, int y, uint c) { if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = c; }
+        bool M(int x, int y) { return x >= 0 && y >= -Sky && x < W && y < CatH && mask[At(x, y)]; }
+        void Mark(int x, int y) { if (x >= 0 && y >= -Sky && x < W && y <= Ground) mask[At(x, y)] = true; }
+        void Set(int x, int y, uint c) { if (x >= 0 && y >= -Sky && x < W && y < CatH) px[At(x, y)] = c; }
 
         static bool In(double x, double y, double cx, double cy, double rx, double ry)
         {
@@ -345,18 +383,18 @@ namespace TaskbarKitty
         /// <summary>Colours an ellipse, but only inside the shape flushed last.</summary>
         void Tint(double cx, double cy, double rx, double ry, uint c)
         {
-            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
-                if (mask[y * W + x] && In(x, y, cx, cy, rx, ry)) px[y * W + x] = c;
+            for (int y = -Sky; y < CatH; y++) for (int x = 0; x < W; x++)
+                if (mask[At(x, y)] && In(x, y, cx, cy, rx, ry)) px[At(x, y)] = c;
         }
 
         void TintRect(int x0, int y0, int x1, int y1, uint c)
         {
-            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (M(x, y)) px[y * W + x] = c;
+            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (M(x, y)) px[At(x, y)] = c;
         }
 
         void Fill(double cx, double cy, double rx, double ry, uint c)
         {
-            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (In(x, y, cx, cy, rx, ry)) px[y * W + x] = c;
+            for (int y = -Sky; y < CatH; y++) for (int x = 0; x < W; x++) if (In(x, y, cx, cy, rx, ry)) px[At(x, y)] = c;
         }
 
         void Mirror()

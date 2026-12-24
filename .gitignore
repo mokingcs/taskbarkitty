@@ -1,6 +1,6 @@
 bin/
 obj/
 dist/
-preview/
+/preview/
 .vs/
 .DS_Store

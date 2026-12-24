@@ -92,7 +92,7 @@ namespace TaskbarKitty
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
             var mouse = Cursor.Position;
-            int lookX = Look(mouse.X - (x + w / 2), w), lookY = Look(mouse.Y - (y + h / 2), h);
+            int lookX = Look(mouse.X - (x + w / 2), w), lookY = Look(mouse.Y - (y + h - CatArt.CatH * scale / 2), CatArt.CatH * scale);
             // 12 pictures a second suits pixel art, and keeps the app close to idle.
             double t = Math.Floor(brain.Time * 12) / 12;
             uint[] px = art.Render(brain.Pose, t, brain.FaceLeft, lookX, lookY, Coat.All[coat], DateTime.Now.Month == 12);
@@ -172,7 +172,7 @@ namespace TaskbarKitty
             }
             lastMouse = p;
             brain.X = p.X - CatArt.W * scale / 2.0;          // held by the scruff
-            brain.Feet = p.Y + (CatArt.H - 24) * scale;
+            brain.Feet = p.Y + (CatArt.CatH - 24) * scale;
         }
 
         // ---- menu ----

@@ -15,7 +15,7 @@ There is nothing else to install. She doesn't need admin rights or the internet.
 ## Things to do
 
 - **Click** her to pet her.
-- **Drag** her to pick her up, then let go to drop or throw her. She lands back on the taskbar.
+- **Drag** her to pick her up, then let go to drop or throw her. From high up she opens a little parachute and floats back down to the taskbar.
 - **Right-click** her, or her icon near the clock, for naps, walks, coat, size and quit.
 
 Left alone she sits, watches the mouse, wanders, washes and sleeps. She hides while a game or video is full screen, and wears a Santa hat in December.

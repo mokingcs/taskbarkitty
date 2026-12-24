@@ -29,7 +29,18 @@ namespace TaskbarKitty
                 Feet += vy * dt;
                 X += vx * dt;
                 if (Feet >= floor) { Feet = floor; Enter(Pose.Sit, 2 + rng.NextDouble() * 3); }
+                else if (vy > 0 && Time > 0.25 && floor - Feet > 60 * scale) Enter(Pose.Parachute, 0);
                 X = Clamp(X, minX, maxX);
+                return;
+            }
+
+            if (Pose == Pose.Parachute)
+            {
+                vy += (70 * scale - vy) * Math.Min(1, dt * 5);      // brakes to a gentle float
+                vx -= vx * Math.Min(1, dt * 1.5);
+                Feet += vy * dt;
+                X = Clamp(X + (vx + Math.Sin(Time * 2) * 14 * scale) * dt, minX, maxX);
+                if (Feet >= floor) { Feet = floor; Enter(Pose.Sit, 2 + rng.NextDouble() * 3); }
                 return;
             }
 
@@ -65,15 +76,18 @@ namespace TaskbarKitty
             else Enter(Pose.Sit, 4 + rng.NextDouble() * 6);
         }
 
+        bool InAir { get { return Pose == Pose.Held || Pose == Pose.Fall || Pose == Pose.Parachute; } }
+
         public void WalkTo(double x)
         {
+            if (InAir) return;
             targetX = x;
             FaceLeft = x < X;
             Enter(Pose.Walk, 0);
         }
 
-        public void Pet() { Enter(Pose.Happy, 3); }
-        public void Nap() { Enter(Pose.Sleep, 120); }
+        public void Pet() { if (!InAir) Enter(Pose.Happy, 3); }
+        public void Nap() { if (!InAir) Enter(Pose.Sleep, 120); }
         public void PickUp() { Enter(Pose.Held, 0); }
 
         public void Drop(double throwX, double throwY, double scale)
