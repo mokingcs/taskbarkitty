@@ -1,0 +1,51 @@
+name: Windows
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  cat:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build src/TaskbarKitty -c Release -o dist
+      - name: Start the cat and check she sits on the taskbar
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @'
+          using System; using System.Drawing; using System.Runtime.InteropServices;
+          public static class Win {
+            public struct RECT { public int L, T, R, B; }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            public static void Shot(string path) {
+              var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+              using (var bmp = new Bitmap(b.Width, b.Height)) {
+                using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(b.Location, Point.Empty, b.Size);
+                bmp.Save(path);
+              }
+            }
+          }
+          '@
+          [void][Win]::SetProcessDPIAware()
+          $p = Start-Process dist\TaskbarKitty.exe -PassThru
+          Start-Sleep 8
+          [Win]::Shot("$PWD\desktop.png")
+          if ($p.HasExited) { throw "The cat ran away (exit code $($p.ExitCode))" }
+          $cat = New-Object Win+RECT; $bar = New-Object Win+RECT
+          $h = [Win]::FindWindow($null, 'Taskbar Kitty')
+          if ($h -eq [IntPtr]::Zero) { throw 'No cat window' }
+          $t = [Win]::FindWindow('Shell_TrayWnd', $null)
+          if ($t -eq [IntPtr]::Zero) { throw 'This machine has no taskbar' }
+          [void][Win]::GetWindowRect($h, [ref]$cat); [void][Win]::GetWindowRect($t, [ref]$bar)
+          "Cat bottom: $($cat.B), taskbar top: $($bar.T), cat size: $($cat.R - $cat.L)x$($cat.B - $cat.T)"
+          if ($cat.B -ne $bar.T) { throw 'She is not on the taskbar' }
+          Stop-Process -Id $p.Id
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TaskbarKitty
+          path: |
+            dist/TaskbarKitty.exe
+            desktop.png
