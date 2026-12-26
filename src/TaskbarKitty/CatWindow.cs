@@ -148,7 +148,7 @@ namespace TaskbarKitty
             brain.Update(dt, ledges, scale);
 
             bool hide = SentAway || !dragging && FullscreenOn(screen, windows);
-            if (first == null && yarn != null) ball.Visible = !hide;
+            if (first == null && yarn != null) ball.Visible = !hide && !(yarn.Food && (brain.Pose == Pose.Eat || second != null && second.brain.Pose == Pose.Eat));      // she has it in her paws
             if (first == null && laserLeft > 0) dot.Visible = !hide;
             Speak(hide);
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }

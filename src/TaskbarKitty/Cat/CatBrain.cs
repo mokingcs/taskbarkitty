@@ -109,7 +109,6 @@ namespace TaskbarKitty
 
             if (Pose == Pose.Stalk)
             {
-                X += (FaceLeft ? -8 : 8) * scale * dt;
                 if (Time >= stateLength)
                 {
                     double at = double.IsNaN(MouseX) ? X + half : MouseX;
