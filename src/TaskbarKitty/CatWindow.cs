@@ -27,6 +27,7 @@ namespace TaskbarKitty
         ToyWindow ball;
         readonly BreakClock clockOff = new BreakClock();
         double nextUpdateCheck = 30;
+        string link;                        // what a click on her last message opens
         volatile bool updated, checking;
         /// <summary>A newer exe is in place: start it once this one has gone.</summary>
         public bool Restart { get; private set; }
@@ -60,6 +61,7 @@ namespace TaskbarKitty
             {
                 tray = new NotifyIcon { Icon = Icon, Text = "Taskbar Kitty", ContextMenuStrip = menu, Visible = true };
                 tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) brain.Pet(); };
+                tray.BalloonTipClicked += (s, e) => { if (link != null) Process.Start(link); };
                 if (Settings.SecondCat) Invite(true);
             }
 
@@ -145,7 +147,7 @@ namespace TaskbarKitty
             if (clockOff.Tick(dt, idle) && breaks)
             {
                 brain.Meow(6);
-                tray.ShowBalloonTip(10000, "Taskbar Kitty", "Mew! You've been at it for a while. Time for a short break.", ToolTipIcon.None);
+                Say("Mew! You've been at it for a while. Time for a short break.");
             }
 
             if (updated && !pressed && !menu.Visible) { Restart = true; Close(); }
@@ -157,6 +159,21 @@ namespace TaskbarKitty
                 var current = typeof(CatWindow).Assembly.GetName().Version;
                 System.Threading.ThreadPool.QueueUserWorkItem(_ => { updated = Updater.Run(exe, current); checking = false; });
             }
+        }
+
+        void Say(string text, string opens = null)
+        {
+            link = opens;
+            tray.ShowBalloonTip(10000, "Taskbar Kitty", text, ToolTipIcon.None);
+        }
+
+        /// <summary>Called on the first start after an update.</summary>
+        public void TellWhatsNew()
+        {
+            string version = typeof(CatWindow).Assembly.GetName().Version.ToString(3);
+            if (Settings.Announced == version) return;
+            Settings.Announced = version;
+            Say("Updated to " + version + ". Click here to see what's new.", "https://github.com/mokingcs/taskbarkitty/releases/tag/v" + version);
         }
 
         void ThrowYarn()
