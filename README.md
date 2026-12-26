@@ -1,6 +1,6 @@
 # Taskbar Kitty
 
-A little tabby cat that sits on top of the Windows 11 taskbar.
+A little tabby cat that lives on your Windows 11 taskbar and climbs on your windows.
 
 ![Every pose with every hat](docs/poses.png)
 
@@ -10,19 +10,27 @@ A little tabby cat that sits on top of the Windows 11 taskbar.
 2. Double-click it. If Windows says it "protected your PC", choose **More info**, then **Run anyway**. It says that because the app isn't signed.
 3. Right-click the cat and tick **Start with Windows** to have her back after every restart.
 
-There is nothing else to install. She doesn't need admin rights or the internet.
+There is nothing else to install. She doesn't need admin rights.
+
+## Updates
+
+She looks for a new release on GitHub shortly after she starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. Untick **Update automatically** to stop that. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
 
 ## Things to do
 
 - **Click** her to pet her.
-- **Drag** her to pick her up, then let go to drop or throw her. From high up she opens a little parachute and floats back down to the taskbar.
-- **Right-click** her, or her icon near the clock, for naps, walks, hats, size and quit.
+- **Drag** her to pick her up, then let go to drop or throw her. From high up she opens a little parachute and floats back down.
+- **Right-click** her, or her icon near the clock, for short or long naps, meows, yarn, walks, hats, size and quit.
+- **Throw yarn** tosses a ball from the mouse pointer for her to chase.
+- **Second cat** brings her a friend.
+- **Stay on the taskbar** keeps her off your windows while you work.
+- **Break reminder** makes her mew after 50 minutes without a pause.
 
-Left alone she sits, wanders, washes and sleeps. She hides while a game or video is full screen.
+Left alone she sits, wanders, washes, meows, stretches and sleeps. Rest the mouse near her and she stalks it and pounces. Walk away from the PC and she sleeps until you're back. She hides while a game or video is full screen.
 
 She has a Santa hat for winter, a straw hat for summer and a pumpkin for autumn. **By season** picks one for her, and she goes bareheaded in spring.
 
-She lives on the main screen, with the taskbar at the bottom.
+She hops onto the tops of open windows, climbs their sides, rides along when you move them, and walks across to your other screens. She cannot get above a maximised window, as there is no room.
 
 ## Remove
 
@@ -36,8 +44,19 @@ Needs a recent .NET SDK. Works on Windows, macOS and Linux:
 dotnet build src/TaskbarKitty -c Release -o dist
 ```
 
-Check her behaviour and redraw the pictures (needs .NET 11):
+Check her behaviour and redraw the pictures:
 
 ```bash
 dotnet run --project tools/Preview -- preview src/TaskbarKitty/kitty.ico
 ```
+
+## Add a cat
+
+1. Copy `src/TaskbarKitty/Cat/tabby.png` to `src/TaskbarKitty/Cat/cats/Name.png`. The file name is the name in the menu.
+2. Replace each drawing with the new cat's, keeping the image size and each drawing's place, size and facing. The hats and eyelids are in the same sheet. Save as an 8-bit RGBA PNG.
+3. Run the check above, which makes sure every cat's paws reach the taskbar, and look at `preview/tricks.png`.
+4. Build. A **Cat** menu appears as soon as there is more than one.
+
+## Release
+
+Raise `<Version>` in `TaskbarKitty.csproj`, build, and publish a GitHub release tagged `v` plus that version with `TaskbarKitty.exe` attached. Every installed copy picks it up, so only release what you've tried.

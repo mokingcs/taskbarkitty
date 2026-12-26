@@ -14,26 +14,42 @@ namespace TaskbarKitty
         readonly CatBrain brain = new CatBrain(new Random());
         readonly Timer timer = new Timer { Interval = 33 };
         readonly Stopwatch clock = Stopwatch.StartNew();
-        readonly NotifyIcon tray;
+        readonly NotifyIcon tray;           // only the first cat has one
+        readonly CatWindow first;           // null for the first cat herself
+        CatWindow second;
         readonly ContextMenuStrip menu = new ContextMenuStrip();
 
-        int hat = Settings.Hat, size = Settings.Size;
+        // Shared by both cats, so the menu of either one changes both.
+        static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat;
+        static bool stay = Settings.StayOnTaskbar, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
+
+        static Yarn yarn;
+        ToyWindow ball;
+        readonly BreakClock clockOff = new BreakClock();
+        double nextUpdateCheck = 30;
+        volatile bool updated, checking;
+        /// <summary>A newer exe is in place: start it once this one has gone.</summary>
+        public bool Restart { get; private set; }
+
+        /// <summary>Which cat this one is: the second is the next along.</summary>
+        int Who { get { return first == null ? cat : (cat + 1) % CatArt.Cats.Length; } }
         double lastTick, lastOnTop;
         bool placed, hidden;
 
         Rectangle screen;
-        int floor, scale = 2;
+        int scale = 2;
         uint[] shown;
         int shownX, shownY;
-        (Pose, double, bool, Hat, int) shownLook;
+        (Pose, double, bool, Hat, int, int) shownLook;
 
         bool pressed, dragging;
         Point pressedAt, lastMouse;
         double throwX, throwY;
 
-        public CatWindow()
+        public CatWindow(CatWindow first = null)
         {
-            Text = "Taskbar Kitty";
+            this.first = first;
+            Text = first == null ? "Taskbar Kitty" : "Taskbar Kitty 2";
             FormBorderStyle = FormBorderStyle.None;
             AutoScaleMode = AutoScaleMode.None;
             ShowInTaskbar = false;
@@ -41,8 +57,12 @@ namespace TaskbarKitty
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
             BuildMenu();
-            tray = new NotifyIcon { Icon = Icon, Text = "Taskbar Kitty", ContextMenuStrip = menu, Visible = true };
-            tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) brain.Pet(); };
+            if (first == null)
+            {
+                tray = new NotifyIcon { Icon = Icon, Text = "Taskbar Kitty", ContextMenuStrip = menu, Visible = true };
+                tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) brain.Pet(); };
+                if (Settings.SecondCat) Invite(true);
+            }
 
             timer.Tick += (s, e) => Tick();
             timer.Start();
@@ -73,13 +93,33 @@ namespace TaskbarKitty
             double dt = Math.Min(0.1, now - lastTick);      // no giant leap after the laptop wakes up
             lastTick = now;
 
-            floor = Native.TaskbarTop(out screen, out double zoom);
-            scale = Math.Max(1, (int)Math.Round((size + 1) * zoom));
+            if (!placed)
+            {
+                placed = true;
+                var main = Screen.PrimaryScreen;
+                brain.X = main.Bounds.Left + main.Bounds.Width * (first == null ? 0.7 : 0.3);
+                brain.Feet = Native.TaskbarTop(main);
+            }
+
+            screen = Screen.FromPoint(new Point((int)brain.X + CatArt.W * scale / 2, (int)brain.Feet - 1)).Bounds;
+            scale = ScaleOn(screen);
             int w = CatArt.W * scale, h = CatArt.H * scale;
-            if (!placed) { placed = true; brain.X = screen.Left + screen.Width * 0.7; brain.Feet = floor; }
 
             if (dragging) Drag(dt);
-            brain.Update(dt, floor, screen.Left, screen.Right - w, scale);
+            var monitors = Screen.AllScreens.Select(s => new Monitor
+            {
+                Left = s.Bounds.Left, Top = s.Bounds.Top, Right = s.Bounds.Right,
+                Floor = Native.TaskbarTop(s), CatHeight = CatArt.CatH * ScaleOn(s.Bounds),
+            }).ToList();
+            var ledges = Ledges.Build(monitors, stay ? new System.Collections.Generic.List<Box>() : Native.Windows());
+
+            double idle = Native.IdleSeconds();
+            var cursor = Cursor.Position;
+            brain.MouseX = cursor.X; brain.MouseY = cursor.Y;
+            brain.Away = idle >= BreakClock.Pause;
+            if (first == null) Chores(dt, now, idle, ledges);
+            brain.Toy = yarn;
+            brain.Update(dt, ledges, scale);
 
             bool hide = !dragging && Native.FullscreenOn(screen);
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }
@@ -89,16 +129,60 @@ namespace TaskbarKitty
             Draw(w, h);
         }
 
+        /// <summary>The things only one of the two cats needs to look after.</summary>
+        void Chores(double dt, double now, double idle, System.Collections.Generic.List<Ledge> ledges)
+        {
+            if (yarn != null)
+            {
+                yarn.Update(dt, ledges, scale);
+                if (yarn.Done) { yarn = null; ball.Hide(); }
+                else ball.Draw(yarn, scale);
+            }
+
+            if (clockOff.Tick(dt, idle) && breaks)
+            {
+                brain.Meow(6);
+                tray.ShowBalloonTip(10000, "Taskbar Kitty", "Mew! You've been at it for a while. Time for a short break.", ToolTipIcon.None);
+            }
+
+            if (updated && !pressed && !menu.Visible) { Restart = true; Close(); }
+            else if (autoUpdate && !updated && !checking && now >= nextUpdateCheck)
+            {
+                checking = true;
+                nextUpdateCheck = now + 6 * 60 * 60;
+                string exe = Application.ExecutablePath;
+                var current = typeof(CatWindow).Assembly.GetName().Version;
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => { updated = Updater.Run(exe, current); checking = false; });
+            }
+        }
+
+        void ThrowYarn()
+        {
+            var at = Cursor.Position;
+            yarn = new Yarn(at.X, at.Y - 20 * scale, (at.X > brain.X ? 1 : -1) * 90 * scale);
+            if (ball == null) ball = new ToyWindow();
+            ball.Draw(yarn, scale);
+            ball.Show();
+        }
+
+        void Invite(bool wanted)
+        {
+            if (wanted && second == null) { second = new CatWindow(this); second.Show(); }
+            else if (!wanted && second != null) { second.Close(); second = null; }
+        }
+
+        int ScaleOn(Rectangle on) { return Math.Max(1, (int)Math.Round((size + 1) * Native.Zoom(on))); }
+
         void Draw(int w, int h)
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
             // 12 pictures a second is enough for a cat, and keeps the app close to idle.
             double t = Math.Floor(brain.Time * 12) / 12;
             Hat wear = hat == 0 ? Season.HatFor(DateTime.Now) : (Hat)(hat - 1);
-            var look = (brain.Pose, t, brain.FaceLeft, wear, scale);        // only redraw when the picture really changes
+            var look = (brain.Pose, t, brain.FaceLeft, wear, scale, Who);        // only redraw when the picture really changes
             bool same = shown != null && look.Equals(shownLook);
             if (same && x == shownX && y == shownY) return;
-            uint[] px = same ? shown : art.Render(brain.Pose, t, brain.FaceLeft, wear, scale);
+            uint[] px = same ? shown : art.Render(brain.Pose, t, brain.FaceLeft, wear, scale, Who);
             if (shown != null && x == shownX && y == shownY && px.Length == shown.Length && px.SequenceEqual(shown)) { shownLook = look; return; }
             shown = px; shownX = x; shownY = y; shownLook = look;
 
@@ -175,21 +259,45 @@ namespace TaskbarKitty
         void BuildMenu()
         {
             menu.Items.Add("Pet her", null, (s, e) => brain.Pet());
-            menu.Items.Add("Nap time", null, (s, e) => brain.Nap());
+            menu.Items.Add("Short nap", null, (s, e) => brain.Nap(false));
+            menu.Items.Add("Long nap", null, (s, e) => brain.Nap(true));
+            menu.Items.Add("Meow", null, (s, e) => brain.Meow());
+            menu.Items.Add("Throw yarn", null, (s, e) => (first ?? this).ThrowYarn());
             menu.Items.Add("Go for a walk", null, (s, e) =>
             {
-                double middle = screen.Left + screen.Width / 2.0;
-                brain.WalkTo(brain.X > middle ? screen.Left + screen.Width * 0.15 : screen.Left + screen.Width * 0.75);
+                // Towards the far end of the whole desktop, across every screen on the way.
+                var desk = SystemInformation.VirtualScreen;
+                double middle = desk.Left + desk.Width / 2.0;
+                brain.WalkTo(desk.Left + desk.Width * (brain.X > middle ? 0.15 : 0.75));
             });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Choices("Hat", new[] { "By season", "No hat", "Winter", "Summer", "Autumn" }, () => hat, i => Settings.Hat = hat = i));
             menu.Items.Add(Choices("Size", new[] { "Small", "Normal", "Big" }, () => size, i => Settings.Size = size = i));
+            if (CatArt.Cats.Length > 1) menu.Items.Add(Choices("Cat", CatArt.Cats, () => cat, i => Settings.Cat = cat = i));
+            var owner = first ?? this;
+            Toggle("Second cat", () => Settings.SecondCat, on =>
+            {
+                Settings.SecondCat = on;
+                // Not from inside the click: sending her home closes the menu that was clicked.
+                owner.BeginInvoke((Action)(() => owner.Invite(on)));
+            });
+            Toggle("Stay on the taskbar", () => stay, on => Settings.StayOnTaskbar = stay = on);
+            Toggle("Break reminder", () => breaks, on => Settings.BreakReminder = breaks = on);
+            Toggle("Update automatically", () => autoUpdate, on => Settings.AutoUpdate = autoUpdate = on);
             var start = new ToolStripMenuItem("Start with Windows");
             start.Click += (s, e) => Settings.StartWithWindows = !Settings.StartWithWindows;
             menu.Items.Add(start);
             menu.Opening += (s, e) => start.Checked = Settings.StartWithWindows;
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Quit", null, (s, e) => Close());
+            menu.Items.Add("Quit", null, (s, e) => (first ?? this).Close());
+        }
+
+        void Toggle(string title, Func<bool> get, Action<bool> set)
+        {
+            var item = new ToolStripMenuItem(title);
+            item.Click += (s, e) => set(!get());
+            menu.Items.Add(item);
+            menu.Opening += (s, e) => item.Checked = get();
         }
 
         static ToolStripMenuItem Choices(string title, string[] names, Func<int> get, Action<int> set)
@@ -209,7 +317,7 @@ namespace TaskbarKitty
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); tray.Dispose(); menu.Dispose(); }
+            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); ball?.Dispose(); second?.Dispose(); }
             base.Dispose(disposing);
         }
     }

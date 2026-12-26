@@ -1,12 +1,22 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace TaskbarKitty
 {
     /// <summary>Decides what the cat does and where she is, in screen pixels. No Windows code here.</summary>
     public sealed class CatBrain
     {
+        /// <summary>From the middle of a climbing cat to the wall her paws are on, in cat units.</summary>
+        const double ClimbReach = 13;
+
         readonly Random rng;
-        double vx, vy, targetX, stateLength = 4;
+        double vx, vy, targetX, stateLength = 10;
+        Ledge ground;               // what she stands on, as last seen
+        bool hopping, launch, awayNap;
+        long wall;                  // the window she is heading up, 0 when none
+        int wallSide;               // 1 when the wall is on her right, -1 on her left
+        double stillFor, lastMouseX, lastMouseY, pounceRest = 10;
 
         public Pose Pose { get; private set; }
         public double Time { get; private set; }
@@ -14,91 +24,307 @@ namespace TaskbarKitty
         /// <summary>Left edge of the cat, and the line her paws are on.</summary>
         public double X, Feet;
 
+        /// <summary>Where the mouse is. Left as NaN, she takes no interest in it.</summary>
+        public double MouseX = double.NaN, MouseY;
+        /// <summary>Nobody has touched the PC for a while.</summary>
+        public bool Away;
+        /// <summary>A ball of yarn to chase, or null.</summary>
+        public Yarn Toy;
+
         public CatBrain(Random rng) { this.rng = rng; }
 
-        /// <param name="floor">Top edge of the taskbar.</param>
+        /// <param name="ledges">Everything she can stand on. Never empty.</param>
         /// <param name="scale">Screen pixels per cat pixel.</param>
-        public void Update(double dt, double floor, double minX, double maxX, double scale)
+        public void Update(double dt, IReadOnlyList<Ledge> ledges, double scale)
         {
             Time += dt;
+            pounceRest -= dt;
             if (Pose == Pose.Held) return;
 
-            if (Pose == Pose.Fall)
+            double half = CatArt.W * scale / 2;
+            double minX = ledges.Min(l => l.Left), maxX = ledges.Max(l => l.Right) - 2 * half;
+
+            if (Pose == Pose.Fall || Pose == Pose.Parachute || Pose == Pose.Leap || Pose == Pose.Dive)
             {
-                vy += 900 * scale * dt;
-                Feet += vy * dt;
-                X += vx * dt;
-                if (Feet >= floor) { Feet = floor; Enter(Pose.Sit, 2 + rng.NextDouble() * 3); }
-                else if (vy > 0 && Time > 0.25 && floor - Feet > 60 * scale) Enter(Pose.Parachute, 0);
-                X = Clamp(X, minX, maxX);
+                Fly(dt, ledges, half, minX, maxX, scale);
                 return;
             }
+            if (Pose == Pose.Climb) { Climb(dt, ledges, half, scale); return; }
 
-            if (Pose == Pose.Parachute)
-            {
-                vy += (70 * scale - vy) * Math.Min(1, dt * 5);      // brakes to a gentle float
-                vx -= vx * Math.Min(1, dt * 1.5);
-                Feet += vy * dt;
-                X = Clamp(X + (vx + Math.Sin(Time * 2) * 14 * scale) * dt, minX, maxX);
-                if (Feet >= floor) { Feet = floor; Enter(Pose.Sit, 2 + rng.NextDouble() * 3); }
-                return;
-            }
-
-            Feet = floor;                       // stay glued on, also when the taskbar slides away
             X = Clamp(X, minX, maxX);
+            if (!Stand(ledges, half, scale))        // the window closed, or she walked off the end
+            {
+                // The next screen's taskbar is higher than this one: jump up to it.
+                var floors = ledges.Where(l => Over(l, X + half)).ToList();
+                var step = floors.FirstOrDefault(l => l.Id < 0 && l.Y < Feet);
+                if (step != null && !floors.Any(l => l.Y >= Feet - scale))
+                {
+                    Jump(step, X + half, X + half + (FaceLeft ? -half : half), scale);
+                    Launch();                       // no time to crouch with nothing underfoot
+                    return;
+                }
+                vx = Pose == Pose.Walk ? (FaceLeft ? -22 : 22) * scale : 0;
+                vy = 0; ground = null; hopping = false; wall = 0;
+                Enter(Pose.Fall, 0);
+                return;
+            }
+
+            if (Pose == Pose.Crouch)
+            {
+                if (Time < stateLength) return;
+                if (launch) Launch(); else Enter(Pose.Sit, 2 + rng.NextDouble() * 3);
+                return;
+            }
+
+            if (Away && Pose != Pose.Sleep) { awayNap = true; wall = 0; Enter(Pose.Sleep, double.MaxValue); return; }
+            if (!Away && awayNap) { awayNap = false; if (Pose == Pose.Sleep) Enter(Pose.Stretch, 2.5); }
+
+            if (Toy != null && Play(half, scale)) return;
+
+            if (Pose == Pose.Stalk)
+            {
+                X += (FaceLeft ? -8 : 8) * scale * dt;
+                if (Time >= stateLength)
+                {
+                    double at = double.IsNaN(MouseX) ? X + half : MouseX;
+                    Jump(ground, X + half, Clamp(at, ground.Left, ground.Right), scale);
+                }
+                return;
+            }
 
             if (Pose == Pose.Walk)
             {
                 targetX = Clamp(targetX, minX, maxX);
-                double step = 22 * scale * dt;
-                if (Math.Abs(targetX - X) <= step) { X = targetX; Enter(Pose.Sit, 3 + rng.NextDouble() * 6); }
-                else X += targetX > X ? step : -step;
+                double step = (Toy != null ? 44 : 22) * scale * dt;
+                if (Math.Abs(targetX - X) > step) X += targetX > X ? step : -step;
+                else
+                {
+                    X = targetX;
+                    if (wall != 0) { FaceLeft = wallSide < 0; Enter(Pose.Climb, 0); }
+                    else Enter(Pose.Sit, 3 + rng.NextDouble() * 6);
+                }
                 return;
             }
 
-            if (Time >= stateLength) ChooseNext(minX, maxX, scale);
+            if (Pose == Pose.Sit && Interested(dt, half, scale)) return;
+            if (Time >= stateLength) ChooseNext(ledges, minX, maxX, scale);
         }
 
-        void ChooseNext(double minX, double maxX, double scale)
+        void Fly(double dt, IReadOnlyList<Ledge> ledges, double half, double minX, double maxX, double scale)
         {
+            double before = Feet;
+            if (Pose == Pose.Parachute)
+            {
+                vy += (70 * scale - vy) * Math.Min(1, dt * 5);      // brakes to a gentle float
+                vx -= vx * Math.Min(1, dt * 1.5);
+                X += (vx + Math.Sin(Time * 2) * 14 * scale) * dt;
+            }
+            else
+            {
+                vy += 900 * scale * dt;
+                X += vx * dt;
+            }
+            X = Clamp(X, minX, maxX);
+            Feet += vy * dt;
+            if (vy <= 0) return;
+            if (Pose == Pose.Leap) Enter(Pose.Dive, 0);
+
+            var under = ledges.Where(l => Over(l, X + half)).ToList();
+            var crossed = under.Where(l => l.Y >= before - 0.5 && l.Y <= Feet).OrderBy(l => l.Y).FirstOrDefault();
+            var below = under.Where(l => l.Y >= Feet).OrderBy(l => l.Y).FirstOrDefault();
+            // With nothing left below her, she comes back up to the lowest surface there is.
+            if (crossed == null && below == null) crossed = under.OrderByDescending(l => l.Y).FirstOrDefault();
+
+            if (crossed != null)
+            {
+                ground = crossed; Feet = crossed.Y;
+                if (hopping) Enter(Pose.Crouch, 0.2); else Enter(Pose.Sit, 2 + rng.NextDouble() * 3);
+            }
+            else if (Pose == Pose.Fall && !hopping && below != null && Time > 0.25 && below.Y - Feet > 60 * scale) Enter(Pose.Parachute, 0);
+        }
+
+        /// <summary>Scrambles up the side of a window, then hops onto its top.</summary>
+        void Climb(double dt, IReadOnlyList<Ledge> ledges, double half, double scale)
+        {
+            var top = ledges.FirstOrDefault(l => l.Id == wall && (wallSide > 0 ? l.Left <= l.Origin : l.Right >= l.End));
+            if (top == null || top.Y > Feet + 10 * scale)          // closed, covered, or moved out from under her paws
+            {
+                vx = vy = 0; wall = 0; hopping = false; ground = null;
+                Enter(Pose.Fall, 0);
+                return;
+            }
+            double edge = wallSide > 0 ? top.Left : top.Right;
+            X = edge - wallSide * ClimbReach * scale - half;
+            Feet -= 30 * scale * dt;
+            if (Feet > top.Y + 6 * scale) return;
+            wall = 0;
+            Jump(top, X + half, edge + wallSide * Math.Min(half, (top.Right - top.Left) / 2), scale);
+            Launch();
+        }
+
+        static bool Over(Ledge l, double middle) { return middle >= l.Left && middle <= l.Right; }
+
+        /// <summary>Keeps her glued to what is under her, also when it moves. False when nothing is.</summary>
+        bool Stand(IReadOnlyList<Ledge> ledges, double half, double scale)
+        {
+            if (ground != null)
+            {
+                var same = ledges.Where(l => l.Id == ground.Id).ToList();
+                if (same.Count > 0)
+                {
+                    double moved = same[0].Origin - ground.Origin;
+                    X += moved; targetX += moved;
+                    var still = same.FirstOrDefault(l => Over(l, X + half));
+                    if (still != null) { ground = still; Feet = still.Y; return true; }
+                }
+            }
+            // Onto a neighbouring surface at the same height.
+            var next = ledges.Where(l => Over(l, X + half) && Math.Abs(l.Y - Feet) <= scale)
+                             .OrderBy(l => Math.Abs(l.Y - Feet)).FirstOrDefault();
+            if (next == null) return false;
+            ground = next; Feet = next.Y;
+            return true;
+        }
+
+        /// <summary>Chases the ball of yarn when it is at her level, and bats it away when she reaches it.</summary>
+        bool Play(double half, double scale)
+        {
+            if (Pose == Pose.Stretch || Pose == Pose.Sleep || Math.Abs(Toy.Y - Feet) > 40 * scale) return false;
+            double gap = Toy.X - (X + half);
+            if (Math.Abs(gap) <= 22 * scale)
+            {
+                FaceLeft = gap < 0;
+                Toy.Bat((gap < 0 ? -1 : 1) * (120 + rng.NextDouble() * 130) * scale, -(120 + rng.NextDouble() * 100) * scale);
+                wall = 0;
+                Enter(Pose.Crouch, 0.5);
+                return true;
+            }
+            wall = 0;
+            if (Pose != Pose.Walk) WalkTo(Toy.X - half);
+            else { targetX = Toy.X - half; FaceLeft = gap < 0; }
+            return false;           // let the walking code move her
+        }
+
+        /// <summary>A mouse that rests near her gets stalked, then pounced on.</summary>
+        bool Interested(double dt, double half, double scale)
+        {
+            if (double.IsNaN(MouseX)) return false;
+            bool moved = Math.Abs(MouseX - lastMouseX) + Math.Abs(MouseY - lastMouseY) > 5 * scale;
+            lastMouseX = MouseX; lastMouseY = MouseY;
+            double gap = MouseX - (X + half), up = Feet - MouseY;
+            bool near = Math.Abs(gap) > 30 * scale && Math.Abs(gap) < 200 * scale && up > -20 * scale && up < 80 * scale
+                        && MouseX >= ground.Left && MouseX <= ground.Right;
+            stillFor = near && !moved ? stillFor + dt : 0;
+            if (stillFor < 2 || pounceRest > 0) return false;
+            stillFor = 0; pounceRest = 45;
+            FaceLeft = gap < 0;
+            Enter(Pose.Stalk, 1.5);
+            return true;
+        }
+
+        void ChooseNext(IReadOnlyList<Ledge> ledges, double minX, double maxX, double scale)
+        {
+            if (Pose == Pose.Sleep && stateLength >= 240) { Enter(Pose.Stretch, 2.5); return; }
             if (Pose != Pose.Sit) { Enter(Pose.Sit, 3 + rng.NextDouble() * 6); return; }
             double r = rng.NextDouble();
+            if (r < 0.08 && TryClimb(ledges, scale)) return;
+            if (r < 0.18 && TryHop(ledges, scale)) return;
             if (r < 0.40)
             {
                 double d = (40 + rng.NextDouble() * 200) * scale;
                 bool left = rng.Next(2) == 0;
                 if (left && X - d < minX) left = false;
                 else if (!left && X + d > maxX) left = true;
-                WalkTo(X + (left ? -d : d));
+                double to = X + (left ? -d : d), half = CatArt.W * scale / 2;
+                // On a window she mostly stops at the edge, and now and then walks right off it.
+                if (ground != null && ground.Id > 0 && rng.NextDouble() < 0.75) to = Clamp(to, ground.Left - half, ground.Right - half);
+                WalkTo(to);
             }
-            else if (r < 0.65) Enter(Pose.Groom, 3 + rng.NextDouble() * 3);
-            else if (r < 0.85) Enter(Pose.Sleep, 25 + rng.NextDouble() * 60);
+            else if (r < 0.62) Enter(Pose.Groom, 3 + rng.NextDouble() * 3);
+            else if (r < 0.66) Meow();
+            else if (r < 0.81) Enter(Pose.Sleep, 20 + rng.NextDouble() * 40);      // short nap
+            else if (r < 0.85) Enter(Pose.Sleep, 240 + rng.NextDouble() * 360);    // long nap
             else Enter(Pose.Sit, 4 + rng.NextDouble() * 6);
         }
 
-        bool InAir { get { return Pose == Pose.Held || Pose == Pose.Fall || Pose == Pose.Parachute; } }
+        /// <summary>Jumps to another surface within reach, higher or lower.</summary>
+        bool TryHop(IReadOnlyList<Ledge> ledges, double scale)
+        {
+            double half = CatArt.W * scale / 2, middle = X + half;
+            var near = ledges.Where(l => Math.Abs(l.Y - Feet) > scale && l.Right - l.Left >= 2 * half
+                                         && Math.Abs(Clamp(middle, l.Left + half, l.Right - half) - middle) <= 300 * scale).ToList();
+            if (near.Count == 0) return false;
+
+            var to = near[rng.Next(near.Count)];
+            Jump(to, middle, Clamp(middle, to.Left + half, to.Right - half), scale);
+            return true;
+        }
+
+        /// <summary>Heads for the side of a higher window that reaches down to where she is.</summary>
+        bool TryClimb(IReadOnlyList<Ledge> ledges, double scale)
+        {
+            if (ground == null) return false;
+            double half = CatArt.W * scale / 2, middle = X + half;
+            var sides = new List<(long id, int side, double at)>();
+            foreach (var l in ledges)
+            {
+                if (l.Id <= 0 || l.Y > Feet - 40 * scale || l.Bottom < Feet - 40 * scale) continue;
+                if (l.Left <= l.Origin) sides.Add((l.Id, 1, l.Left - ClimbReach * scale));
+                if (l.Right >= l.End) sides.Add((l.Id, -1, l.Right + ClimbReach * scale));
+            }
+            sides.RemoveAll(s => s.at < ground.Left || s.at > ground.Right || Math.Abs(s.at - middle) > 300 * scale);
+            if (sides.Count == 0) return false;
+
+            var to = sides[rng.Next(sides.Count)];
+            WalkTo(to.at - half);
+            wall = to.id; wallSide = to.side;
+            return true;
+        }
+
+        /// <summary>Crouches, ready to leap so as to come down on <paramref name="to"/>.</summary>
+        void Jump(Ledge to, double middle, double landing, double scale)
+        {
+            double g = 900 * scale, apex = Math.Min(Feet, to.Y) - 30 * scale;
+            vy = -Math.Sqrt(2 * g * (Feet - apex));
+            double airTime = -vy / g + Math.Sqrt(2 * (to.Y - apex) / g);
+            vx = (landing - middle) / airTime;
+            FaceLeft = vx < 0;
+            Enter(Pose.Crouch, 0.35);
+            launch = true;
+        }
+
+        void Launch()
+        {
+            ground = null; hopping = true;
+            Enter(Pose.Leap, 0);
+        }
+
+        bool InAir { get { return Pose == Pose.Held || Pose == Pose.Fall || Pose == Pose.Parachute || Pose == Pose.Leap || Pose == Pose.Dive || Pose == Pose.Climb; } }
 
         public void WalkTo(double x)
         {
             if (InAir) return;
+            wall = 0;
             targetX = x;
             FaceLeft = x < X;
             Enter(Pose.Walk, 0);
         }
 
         public void Pet() { if (!InAir) Enter(Pose.Happy, 3); }
-        public void Nap() { if (!InAir) Enter(Pose.Sleep, 120); }
-        public void PickUp() { Enter(Pose.Held, 0); }
+        public void Meow(double seconds = 2) { if (!InAir) Enter(Pose.Meow, seconds); }
+        public void Nap(bool longNap) { if (!InAir) Enter(Pose.Sleep, longNap ? 600 : 30); }
+        public void PickUp() { ground = null; wall = 0; Enter(Pose.Held, 0); }
 
         public void Drop(double throwX, double throwY, double scale)
         {
             double max = 500 * scale;
             vx = Clamp(throwX, -max, max);
             vy = Clamp(throwY, -max, max);
+            ground = null; hopping = false;
             Enter(Pose.Fall, 0);
         }
 
-        void Enter(Pose pose, double length) { Pose = pose; Time = 0; stateLength = length; }
+        void Enter(Pose pose, double length) { Pose = pose; Time = 0; stateLength = length; launch = false; }
 
         static double Clamp(double v, double lo, double hi) { return Math.Max(lo, Math.Min(Math.Max(lo, hi), v)); }
     }

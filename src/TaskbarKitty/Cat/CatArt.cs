@@ -2,7 +2,7 @@ using System;
 
 namespace TaskbarKitty
 {
-    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute }
+    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow }
 
     public enum Hat { None, Winter, Summer, Autumn }
 
@@ -28,13 +28,19 @@ namespace TaskbarKitty
         const uint White = 0xFFFFFFFF, Heart = 0xFFE0506A;
 
         Canvas c;
+        bool guest;                 // somebody else's cat, not the built-in tabby
+
+        /// <summary>The tabby, then every extra sheet found in Cat/cats.</summary>
+        public static readonly string[] Cats = Sprites.Names();
 
         /// <param name="t">Seconds spent in this pose.</param>
         /// <param name="scale">Screen pixels per unit.</param>
         /// <returns>ARGB pixels, W * scale wide and H * scale high.</returns>
-        public uint[] Render(Pose pose, double t, bool faceLeft, Hat hat, int scale)
+        public uint[] Render(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat = 0)
         {
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
+            c.Sheet = Sprites.Of(cat);
+            guest = cat != 0;
 
             switch (pose)
             {
@@ -44,13 +50,20 @@ namespace TaskbarKitty
                 case Pose.Happy: DrawHappy(t, hat); break;
                 case Pose.Held: DrawSitting(t, hat, Math.Sin(t * 5) * 5); break;
                 case Pose.Fall: DrawSitting(t, hat, Math.Sin(t * 10) * 5); break;
-                case Pose.Parachute: DrawCanopy(t); DrawSitting(t, hat, Math.Sin(t * 2) * 3); break;
+                case Pose.Parachute: DrawCanopy(t); DrawSide(hat, Math.Sin(t * 2) * 4, 21, .9, 1.12, 55, t * 3, 6); break;
+                case Pose.Leap: DrawSide(hat, -24, 16, .9, 1, 38); break;
+                case Pose.Dive: DrawSide(hat, 24, 16, .9, 1, 24); break;
+                case Pose.Crouch: DrawSide(hat, 0, 0, 1, .74, 0); break;
+                case Pose.Stalk: DrawSide(hat, 0, 0, 1, .72, 0, t * 6, 9); break;
+                case Pose.Climb: DrawSide(hat, -90, 25, .95, 1, 0, t * 10, 17); break;
+                case Pose.Stretch: DrawStretch(t, hat); break;
                 default: DrawSitting(t, hat, 0); break;
             }
 
             if (faceLeft) c.Mirror();
             if (pose == Pose.Sleep) DrawZs(t, faceLeft);
             if (pose == Pose.Happy) DrawHearts(t);
+            if (pose == Pose.Meow) DrawMew(faceLeft);
             return c.ToPixels();
         }
 
@@ -93,7 +106,7 @@ namespace TaskbarKitty
             Part p; double hx, hy, turn;
             if (t < 4) { p = Sprites.Loaf; hx = 97; hy = 45; turn = 0; }                    // settles down first
             else if (t % 50 > 27) { p = Sprites.Stretched; hx = 314; hy = 47; turn = 16; }  // rolls over now and then
-            else if (hat == Hat.Winter) { p = Sprites.CurledHat; hx = hy = turn = 0; }
+            else if (hat == Hat.Winter && !guest) { p = Sprites.CurledHat; hx = hy = turn = 0; }
             else { p = Sprites.Curled; hx = 250; hy = 90; turn = 32; }
             c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, breath);
             if (p != Sprites.CurledHat) Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, hx, p.H + (hy - p.H) * breath, turn, 1);
@@ -118,6 +131,43 @@ namespace TaskbarKitty
             });
             Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, 368, 62 - bob, 12, .92);
         }
+
+        /// <summary>The side view, for everything she does on the move.</summary>
+        /// <param name="turn">Degrees clockwise: negative lifts her nose.</param>
+        /// <param name="lift">How far the middle of the drawing is above the ground; 0 keeps her paws on it.</param>
+        /// <param name="splay">Sheet pixels the front legs reach forward and the back legs reach back.</param>
+        void DrawSide(Hat hat, double turn, double lift, double size, double tall, double splay, double phase = 0, double stride = 0)
+        {
+            var p = Sprites.Walking;
+            double jx = p.W / 2.0, jy = lift > 0 ? p.H / 2.0 : p.H, x = 26, y = lift > 0 ? Ground - lift : Ground;
+            c.Sprite(p, jx, jy, x, y, turn, size, tall, (ref double u, ref double v) =>
+            {
+                double low = Math.Max(0, Math.Min(1, (v - 138) / 74.0));        // 0 at the belly, 1 at the paws
+                if (low <= 0) return;
+                double step = u > 305 + low * 22 || u < 136 ? phase : phase + Math.PI;
+                u -= (stride * Math.Sin(step) + splay * Math.Max(-1, Math.Min(1, (u - p.W / 2.0) / 90))) * low * low;
+                if (splay == 0) v -= PawDrop(u, low) * low;        // in mid-air there is no line to meet
+            });
+            Wear(hat, p, jx, jy, x, y, turn, 368, jy + (62 - jy) * tall, 12, size * .92);
+        }
+
+        /// <summary>A long bow: front paws down, tail end up.</summary>
+        void DrawStretch(double t, Hat hat)
+        {
+            var p = Sprites.Walking;
+            double deep = .4 * Math.Sin(Math.PI * Math.Min(1, t / 2.5));
+            Func<double, double> front = u => 1 - deep * Math.Max(0, Math.Min(1, (u - 150) / 190.0));
+            c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) =>
+            {
+                v = p.H - (p.H - v) / front(u);
+                double low = Math.Max(0, Math.Min(1, (v - 138) / 74.0));
+                v -= PawDrop(u, low) * low;
+            });
+            Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, 368, p.H - (p.H - 62) * front(368), 12, .92);
+        }
+
+        /// <summary>The drawing has depth, the taskbar has none: how far each paw comes down to meet the same line.</summary>
+        static double PawDrop(double u, double low) { return u > 305 + low * 22 ? 0 : u > 232 ? 5 : u > 136 ? 10 : 8; }
 
         /// <summary>How far to look down for the colour, so that the chest rises gently and the paws stay put.</summary>
         static double Breath(double t, double v, double top, double bottom)
@@ -146,7 +196,7 @@ namespace TaskbarKitty
             double open = Math.Min(1, 0.3 + t * 2.5);          // unfolds as it catches the air
             const double cx = 27, brim = -5;
             double rx = 23 * open, ry = 21 * open;
-            foreach (double s in new[] { -.95, -.4, .4, .95 }) c.Line(cx + s * rx, brim - 1, cx + Math.Sign(s) * 4, 30, .17, 0xFF4A4348, .95);
+            foreach (double s in new[] { -.95, -.4, .4, .95 }) c.Line(cx + s * rx, brim - 1, cx + Math.Sign(s) * 3, 27, .17, 0xFF4A4348, .95);
             c.Paint(cx - rx, brim - ry, cx + rx, brim, (x, y) =>
             {
                 double u = (x - cx) / rx, v = (y - brim) / ry;
@@ -171,6 +221,26 @@ namespace TaskbarKitty
                     c.Line(x, y, x + s, y, w, ink, fade); c.Line(x + s, y, x, y + s, w, ink, fade); c.Line(x, y + s, x + s, y + s, w, ink, fade);
                 }
             }
+        }
+
+        /// <summary>A speech bubble saying "mew", drawn with strokes so that it needs no font.</summary>
+        void DrawMew(bool faceLeft)
+        {
+            double x = faceLeft ? 1 : 29;
+            c.Paint(x, -13, x + 22, -1, (px, py) =>
+            {
+                double dx = Math.Max(0, Math.Abs(px - x - 11) - 7), dy = Math.Max(0, Math.Abs(py + 7) - 2), d = Math.Sqrt(dx * dx + dy * dy);
+                return d > 4 ? 0 : d > 3.2 ? 0xFF3C4568 : White;
+            });
+            var strokes = new[]
+            {
+                new double[] { 0,4, 0,0, 2,2, 4,0, 4,4 },                   // m
+                new double[] { 9,4, 6,4, 6,0, 9,0 }, new double[] { 6,2, 8,2 },   // e
+                new double[] { 11,0, 12,4, 13.5,1, 15,4, 16,0 },            // w
+            };
+            foreach (var s in strokes)
+                for (int i = 0; i + 3 < s.Length; i += 2)
+                    c.Line(x + 3 + s[i], -9 + s[i + 1], x + 3 + s[i + 2], -9 + s[i + 3], .45, 0xFF3C4568);
         }
 
         void DrawHearts(double t)

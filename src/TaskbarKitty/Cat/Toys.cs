@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+
+namespace TaskbarKitty
+{
+    /// <summary>A ball of yarn: falls, bounces, rolls to a stop, and is put away after a while.</summary>
+    public sealed class Yarn
+    {
+        /// <summary>The middle of the ball, and the line it rests on.</summary>
+        public double X, Y;
+        double vx, vy, age;
+
+        public Yarn(double x, double y, double speed = 0) { X = x; Y = y; vx = speed; }
+
+        public bool Done { get { return age > 25; } }
+
+        public void Bat(double x, double y) { vx = x; vy = y; }
+
+        public void Update(double dt, IReadOnlyList<Ledge> ledges, double scale)
+        {
+            age += dt;
+            double before = Y, minX = double.MaxValue, maxX = double.MinValue;
+            foreach (var l in ledges) { minX = Math.Min(minX, l.Left); maxX = Math.Max(maxX, l.Right); }
+
+            vy += 900 * scale * dt;
+            X += vx * dt;
+            Y += vy * dt;
+            if (X < minX) { X = minX; vx = Math.Abs(vx); }
+            if (X > maxX) { X = maxX; vx = -Math.Abs(vx); }
+            if (vy <= 0) return;
+
+            double floor = double.MaxValue, lowest = double.MinValue;
+            foreach (var l in ledges)
+            {
+                if (X < l.Left || X > l.Right) continue;
+                lowest = Math.Max(lowest, l.Y);
+                if (l.Y >= before - 0.5) floor = Math.Min(floor, l.Y);
+            }
+            if (floor == double.MaxValue) floor = lowest;           // under everything: come back up
+            if (lowest == double.MinValue || Y < floor) return;
+
+            Y = floor;
+            vy = vy > 60 * scale ? -vy * 0.5 : 0;
+            vx -= vx * Math.Min(1, dt * 2);
+        }
+    }
+
+    /// <summary>Notices a long stretch at the PC without a pause.</summary>
+    public sealed class BreakClock
+    {
+        public const double Every = 50 * 60, Pause = 5 * 60;
+        double busy;
+
+        /// <param name="idle">Seconds since the last key or mouse movement.</param>
+        /// <returns>True once each time a break is due.</returns>
+        public bool Tick(double dt, double idle)
+        {
+            if (idle >= Pause) { busy = 0; return false; }
+            busy += dt;
+            if (busy < Every) return false;
+            busy = 0;
+            return true;
+        }
+    }
+}
