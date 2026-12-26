@@ -35,6 +35,13 @@ namespace TaskbarKitty
         public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
         public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }
 
+        /// <summary>She stays out of sight until then.</summary>
+        public static DateTime HiddenUntil
+        {
+            get { return long.TryParse(Get("HiddenUntil"), out long t) && t > 0 && t < DateTime.MaxValue.Ticks ? new DateTime(t) : DateTime.MinValue; }
+            set { Set("HiddenUntil", value.Ticks.ToString()); }
+        }
+
         /// <summary>The last version she told about, so that she says it once.</summary>
         public static string Announced { get { return Get("Announced"); } set { Set("Announced", value); } }
 
