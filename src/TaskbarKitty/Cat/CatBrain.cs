@@ -17,6 +17,9 @@ namespace TaskbarKitty
         long wall;                  // the window she is heading up, 0 when none
         int wallSide;               // 1 when the wall is on her right, -1 on her left
         double stillFor, lastMouseX, lastMouseY, pounceRest = 10, coveredFor, lastLaserX, laserStill;
+        enum Plan { None, Groom, Nap, Chase }
+        Plan plan;                  // what she is on her way to the other cat for
+        bool running;
         double toBed;               // how long she will sleep in the bed she is walking to, 0 when she isn't
 
         public Pose Pose { get; private set; }
@@ -29,6 +32,8 @@ namespace TaskbarKitty
         public double MouseX = double.NaN, MouseY;
         /// <summary>Where the laser dot is on the ground, or NaN when it is off.</summary>
         public double LaserX = double.NaN;
+        /// <summary>The other cat, or null.</summary>
+        public CatBrain Friend;
         /// <summary>The middle of her bed and the line it stands on, or NaN when she has none.</summary>
         public double BedX = double.NaN, BedY;
         /// <summary>The other cat is in it.</summary>
@@ -120,12 +125,13 @@ namespace TaskbarKitty
             if (Pose == Pose.Walk)
             {
                 targetX = Clamp(targetX, minX, maxX);
-                double step = (Toy != null || !double.IsNaN(LaserX) ? 44 : 22) * scale * dt;
+                double step = (running || Toy != null || !double.IsNaN(LaserX) ? 44 : 22) * scale * dt;
                 if (Math.Abs(targetX - X) > step) X += targetX > X ? step : -step;
                 else
                 {
                     X = targetX;
-                    if (toBed > 0) Enter(BedTaken || !(Math.Abs(BedX - (X + half)) < 4 * scale) ? Pose.Sleep : Pose.Nest, toBed);
+                    if (plan != Plan.None) Meet(minX, maxX, scale);
+                    else if (toBed > 0) Enter(BedTaken || !(Math.Abs(BedX - (X + half)) < 4 * scale) ? Pose.Sleep : Pose.Nest, toBed);
                     else if (wall != 0) { FaceLeft = wallSide < 0; Enter(Pose.Climb, 0); }
                     else Enter(Pose.Sit, 3 + rng.NextDouble() * 6);
                 }
@@ -307,6 +313,7 @@ namespace TaskbarKitty
             if (Pose != Pose.Sit) { Enter(Pose.Sit, 3 + rng.NextDouble() * 6); return; }
             if (Hot && rng.NextDouble() < .35) { Enter(Pose.Pant, 4 + rng.NextDouble() * 3); return; }
             if (Sleepy && rng.NextDouble() < .25) { Enter(Pose.Yawn, 2.5); return; }
+            if (Friend != null && rng.NextDouble() < .15 && TryVisit(minX, maxX, scale)) return;
             double r = rng.NextDouble();
             if (r < 0.08 && TryClimb(ledges, scale)) return;
             if (r < 0.18 && TryHop(ledges, scale)) return;
@@ -336,7 +343,60 @@ namespace TaskbarKitty
             toBed = length;
         }
 
-        void Forget() { wall = 0; toBed = 0; }
+        void Forget() { wall = 0; toBed = 0; plan = Plan.None; running = false; }
+
+        /// <summary>The other cat is on the same surface, and not in the middle of something.</summary>
+        bool FriendIsFree
+        {
+            get
+            {
+                return Friend != null && ground != null && Friend.ground != null && Friend.ground.Id == ground.Id
+                       && (Friend.Pose == Pose.Sit || Friend.Pose == Pose.Groom || Friend.Pose == Pose.Sleep);
+            }
+        }
+
+        /// <summary>Walks over to the other cat, to wash, sleep or play together.</summary>
+        bool TryVisit(double minX, double maxX, double scale)
+        {
+            if (!FriendIsFree || Math.Abs(Friend.X - X) > 700 * scale) return false;
+            double half = CatArt.W * scale / 2, beside = 36 * scale;
+            minX = Math.Max(minX, ground.Left - half); maxX = Math.Min(maxX, ground.Right - half);
+            double to = Friend.X + (X < Friend.X ? -beside : beside);
+            if (to < minX || to > maxX) to = 2 * Friend.X - to;             // no room on this side of her
+            if (to < minX || to > maxX) return false;
+            WalkTo(to);
+            plan = Friend.Asleep ? Plan.Nap : (Plan)(1 + rng.Next(3));
+            return true;
+        }
+
+        void Meet(double minX, double maxX, double scale)
+        {
+            var what = plan;
+            Forget();
+            if (!FriendIsFree || Math.Abs(Friend.X - X) > 50 * scale) { Enter(Pose.Sit, 3); return; }      // she has gone
+            FaceLeft = Friend.X < X;
+            if (what == Plan.Nap)
+            {
+                double length = 30 + rng.NextDouble() * 60;
+                Enter(Pose.Sleep, length);
+                Friend.Enter(Pose.Sleep, length + 3);
+                return;
+            }
+            Friend.FaceLeft = !FaceLeft;
+            if (what == Plan.Chase)
+            {
+                double away = FaceLeft ? -1 : 1, half = CatArt.W * scale / 2;
+                double end = Clamp(Friend.X + away * (150 + rng.NextDouble() * 250) * scale, Math.Max(minX, ground.Left - half), Math.Min(maxX, ground.Right - half));
+                if (Math.Abs(end - Friend.X) > 80 * scale)
+                {
+                    Friend.WalkTo(end); Friend.running = true;
+                    WalkTo(end - away * 36 * scale); running = true;
+                    return;
+                }
+            }
+            Enter(Pose.Groom, 6);
+            Friend.Enter(Pose.Groom, 5);
+        }
 
         /// <summary>Jumps to another surface within reach, higher or lower.</summary>
         bool TryHop(IReadOnlyList<Ledge> ledges, double scale, bool nearest = false)
