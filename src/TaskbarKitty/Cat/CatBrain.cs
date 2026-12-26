@@ -16,7 +16,7 @@ namespace TaskbarKitty
         bool hopping, launch, awayNap;
         long wall;                  // the window she is heading up, 0 when none
         int wallSide;               // 1 when the wall is on her right, -1 on her left
-        double stillFor, lastMouseX, lastMouseY, pounceRest = 10, coveredFor;
+        double stillFor, lastMouseX, lastMouseY, pounceRest = 10, coveredFor, lastLaserX, laserStill;
 
         public Pose Pose { get; private set; }
         public double Time { get; private set; }
@@ -26,6 +26,8 @@ namespace TaskbarKitty
 
         /// <summary>Where the mouse is. Left as NaN, she takes no interest in it.</summary>
         public double MouseX = double.NaN, MouseY;
+        /// <summary>Where the laser dot is on the ground, or NaN when it is off.</summary>
+        public double LaserX = double.NaN;
         /// <summary>Nobody has touched the PC for a while.</summary>
         public bool Away;
         /// <summary>Every window's whole top, also where another window is in front of it. May be null.</summary>
@@ -92,6 +94,8 @@ namespace TaskbarKitty
 
             if (Toy != null && (Toy.Food ? Dine(ledges, half, minX, maxX, scale) : Play(half, scale))) return;
 
+            if (!double.IsNaN(LaserX) && Chase(dt, half, scale)) return;
+
             if (Pose == Pose.Stalk)
             {
                 X += (FaceLeft ? -8 : 8) * scale * dt;
@@ -106,7 +110,7 @@ namespace TaskbarKitty
             if (Pose == Pose.Walk)
             {
                 targetX = Clamp(targetX, minX, maxX);
-                double step = (Toy != null ? 44 : 22) * scale * dt;
+                double step = (Toy != null || !double.IsNaN(LaserX) ? 44 : 22) * scale * dt;
                 if (Math.Abs(targetX - X) > step) X += targetX > X ? step : -step;
                 else
                 {
@@ -221,6 +225,27 @@ namespace TaskbarKitty
             if (Pose != Pose.Walk) WalkTo(Toy.X - half);
             else { targetX = Toy.X - half; FaceLeft = gap < 0; }
             return false;           // let the walking code move her
+        }
+
+        /// <summary>Runs along under the laser dot, and jumps on it when it holds still.</summary>
+        bool Chase(double dt, double half, double scale)
+        {
+            bool moved = Math.Abs(LaserX - lastLaserX) > 3 * scale;
+            if (moved) lastLaserX = LaserX;
+            laserStill = moved ? 0 : laserStill + dt;
+            if (Pose == Pose.Stretch) return false;
+            double gap = LaserX - (X + half);
+            wall = 0;
+            if (Math.Abs(gap) > 40 * scale)
+            {
+                if (Pose != Pose.Walk) WalkTo(LaserX - half);
+                else { targetX = LaserX - half; FaceLeft = gap < 0; }
+                return false;           // let the walking code move her
+            }
+            if (Pose != Pose.Sit) Enter(Pose.Sit, 1);
+            if (Math.Abs(gap) > 4 * scale) FaceLeft = gap < 0;
+            if (Time > .7 && laserStill > .5) Jump(ground, X + half, Clamp(LaserX, ground.Left, ground.Right), scale);
+            return true;
         }
 
         /// <summary>Goes to the treat, wherever it fell, and eats it.</summary>

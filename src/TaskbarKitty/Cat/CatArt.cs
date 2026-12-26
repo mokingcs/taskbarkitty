@@ -6,7 +6,7 @@ namespace TaskbarKitty
     public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat }
 
     /// <summary>The things around her that have a window of their own.</summary>
-    public enum Thing { Yarn, Treat }
+    public enum Thing { Yarn, Treat, Laser }
 
     public enum Hat { None, Winter, Summer, Autumn, Witch, Party }
 
@@ -244,6 +244,9 @@ namespace TaskbarKitty
 
         // ---- her things ----
 
+        /// <summary>Where the middle of the laser dot is, in units below the top of her head room.</summary>
+        public const int LaserY = CatH - 6;
+
         /// <summary>A picture of one of her things, as large as one of her, with the thing in the middle of the bottom edge.</summary>
         /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten.</param>
         public uint[] Render(Thing what, int step, int scale)
@@ -254,6 +257,11 @@ namespace TaskbarKitty
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
             const double x = W / 2.0;
             if (what == Thing.Yarn) DrawYarn(x, step * Math.PI / 12);
+            else if (what == Thing.Laser)
+            {
+                foreach (var (size, alpha) in new[] { (4.5, .12), (3.2, .2), (2.2, .45), (1.5, 1.0) }) c.Line(x, LaserY, x, LaserY, size, 0xFFFF2030, alpha);
+                c.Line(x, LaserY, x, LaserY, .7, 0xFFFFD8D8);
+            }
             else c.Sprite(Sprites.Biscuit, 32 + step * 6, 38, x, Ground, 0, .8 * (1 - step * .22));
             px = c.ToPixels();
             if ((drawn.Count + 1L) * px.Length > MostPixels) drawn.Clear();
