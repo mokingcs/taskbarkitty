@@ -5,14 +5,18 @@ namespace TaskbarKitty
 {
     public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow }
 
-    public enum Hat { None, Winter, Summer, Autumn }
+    public enum Hat { None, Winter, Summer, Autumn, Witch, Party }
 
     public static class Season
     {
         /// <summary>The hat for the time of year. Spring is bareheaded.</summary>
-        public static Hat HatFor(DateTime day)
+        /// <param name="born">The day she moved in. She celebrates it every year after that.</param>
+        public static Hat HatFor(DateTime day, DateTime born)
         {
             int m = day.Month;
+            if (m == born.Month && day.Day == born.Day && day.Year > born.Year) return Hat.Party;
+            if (m == 12 && day.Day == 31 || m == 1 && day.Day == 1) return Hat.Party;
+            if (m == 10 && day.Day >= 25) return Hat.Witch;
             return m == 12 || m <= 2 ? Hat.Winter : m <= 5 ? Hat.None : m <= 8 ? Hat.Summer : Hat.Autumn;
         }
     }
@@ -244,6 +248,8 @@ namespace TaskbarKitty
             double hx = x + dx * Math.Cos(a) - dy * Math.Sin(a), hy = y + dx * Math.Sin(a) + dy * Math.Cos(a);
             if (hat == Hat.Winter) c.Sprite(Sprites.Santa, 103, 57, hx, hy, turn + tilt, size * 1.06);
             else if (hat == Hat.Summer) c.Sprite(Sprites.Straw, 75, 70, hx, hy, turn + tilt - 4, size * .92);
+            else if (hat == Hat.Witch) c.Sprite(Sprites.Witch, 75, 106, hx, hy, turn + tilt - 4, size * .92);
+            else if (hat == Hat.Party) c.Sprite(Sprites.Party, 48, 117, hx, hy, turn + tilt + 6, size * .62);
             else c.Sprite(Sprites.Pumpkin, 60, 78, hx, hy, turn + tilt - 3, size * .8);
         }
 
