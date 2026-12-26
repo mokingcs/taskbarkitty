@@ -1,9 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Imaging;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace TaskbarKitty
@@ -167,7 +165,7 @@ namespace TaskbarKitty
             {
                 yarn.Update(dt, ledges, scale);
                 if (yarn.Done) { yarn = null; ball.Hide(); }
-                else ball.Draw(yarn, scale);
+                else DrawToy();
             }
 
             if (clockOff.Tick(dt, idle) && breaks && !SentAway)
@@ -242,13 +240,18 @@ namespace TaskbarKitty
 
         static void HideUntil(DateTime when) { Settings.HiddenUntil = hiddenUntil = when; }
 
-        void ThrowYarn()
+        void Throw(bool food)
         {
             var at = Cursor.Position;
-            yarn = new Yarn(at.X, at.Y - 20 * scale, (at.X > brain.X ? 1 : -1) * 90 * scale);
+            yarn = new Yarn(at.X, at.Y - 20 * scale, food ? 0 : (at.X > brain.X ? 1 : -1) * 90 * scale, food);
             if (ball == null) ball = new ToyWindow();
-            ball.Draw(yarn, scale);
+            DrawToy();
             ball.Show();
+        }
+
+        void DrawToy()
+        {
+            ball.Draw(yarn.Food ? art.Render(Thing.Treat, yarn.Bites, scale) : art.Render(Thing.Yarn, (int)(yarn.X / scale / 1.5), scale), scale, yarn.X, yarn.Y);
         }
 
         void Invite(bool wanted)
@@ -267,13 +270,7 @@ namespace TaskbarKitty
             if (px == shown && x == shownX && y == shownY) return;      // the same picture in the same place
             shown = px; shownX = x; shownY = y;
 
-            using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
-            {
-                var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-                Marshal.Copy(unchecked((int[])(object)px), 0, data.Scan0, px.Length);       // 32-bit rows have no padding
-                bmp.UnlockBits(data);
-                Native.Paint(Handle, bmp, x, y);
-            }
+            Native.Paint(Handle, px, w, h, x, y);
         }
 
         // ---- mouse: click to pet, drag to pick her up ----
@@ -344,7 +341,8 @@ namespace TaskbarKitty
             menu.Items.Add("Short nap", null, (s, e) => brain.Nap(false));
             menu.Items.Add("Long nap", null, (s, e) => brain.Nap(true));
             menu.Items.Add("Meow", null, (s, e) => brain.Meow());
-            menu.Items.Add("Throw yarn", null, (s, e) => (first ?? this).ThrowYarn());
+            menu.Items.Add("Throw yarn", null, (s, e) => (first ?? this).Throw(false));
+            menu.Items.Add("Give a treat", null, (s, e) => (first ?? this).Throw(true));
             menu.Items.Add("Go for a walk", null, (s, e) =>
             {
                 // Towards the far end of the whole desktop, across every screen on the way.
