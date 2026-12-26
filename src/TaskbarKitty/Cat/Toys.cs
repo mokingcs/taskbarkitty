@@ -16,7 +16,7 @@ namespace TaskbarKitty
 
         public Yarn(double x, double y, double speed = 0, bool food = false) { X = x; Y = y; vx = speed; Food = food; }
 
-        public bool Done { get { return age > 25 || Bites >= 3; } }
+        public bool Done { get { return age > (Food ? 90 : 25) || Bites >= 3; } }
 
         public void Bat(double x, double y) { vx = x; vy = y; }
 

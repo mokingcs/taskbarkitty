@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace TaskbarKitty
 {
-    sealed class CatWindow : Form
+    sealed partial class CatWindow : Form
     {
         readonly CatArt art = new CatArt();
         readonly CatBrain brain = new CatBrain(new Random());
@@ -398,94 +398,6 @@ namespace TaskbarKitty
             lastMouse = p;
             brain.X = p.X - CatArt.W * scale / 2.0;          // held by the scruff
             brain.Feet = p.Y + (CatArt.CatH - 24) * scale;
-        }
-
-        // ---- menu ----
-
-        void BuildMenu()
-        {
-            var pet = menu.Items.Add("Pet her", null, (s, e) => brain.Pet());
-            menu.Opening += (s, e) => pet.Text = "Pet " + (called == "" ? "her" : called.Replace("&", "&&"));
-            menu.Items.Add("Short nap", null, (s, e) => brain.Nap(false, scale));
-            menu.Items.Add("Long nap", null, (s, e) => brain.Nap(true, scale));
-            menu.Items.Add("Meow", null, (s, e) => brain.Meow());
-            menu.Items.Add("Throw yarn", null, (s, e) => (first ?? this).Throw(false));
-            menu.Items.Add("Laser pointer", null, (s, e) => (first ?? this).StartLaser());
-            menu.Items.Add("Give a treat", null, (s, e) => (first ?? this).Throw(true));
-            menu.Items.Add("Go for a walk", null, (s, e) =>
-            {
-                // Towards the far end of the whole desktop, across every screen on the way.
-                var desk = SystemInformation.VirtualScreen;
-                double middle = desk.Left + desk.Width / 2.0;
-                brain.WalkTo(desk.Left + desk.Width * (brain.X > middle ? 0.15 : 0.75));
-            });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Choices("Hat", new[] { "By season", "No hat", "Winter", "Summer", "Autumn", "Witch", "Party" }, () => hat, i => Settings.Hat = hat = i));
-            menu.Items.Add(Choices("Size", new[] { "Small", "Normal", "Big" }, () => size, i => Settings.Size = size = i));
-            var cats = new ToolStripMenuItem("Cat");
-            menu.Items.Add(cats);
-            menu.Opening += (s, e) =>
-            {
-                (first ?? this).LookForCats();
-                while (cats.DropDownItems.Count > 0) cats.DropDownItems[0].Dispose();
-                for (int i = 0; i < CatArt.Cats.Length; i++)
-                {
-                    int n = i;
-                    cats.DropDownItems.Add(new ToolStripMenuItem(CatArt.Cats[i].Replace("&", "&&"), null, (s2, e2) => Settings.Cat = cat = n) { Checked = i == cat });
-                }
-                cats.DropDownItems.Add(new ToolStripSeparator());
-                cats.DropDownItems.Add("Open cats folder", null, (s2, e2) => (first ?? this).OpenCatsFolder());
-            };
-            menu.Items.Add("Name her...", null, (s, e) => Rename());
-            var owner = first ?? this;
-            Toggle("Second cat", () => Settings.SecondCat, on =>
-            {
-                Settings.SecondCat = on;
-                // Not from inside the click: sending her home closes the menu that was clicked.
-                owner.BeginInvoke((Action)(() => owner.Invite(on)));
-            });
-            Toggle("Bed", () => bed != null, on => PutBed(on ? new Point((int)brain.X + CatArt.W * scale / 2, (int)brain.Feet - 1) : (Point?)null));
-            Toggle("Stay on the taskbar", () => stay, on => Settings.StayOnTaskbar = stay = on);
-            Toggle("Pounce on the mouse", () => pounce, on => Settings.Pounce = pounce = on);
-            Toggle("Sounds", () => sounds, on => Settings.Sounds = sounds = on);
-            Toggle("Break reminder", () => breaks, on => Settings.BreakReminder = breaks = on);
-            Toggle("Update automatically", () => autoUpdate, on => Settings.AutoUpdate = autoUpdate = on);
-            var start = new ToolStripMenuItem("Start with Windows");
-            start.Click += (s, e) => Settings.StartWithWindows = !Settings.StartWithWindows;
-            menu.Items.Add(start);
-            menu.Opening += (s, e) => start.Checked = Settings.StartWithWindows;
-            menu.Items.Add(new ToolStripSeparator());
-            var away = new ToolStripMenuItem("Hide");
-            away.DropDownItems.Add("For an hour", null, (s, e) => HideUntil(DateTime.Now.AddHours(1)));
-            // "Tomorrow" is six in the morning, so that a late night doesn't end it at once.
-            away.DropDownItems.Add("Until tomorrow", null, (s, e) => HideUntil(DateTime.Now.AddHours(-6).Date.AddHours(30)));
-            menu.Items.Add(away);
-            var back = menu.Items.Add("Come back", null, (s, e) => HideUntil(DateTime.MinValue));
-            menu.Opening += (s, e) => { away.Visible = !SentAway; back.Visible = SentAway; };
-            menu.Items.Add("Quit", null, (s, e) => (first ?? this).Close());
-        }
-
-        void Toggle(string title, Func<bool> get, Action<bool> set)
-        {
-            var item = new ToolStripMenuItem(title);
-            item.Click += (s, e) => set(!get());
-            menu.Items.Add(item);
-            menu.Opening += (s, e) => item.Checked = get();
-        }
-
-        static ToolStripMenuItem Choices(string title, string[] names, Func<int> get, Action<int> set)
-        {
-            var parent = new ToolStripMenuItem(title);
-            for (int i = 0; i < names.Length; i++)
-            {
-                int n = i;
-                parent.DropDownItems.Add(names[i], null, (s, e) => set(n));
-            }
-            parent.DropDownOpening += (s, e) =>
-            {
-                for (int i = 0; i < names.Length; i++) ((ToolStripMenuItem)parent.DropDownItems[i]).Checked = i == get();
-            };
-            return parent;
         }
 
         protected override void Dispose(bool disposing)
