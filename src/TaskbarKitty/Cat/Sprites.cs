@@ -42,7 +42,9 @@ namespace TaskbarKitty
             BedBack = new Part(0, 130, 392, 84, true),
             BedFront = new Part(0, 216, 392, 76, true),
             Yawning = new Part(0, 294, 40, 44, true),
-            Tongue = new Part(42, 294, 24, 26, true);
+            Tongue = new Part(42, 294, 24, 26, true),
+            MeowRight = new Part(0, 342, 226, 134, true),
+            MeowLeft = new Part(230, 342, 226, 134, true);
 
         static Sprites props;
         public static Sprites Props
