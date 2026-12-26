@@ -232,6 +232,25 @@ string self = typeof(CatArt).Assembly.Location;
 var own = typeof(CatArt).Assembly.GetName().Version!;
 Check(!Release.IsNewer(self, own) && Release.IsNewer(self, new Version(0, 9, 0, 0)), "refuses an exe that is not newer, whatever the tag says");
 
+string cats = Path.Combine(outDir, "cats");
+if (Directory.Exists(cats)) Directory.Delete(cats, true);
+CatArt.WriteTemplate(cats);
+byte[] good = File.ReadAllBytes(Path.Combine(cats, "Template", "Tabby.png"));
+Check(CatArt.FindCats(cats)!.Length == 0 && CatArt.Cats.Length == 1, "the template itself is not a cat");
+File.WriteAllBytes(Path.Combine(cats, "Luna.png"), good);
+File.WriteAllBytes(Path.Combine(cats, "Tabby.png"), good);
+File.WriteAllBytes(Path.Combine(cats, "Half.png"), good[..(good.Length / 2)]);
+File.WriteAllText(Path.Combine(cats, "Text.png"), "not a picture at all, only some words that go on for a bit");
+File.WriteAllBytes(Path.Combine(cats, "Empty.png"), Array.Empty<byte>());
+File.WriteAllBytes(Path.Combine(cats, "Small.png"), Png(new uint[100], 10, 10));
+var refused = CatArt.FindCats(cats)!;
+Check(CatArt.Cats.SequenceEqual(new[] { "Tabby", "Luna" }) && refused.Length == 5, "takes a good cat from the folder and says what is wrong with the others");
+Check(CatArt.FindCats(cats) == null, "doesn't read the folder again when nothing changed");
+File.Delete(Path.Combine(cats, "Luna.png"));
+Check(art.Render(Pose.Sit, 1, false, Hat.None, S, 1).SequenceEqual(art.Render(Pose.Sit, 1, false, Hat.None, S)), "a cat whose file disappears turns back into the tabby");
+Directory.Delete(cats, true);
+CatArt.FindCats(cats);
+
 foreach (var (name, wav, seconds) in new[] { ("meow", Sounds.Meow(), .75), ("purr", Sounds.Purr(), 3.0) })
 {
     File.WriteAllBytes(Path.Combine(outDir, name + ".wav"), wav);

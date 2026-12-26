@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -31,24 +32,67 @@ namespace TaskbarKitty
             Pumpkin = new Part(0, 1022, 120, 84),
             Lids = new Part(122, 1022, 85, 30);
 
-        const string Extra = "cats.";
-        static readonly string[] resources = new[] { "tabby.png" }
-            .Concat(typeof(Sprites).Assembly.GetManifestResourceNames().Where(n => n.StartsWith(Extra, StringComparison.Ordinal)).OrderBy(n => n))
-            .ToArray();
-        static readonly Sprites[] loaded = new Sprites[resources.Length];
-
-        public static string[] Names()
+        sealed class Source
         {
-            return resources.Select((r, i) => i == 0 ? "Tabby" : Path.GetFileNameWithoutExtension(r.Substring(Extra.Length))).ToArray();
+            public string Name;
+            public Func<Stream> Open;
+            public Sprites Sheet;           // only read once somebody wears it: each takes 13 MB
         }
 
-        /// <summary>The sheet of one of the cats. A number that no longer exists means the tabby.</summary>
+        const string Extra = "cats.";
+        const int SheetW = 760, SheetH = 1106;
+
+        static List<Source> BuiltIn()
+        {
+            var own = typeof(Sprites).Assembly;
+            var all = new List<Source> { new Source { Name = "Tabby", Open = OpenTabby } };
+            foreach (string r in own.GetManifestResourceNames().Where(n => n.StartsWith(Extra, StringComparison.Ordinal)).OrderBy(n => n))
+                all.Add(new Source { Name = Path.GetFileNameWithoutExtension(r.Substring(Extra.Length)), Open = () => own.GetManifestResourceStream(r) });
+            return all;
+        }
+
+        static List<Source> sources = BuiltIn();
+        static string seen;                 // the folder as it was last time
+
+        public static Stream OpenTabby() { return typeof(Sprites).Assembly.GetManifestResourceStream("tabby.png"); }
+
+        public static string[] Names() { return sources.Select(s => s.Name).ToArray(); }
+
+        /// <summary>Adds the sheets found in a folder to the built-in cats.</summary>
+        /// <returns>Null when nothing changed since last time, else what was wrong with the ones left out.</returns>
+        public static string[] Find(string folder)
+        {
+            var files = Directory.Exists(folder) ? new DirectoryInfo(folder).GetFiles("*.png").OrderBy(f => f.Name).ToArray() : new FileInfo[0];
+            string now = string.Join("|", files.Select(f => f.Name + f.Length + "," + f.LastWriteTimeUtc.Ticks));
+            if (now == seen) return null;
+            seen = now;
+
+            var found = BuiltIn();
+            found[0].Sheet = sources[0].Sheet;
+            var wrong = new List<string>();
+            foreach (var f in files)
+            {
+                string name = Path.GetFileNameWithoutExtension(f.Name), path = f.FullName;
+                if (found.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))) { wrong.Add(name + ": there is already a cat with that name"); continue; }
+                try
+                {
+                    using (var s = File.OpenRead(path)) new Sprites(s);
+                    found.Add(new Source { Name = name, Open = () => File.OpenRead(path) });
+                }
+                // Somebody's own file can be broken in any way at all. That must cost her a coat, not her life.
+                catch (Exception e) { wrong.Add(name + ": " + (e is InvalidDataException || e is IOException ? e.Message : "this is not a picture she can read")); }
+            }
+            sources = found;
+            return wrong.ToArray();
+        }
+
+        /// <summary>The sheet of one of the cats. One that is gone or has been broken since means the tabby.</summary>
         public static Sprites Of(int cat)
         {
-            if (cat < 0 || cat >= loaded.Length) cat = 0;
-            if (loaded[cat] == null)
-                using (var s = typeof(Sprites).Assembly.GetManifestResourceStream(resources[cat])) loaded[cat] = new Sprites(s);
-            return loaded[cat];
+            var source = sources[cat < 0 || cat >= sources.Count ? 0 : cat];
+            if (source.Sheet != null) return source.Sheet;
+            try { using (var s = source.Open()) return source.Sheet = new Sprites(s); }
+            catch (Exception) when (source != sources[0]) { return source.Sheet = Of(0); }
         }
 
         readonly int w, h;
@@ -67,12 +111,14 @@ namespace TaskbarKitty
                 if (type == "IHDR")
                 {
                     w = Int(f, at + 8); h = Int(f, at + 12);
-                    if (f[at + 16] != 8 || f[at + 17] != 6 || f[at + 20] != 0) throw new InvalidDataException("The sprite sheet must be a plain 8-bit RGBA PNG");
+                    if (f[at + 16] != 8 || f[at + 17] != 6 || f[at + 20] != 0) throw new InvalidDataException("the picture must be a plain 8-bit RGBA PNG");
+                    if (w != SheetW || h != SheetH) throw new InvalidDataException("the picture must be " + SheetW + " by " + SheetH + " pixels, like Tabby.png");
                 }
                 else if (type == "IDAT") packed.Write(f, at + 8, len);
                 at += len + 12;
             }
 
+            if (w == 0) throw new InvalidDataException("this is not a PNG");
             packed.Position = 2;        // skip the zlib header
             var raw = new MemoryStream();
             using (var z = new DeflateStream(packed, CompressionMode.Decompress)) z.CopyTo(raw);
