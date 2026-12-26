@@ -232,6 +232,13 @@ string self = typeof(CatArt).Assembly.Location;
 var own = typeof(CatArt).Assembly.GetName().Version!;
 Check(!Release.IsNewer(self, own) && Release.IsNewer(self, new Version(0, 9, 0, 0)), "refuses an exe that is not newer, whatever the tag says");
 
+foreach (var (name, wav, seconds) in new[] { ("meow", Sounds.Meow(), .75), ("purr", Sounds.Purr(), 3.0) })
+{
+    File.WriteAllBytes(Path.Combine(outDir, name + ".wav"), wav);
+    var heard = Enumerable.Range(0, (wav.Length - 44) / 2).Select(i => Math.Abs((int)BitConverter.ToInt16(wav, 44 + i * 2))).ToList();
+    Check(Math.Abs(heard.Count / 22050.0 - seconds) < .01 && heard.Max() is > 8000 and < 13000 && heard[^1] < 200, $"a {name} is {seconds} seconds long, not too loud, and ends softly");
+}
+
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow })
         for (double t = 0; t < 2.5; t += 0.1)
