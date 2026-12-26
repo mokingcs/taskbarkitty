@@ -49,6 +49,28 @@ namespace TaskbarKitty
         }
     }
 
+    /// <summary>Notices when the processor has been busy for a while, not just for a moment.</summary>
+    public sealed class Workload
+    {
+        double busy, idle, total;
+
+        /// <param name="idleTicks">Idle time so far, in any unit.</param>
+        /// <param name="allTicks">All time so far, in the same unit.</param>
+        /// <returns>True while it is hot.</returns>
+        public bool Measure(double idleTicks, double allTicks, double dt)
+        {
+            double spent = allTicks - total, free = idleTicks - idle;
+            bool first = total == 0;
+            total = allTicks; idle = idleTicks;
+            if (first || spent <= 0) return Hot;
+            busy = 1 - free / spent > .8 ? Math.Min(40, busy + dt) : Math.Max(0, busy - dt * 2);
+            if (busy >= 20) Hot = true; else if (busy == 0) Hot = false;
+            return Hot;
+        }
+
+        public bool Hot { get; private set; }
+    }
+
     /// <summary>Notices a long stretch at the PC without a pause.</summary>
     public sealed class BreakClock
     {

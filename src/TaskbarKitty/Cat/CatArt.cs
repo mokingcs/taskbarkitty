@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace TaskbarKitty
 {
-    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest }
+    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest, Yawn, Pant }
 
     /// <summary>The things around her that have a window of their own.</summary>
     public enum Thing { Yarn, Treat, Laser, Bed }
@@ -103,6 +103,8 @@ namespace TaskbarKitty
                 case Pose.Stalk: case Pose.Parachute: return f;         // over too soon to repeat
                 // settles down, then curls up, and rolls over now and then: one breath of each
                 case Pose.Sleep: return f < 42 ? f : (f % 600 > 324 ? 84 : 42) + f % 42;
+                case Pose.Yawn: return Math.Min(f, 30);
+                case Pose.Pant: return f % 6;
                 case Pose.Nest: return f < 42 ? f : 42 + f % 42;        // no room to roll over
                 default: return f % 48;
             }
@@ -131,6 +133,8 @@ namespace TaskbarKitty
                 case Pose.Climb: DrawSide(hat, -90, 25, .95, 1, 0, t * Math.PI * 3, 17); break;
                 case Pose.Stretch: DrawBow(.4 * Math.Sin(Math.PI * Math.Min(1, t / 2.5)), hat); break;
                 case Pose.Eat: DrawBow(.42 + .05 * Math.Sin(t * Math.PI * 4), hat); break;
+                case Pose.Yawn: DrawSitting(t, hat, 0, Math.Sin(Math.PI * Math.Min(1, t / 2.5))); break;
+                case Pose.Pant: DrawSitting(t, hat, 0, 0, .75 + .25 * Math.Sin(t * Math.PI * 4)); break;
                 default: DrawSitting(t, hat, 0); break;
             }
 
@@ -144,7 +148,9 @@ namespace TaskbarKitty
         // ---- poses. Points are in sheet pixels, measured on the drawing itself ----
 
         /// <param name="swing">Degrees she swings by the scruff of her neck when she is off the ground.</param>
-        void DrawSitting(double t, Hat hat, double swing)
+        /// <param name="yawn">How far her mouth is open, 0 to 1.</param>
+        /// <param name="pant">How far her tongue is out, 0 to 1.</param>
+        void DrawSitting(double t, Hat hat, double swing, double yawn = 0, double pant = 0)
         {
             var p = Sprites.Sitting;
             const double x = 25, neckX = 160, neckY = 115;
@@ -154,7 +160,9 @@ namespace TaskbarKitty
             Bend breathe = swing != 0 ? (Bend)null : (ref double u, ref double v) => v += breath * Math.Max(0, Math.Min(1, (p.H - v) / (p.H - neckY)));
             c.Sprite(p, neckX, neckY, left + neckX / Part.Density, neck, swing, 1, 1, breathe);
             // the lids and the hat hang from the same point as the drawing, so everything moves together
-            if (t % 4 > 3.8) c.Sprite(Sprites.Lids, neckX - 113, neckY - 57, left + neckX / Part.Density, neck, swing);
+            if (yawn > .3 || pant == 0 && t % 4 > 3.8) c.Sprite(Sprites.Lids, neckX - 113, neckY - 57, left + neckX / Part.Density, neck, swing);
+            if (yawn > .1) c.Sprite(Sprites.Yawning, 20, 4, left + 152 / Part.Density, neck + (98 - neckY) / Part.Density, 0, .95, yawn);
+            if (pant > 0) c.Sprite(Sprites.Tongue, 12, 2, left + 152 / Part.Density, neck + (104 - neckY) / Part.Density, 0, 1, pant);
             Wear(hat, p, neckX, neckY, left + neckX / Part.Density, neck, swing, 163, 40, 0, 1);
         }
 

@@ -33,6 +33,10 @@ namespace TaskbarKitty
         public double BedX = double.NaN, BedY;
         /// <summary>The other cat is in it.</summary>
         public bool BedTaken;
+        /// <summary>Something makes her sleepy: a low battery, or the middle of the night.</summary>
+        public bool Sleepy;
+        /// <summary>The PC has been working hard.</summary>
+        public bool Hot;
         /// <summary>Nobody has touched the PC for a while.</summary>
         public bool Away;
         /// <summary>Every window's whole top, also where another window is in front of it. May be null.</summary>
@@ -302,6 +306,8 @@ namespace TaskbarKitty
         {
             if (Asleep && stateLength >= 240) { Enter(Pose.Stretch, 2.5); return; }
             if (Pose != Pose.Sit) { Enter(Pose.Sit, 3 + rng.NextDouble() * 6); return; }
+            if (Hot && rng.NextDouble() < .35) { Enter(Pose.Pant, 4 + rng.NextDouble() * 3); return; }
+            if (Sleepy && rng.NextDouble() < .25) { Enter(Pose.Yawn, 2.5); return; }
             double r = rng.NextDouble();
             if (r < 0.08 && TryClimb(ledges, scale)) return;
             if (r < 0.18 && TryHop(ledges, scale)) return;
