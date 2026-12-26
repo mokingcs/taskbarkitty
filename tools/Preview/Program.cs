@@ -197,6 +197,22 @@ Check(batted && wool.Y == 1032, "chases the yarn and bats it");
 for (int i = 0; i < 30 * 8; i++) wool.Update(1 / 30.0, flat, 2);
 Check(wool.Done, "the yarn is put away again");
 
+foreach (var (at, from, what) in new[] { (900.0, 500, "beside her"), (510.0, 500, "right under her"), (0.0, 300, "in the corner"), (1500.0, 500, "on a window") })
+{
+    var room = what == "on a window" ? Ledges.Build(screens, new[] { new Box { Id = 30, Left = 1300, Top = 800, Right = 1700, Bottom = 1000 } }) : flat;
+    var eater = Fresh(from);
+    var snack = new Yarn(at, 700, 0, true);
+    eater.Toy = snack; eater.Nap(false);
+    bool ate = false;
+    for (int i = 0; i < 30 * 40 && !snack.Done; i++) { snack.Update(1 / 30.0, room, 2); eater.Update(1 / 30.0, room, 2); ate |= eater.Pose == Pose.Eat; }
+    Check(ate && snack.Bites == 3 && eater.Pose == Pose.Happy, $"wakes up for a treat {what} and eats it");
+}
+var corner = Fresh(300);
+var stuck = new Yarn(0, 1000);
+corner.Toy = stuck;
+for (int i = 0; i < 30 * 15 && stuck.X == 0; i++) { stuck.Update(1 / 30.0, flat, 2); corner.Update(1 / 30.0, flat, 2); }
+Check(stuck.X > 0, "gets the yarn out of a corner");
+
 var tall = Ledges.Build(screens, new[] { new Box { Id = 9, Left = 600, Top = 300, Right = 1100, Bottom = 1020 } });
 bool climbed = false, atop = false;
 for (int seed = 0; seed < 5 && !atop; seed++)
@@ -264,14 +280,14 @@ foreach (var (name, wav, seconds) in new[] { ("meow", Sounds.Meow(), .75), ("pur
 }
 
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
-    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow })
+    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow, Pose.Eat })
         for (double t = 0; t < 2.5; t += 0.1)
             if (!art.Render(pose, t, false, Hat.None, S, cat).Skip((H - 1) * W).Any(p => p >> 24 > 100))
                 Check(false, $"{CatArt.Cats[cat]} {pose} floats at t={t:0.00}");
 Check(true, "every cat keeps its paws on the taskbar");
 
 // the moves, one row per cat, for looking at
-var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Parachute, 1.0), (Pose.Sleep, 30.0) };
+var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Parachute, 1.0), (Pose.Sleep, 30.0), (Pose.Eat, 0.1) };
 var extra = new uint[tricks.Length * W * CatArt.Cats.Length * H];
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     for (int i = 0; i < tricks.Length; i++)
@@ -282,6 +298,16 @@ for (int cat = 0; cat < CatArt.Cats.Length; cat++)
                 extra[(cat * H + y) * tricks.Length * W + i * W + x] = OnTop(img[y * W + x], 0xFF7FB2E0);
     }
 File.WriteAllBytes(Path.Combine(outDir, "tricks.png"), Png(extra, tricks.Length * W, CatArt.Cats.Length * H));
+
+// her things, larger
+var things = new[] { (Thing.Yarn, 0), (Thing.Yarn, 6), (Thing.Treat, 0), (Thing.Treat, 1), (Thing.Treat, 2) };
+var shelf = new uint[things.Length * W * 2 * H * 2];
+for (int i = 0; i < things.Length; i++)
+{
+    var img = art.Render(things[i].Item1, things[i].Item2, S * 2);
+    for (int y = 0; y < H * 2; y++) for (int x = 0; x < W * 2; x++) shelf[y * things.Length * W * 2 + i * W * 2 + x] = OnTop(img[y * W * 2 + x], 0xFF7FB2E0);
+}
+File.WriteAllBytes(Path.Combine(outDir, "things.png"), Png(shelf, things.Length * W * 2, H * 2));
 
 // --- contact sheet
 var cells = new List<uint[]>();

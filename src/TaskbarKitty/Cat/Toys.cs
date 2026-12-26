@@ -3,22 +3,26 @@ using System.Collections.Generic;
 
 namespace TaskbarKitty
 {
-    /// <summary>A ball of yarn: falls, bounces, rolls to a stop, and is put away after a while.</summary>
+    /// <summary>A ball of yarn, or a treat: falls, bounces, rolls to a stop, and is put away after a while.</summary>
     public sealed class Yarn
     {
         /// <summary>The middle of the ball, and the line it rests on.</summary>
         public double X, Y;
+        /// <summary>Something to eat instead of something to bat.</summary>
+        public readonly bool Food;
+        /// <summary>How much of it is gone: at three there is nothing left.</summary>
+        public int Bites;
         double vx, vy, age;
 
-        public Yarn(double x, double y, double speed = 0) { X = x; Y = y; vx = speed; }
+        public Yarn(double x, double y, double speed = 0, bool food = false) { X = x; Y = y; vx = speed; Food = food; }
 
-        public bool Done { get { return age > 25; } }
+        public bool Done { get { return age > 25 || Bites >= 3; } }
 
         public void Bat(double x, double y) { vx = x; vy = y; }
 
         public void Update(double dt, IReadOnlyList<Ledge> ledges, double scale)
         {
-            age += dt;
+            if (Bites == 0) age += dt;                  // nobody takes it away while she is eating
             double before = Y, minX = double.MaxValue, maxX = double.MinValue;
             foreach (var l in ledges) { minX = Math.Min(minX, l.Left); maxX = Math.Max(maxX, l.Right); }
 
