@@ -16,7 +16,7 @@ namespace TaskbarKitty
         bool hopping, launch, awayNap;
         long wall;                  // the window she is heading up, 0 when none
         int wallSide;               // 1 when the wall is on her right, -1 on her left
-        double stillFor, lastMouseX, lastMouseY, pounceRest = 10;
+        double stillFor, lastMouseX, lastMouseY, pounceRest = 10, coveredFor;
 
         public Pose Pose { get; private set; }
         public double Time { get; private set; }
@@ -28,6 +28,8 @@ namespace TaskbarKitty
         public double MouseX = double.NaN, MouseY;
         /// <summary>Nobody has touched the PC for a while.</summary>
         public bool Away;
+        /// <summary>Every window's whole top, also where another window is in front of it. May be null.</summary>
+        public IReadOnlyList<Ledge> Covered;
         /// <summary>A ball of yarn to chase, or null.</summary>
         public Yarn Toy;
 
@@ -52,8 +54,17 @@ namespace TaskbarKitty
             if (Pose == Pose.Climb) { Climb(dt, ledges, half, scale); return; }
 
             X = Clamp(X, minX, maxX);
-            if (!Stand(ledges, half, scale))        // the window closed, or she walked off the end
+            bool standing = Stand(ledges, half, scale);
+            if (standing) coveredFor = 0;
+            else if (Cling(half))                   // another window came in front: it may be gone again in a moment
             {
+                coveredFor += dt;
+                standing = coveredFor < 2 || Pose == Pose.Crouch;
+                if (!standing) { wall = 0; if (TryHop(ledges, scale, true)) return; }
+            }
+            if (!standing)                          // the window closed, or she walked off the end
+            {
+                coveredFor = 0;
                 // The next screen's taskbar is higher than this one: jump up to it.
                 var floors = ledges.Where(l => Over(l, X + half)).ToList();
                 var step = floors.FirstOrDefault(l => l.Id < 0 && l.Y < Feet);
@@ -167,17 +178,7 @@ namespace TaskbarKitty
         /// <summary>Keeps her glued to what is under her, also when it moves. False when nothing is.</summary>
         bool Stand(IReadOnlyList<Ledge> ledges, double half, double scale)
         {
-            if (ground != null)
-            {
-                var same = ledges.Where(l => l.Id == ground.Id).ToList();
-                if (same.Count > 0)
-                {
-                    double moved = same[0].Origin - ground.Origin;
-                    X += moved; targetX += moved;
-                    var still = same.FirstOrDefault(l => Over(l, X + half));
-                    if (still != null) { ground = still; Feet = still.Y; return true; }
-                }
-            }
+            if (Ride(ledges, half)) return true;
             // Onto a neighbouring surface at the same height.
             var next = ledges.Where(l => Over(l, X + half) && Math.Abs(l.Y - Feet) <= scale)
                              .OrderBy(l => Math.Abs(l.Y - Feet)).FirstOrDefault();
@@ -185,6 +186,23 @@ namespace TaskbarKitty
             ground = next; Feet = next.Y;
             return true;
         }
+
+        /// <summary>Moves her along with the surface she was on. False when she is no longer over it.</summary>
+        bool Ride(IReadOnlyList<Ledge> ledges, double half)
+        {
+            if (ground == null) return false;
+            var same = ledges.Where(l => l.Id == ground.Id).ToList();
+            if (same.Count == 0) return false;
+            double moved = same[0].Origin - ground.Origin;
+            var still = same.FirstOrDefault(l => Over(l, X + moved + half));
+            if (still == null) return false;
+            X += moved; targetX += moved;
+            ground = still; Feet = still.Y;
+            return true;
+        }
+
+        /// <summary>True while the window she is on is still there, only behind another one.</summary>
+        bool Cling(double half) { return Covered != null && ground != null && ground.Id > 0 && Ride(Covered, half); }
 
         /// <summary>Chases the ball of yarn when it is at her level, and bats it away when she reaches it.</summary>
         bool Play(double half, double scale)
@@ -229,7 +247,7 @@ namespace TaskbarKitty
             double r = rng.NextDouble();
             if (r < 0.08 && TryClimb(ledges, scale)) return;
             if (r < 0.18 && TryHop(ledges, scale)) return;
-            if (r < 0.40)
+            if (r < 0.48)
             {
                 double d = (40 + rng.NextDouble() * 200) * scale;
                 bool left = rng.Next(2) == 0;
@@ -240,22 +258,22 @@ namespace TaskbarKitty
                 if (ground != null && ground.Id > 0 && rng.NextDouble() < 0.75) to = Clamp(to, ground.Left - half, ground.Right - half);
                 WalkTo(to);
             }
-            else if (r < 0.62) Enter(Pose.Groom, 3 + rng.NextDouble() * 3);
-            else if (r < 0.66) Meow();
-            else if (r < 0.81) Enter(Pose.Sleep, 20 + rng.NextDouble() * 40);      // short nap
-            else if (r < 0.85) Enter(Pose.Sleep, 240 + rng.NextDouble() * 360);    // long nap
+            else if (r < 0.68) Enter(Pose.Groom, 3 + rng.NextDouble() * 3);
+            else if (r < 0.72) Meow();
+            else if (r < 0.79) Enter(Pose.Sleep, 20 + rng.NextDouble() * 40);      // short nap
+            else if (r < 0.795) Enter(Pose.Sleep, 240 + rng.NextDouble() * 360);   // long nap, about one an hour
             else Enter(Pose.Sit, 4 + rng.NextDouble() * 6);
         }
 
         /// <summary>Jumps to another surface within reach, higher or lower.</summary>
-        bool TryHop(IReadOnlyList<Ledge> ledges, double scale)
+        bool TryHop(IReadOnlyList<Ledge> ledges, double scale, bool nearest = false)
         {
             double half = CatArt.W * scale / 2, middle = X + half;
             var near = ledges.Where(l => Math.Abs(l.Y - Feet) > scale && l.Right - l.Left >= 2 * half
                                          && Math.Abs(Clamp(middle, l.Left + half, l.Right - half) - middle) <= 300 * scale).ToList();
             if (near.Count == 0) return false;
 
-            var to = near[rng.Next(near.Count)];
+            var to = nearest ? near.OrderBy(l => Math.Abs(l.Y - Feet)).First() : near[rng.Next(near.Count)];
             Jump(to, middle, Clamp(middle, to.Left + half, to.Right - half), scale);
             return true;
         }

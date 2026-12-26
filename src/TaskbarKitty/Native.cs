@@ -101,7 +101,11 @@ namespace TaskbarKitty
                 }
                 // The visible frame: GetWindowRect also counts the invisible resize border.
                 if (DwmGetWindowAttribute(h, FRAME_BOUNDS, out RECT r, Marshal.SizeOf(typeof(RECT))) != 0) return true;
-                found.Add(new Box { Id = h.ToInt64(), Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom });
+                const int GWL_STYLE = -16, WS_CAPTION = 0xC00000;
+                string name = cls.ToString();
+                bool framed = (GetWindowLong(h, GWL_STYLE) & WS_CAPTION) == WS_CAPTION
+                              || name == "Windows.UI.Core.CoreWindow" || name == "XamlExplorerHostIslandWindow";     // Start, search, Alt+Tab
+                found.Add(new Box { Id = h.ToInt64(), Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom, Framed = framed });
                 return true;
             }, IntPtr.Zero);
             return found;

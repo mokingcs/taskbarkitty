@@ -29,13 +29,16 @@ const int Half = CatArt.W; // the middle of the cat at scale 2
 List<Ledge> Floor(int y) => new() { new Ledge(-1, 0, 1816 + 2 * Half, y) };
 var brain = new CatBrain(new Random(7)) { X = 300, Feet = 1032 };
 var seen = new HashSet<Pose>();
-for (int i = 0; i < 200000; i++)
+int asleep8 = 0, hours8 = 8 * 3600 * 30;
+for (int i = 0; i < hours8; i++)
 {
     brain.Update(1 / 30.0, Floor(1032), 2);
     seen.Add(brain.Pose);
+    if (brain.Pose == Pose.Sleep) asleep8++;
     if (brain.Feet != 1032 || brain.X < 0 || brain.X > 1816) Check(false, "left the taskbar");
 }
 Check(true, "stays on the taskbar");
+Check(asleep8 > hours8 / 5 && asleep8 < hours8 * 2 / 5, $"naps, but not all day ({100 * asleep8 / hours8}% of eight hours)");
 Check(seen.SetEquals(new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Meow, Pose.Stretch }), "sits, walks, sleeps, grooms, meows and stretches by herself");
 brain.PickUp(); brain.Feet = 200; brain.X = 900;
 brain.Update(1, Floor(1032), 2);
@@ -95,6 +98,26 @@ sitter.Update(1 / 30.0, Floor(1032), 2);
 for (int i = 0; i < 600; i++) sitter.Update(1 / 30.0, Floor(1032), 2);
 Check(sitter.Feet == 1032, "falls to the taskbar when the window closes");
 
+// Another window comes in front of the one she is on: first only for a moment, then for good.
+Box front = new() { Id = 8, Left = 300, Top = 600, Right = 1100, Bottom = 950 }, hers = new() { Id = 5, Left = 400, Top = 700, Right = 1000, Bottom = 900 };
+CatBrain Behind(double seconds, out HashSet<Pose> poses, params Box[] now)
+{
+    var cat = Dropped(desk, 700, 600);
+    poses = new HashSet<Pose>();
+    for (int i = 0; i < seconds * 30; i++)
+    {
+        cat.Covered = Ledges.Build(screens, now, true);
+        cat.Update(1 / 30.0, Ledges.Build(screens, now), 2);
+        poses.Add(cat.Pose);
+    }
+    return cat;
+}
+Check(Behind(1.5, out _, front, hers).Feet == 700, "holds on while another window covers hers for a moment");
+Check(Behind(3.5, out var hops, front, hers).Feet == 600 && hops.Contains(Pose.Leap) && !hops.Contains(Pose.Fall), "hops onto the window in front when it stays there");
+Behind(0.1, out var drops, front);
+Check(drops.Contains(Pose.Fall), "still falls at once when her window closes");
+Check(Behind(8, out drops, new Box { Id = 8, Right = 1920, Bottom = 1032 }, hers).Feet == 1032 && !drops.Contains(Pose.Fall), "hops down when a maximised window covers hers");
+
 var two = Ledges.Build(new[] { screens[0], new Monitor { Left = 1920, Top = 0, Right = 3840, Floor = 1000, CatHeight = 80 } }, new Box[0]);
 var walker = Dropped(two, 1800, 1000);
 walker.WalkTo(2500);
@@ -128,6 +151,15 @@ for (int i = 0; i < 900; i++)
 }
 Check(leapt && highest < 40 && jumper.Feet == 1145 && jumper.X + Half < 0, "jumps up to a higher screen instead of snapping there");
 
+var film = new Box { Id = 20, Right = 1920, Bottom = 1080 };
+var elsewhere = new Box { Id = 21, Left = 1920, Right = 3840, Bottom = 1000, Framed = true };
+var floating = new Box { Id = 22, Left = 1400, Top = 700, Right = 1880, Bottom = 970 };
+var work = new Box { Id = 23, Right = 1920, Bottom = 1032, Framed = true };
+bool Filled(params Box[] w) => Ledges.Fullscreen(w, 0, 0, 1920, 1080);
+Check(Filled(elsewhere, film), "stays hidden when you switch to a window on another screen");
+Check(Filled(floating, film), "a small floating window over the video doesn't bring her back");
+Check(!Filled(work, film) && !Filled(work) && !Filled(elsewhere), "comes back when the video is covered or closed");
+
 // --- the new tricks
 var flat = Floor(1032);
 void Run(CatBrain cat, double seconds, List<Ledge> on) { for (int i = 0; i < seconds * 30; i++) cat.Update(1 / 30.0, on, 2); }
@@ -138,6 +170,11 @@ hunter.MouseX = 700; hunter.MouseY = 1000;
 var did = new HashSet<Pose>();
 for (int i = 0; i < 30 * 16; i++) { hunter.Update(1 / 30.0, flat, 2); did.Add(hunter.Pose); }
 Check(did.IsSupersetOf(new[] { Pose.Stalk, Pose.Crouch, Pose.Leap, Pose.Dive }), "stalks and pounces on a resting mouse");
+
+var calm = Fresh();
+did.Clear();
+for (int i = 0; i < 30 * 600; i++) { calm.Update(1 / 30.0, flat, 2); did.Add(calm.Pose); }
+Check(!did.Contains(Pose.Stalk), "never pounces when that is switched off");
 
 var tired = Fresh();
 tired.Away = true; Run(tired, 900, flat);
@@ -190,6 +227,10 @@ Check(Offer("v1.2.0", Good)?.Matches(payload) == true, "takes a newer release wh
 Check(Offer("v1.2.0", Good)!.Matches(new byte[] { 1 }) == false, "refuses a download with the wrong checksum");
 Check(Offer("v1.1.0", Good) == null && Offer("v1.0.0", Good) == null, "ignores the same or an older version");
 Check(Offer("v1.2.0", "https://example.com/TaskbarKitty.exe") == null && Offer("v1.2.0", Good, "") == null, "ignores other sites and releases without a checksum");
+
+string self = typeof(CatArt).Assembly.Location;
+var own = typeof(CatArt).Assembly.GetName().Version!;
+Check(!Release.IsNewer(self, own) && Release.IsNewer(self, new Version(0, 9, 0, 0)), "refuses an exe that is not newer, whatever the tag says");
 
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow })

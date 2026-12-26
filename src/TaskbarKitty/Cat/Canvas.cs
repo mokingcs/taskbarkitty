@@ -37,7 +37,8 @@ namespace TaskbarKitty
             }
             Bounds(x0, y0, x1, y1, out int px0, out int py0, out int px1, out int py1);
             var sheet = Sheet;
-            int n = Math.Max(1, (int)Math.Ceiling(d / K));          // shrinking needs several samples a pixel, or the fur sparkles
+            // Shrinking needs several samples a pixel, or the fur sparkles. Each one already blends two sheet pixels.
+            int n = Math.Max(1, (int)Math.Ceiling(d / K / 1.5));
             for (int iy = py0; iy <= py1; iy++)
                 for (int ix = px0; ix <= px1; ix++)
                 {

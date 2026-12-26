@@ -24,6 +24,7 @@ She looks for a new release on GitHub shortly after she starts and every few hou
 - **Throw yarn** tosses a ball from the mouse pointer for her to chase.
 - **Second cat** brings her a friend.
 - **Stay on the taskbar** keeps her off your windows while you work.
+- **Pounce on the mouse** can be unticked if she gets in your way.
 - **Break reminder** makes her mew after 50 minutes without a pause.
 
 Left alone she sits, wanders, washes, meows, stretches and sleeps. Rest the mouse near her and she stalks it and pounces. Walk away from the PC and she sleeps until you're back. She hides while a game or video is full screen.
@@ -59,4 +60,4 @@ dotnet run --project tools/Preview -- preview src/TaskbarKitty/kitty.ico
 
 ## Release
 
-Raise `<Version>` in `TaskbarKitty.csproj`, build, and publish a GitHub release tagged `v` plus that version with `TaskbarKitty.exe` attached. Every installed copy picks it up, so only release what you've tried.
+Raise `<Version>` in `TaskbarKitty.csproj`, build, and publish a GitHub release tagged `v` plus that version with `TaskbarKitty.exe` attached. The two must match: a cat won't take an exe that isn't newer than itself. Every installed copy picks it up, so only release what you've tried.

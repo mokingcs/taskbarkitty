@@ -30,6 +30,7 @@ namespace TaskbarKitty
             }
         }
         public static bool StayOnTaskbar { get { return Get("StayOnTaskbar", 0, 1) == 1; } set { Set("StayOnTaskbar", value ? 1 : 0); } }
+        public static bool Pounce { get { return Get("Pounce", 1, 1) == 1; } set { Set("Pounce", value ? 1 : 0); } }
         public static bool BreakReminder { get { return Get("BreakReminder", 0, 1) == 1; } set { Set("BreakReminder", value ? 1 : 0); } }
         public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
         public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }

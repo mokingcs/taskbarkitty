@@ -26,6 +26,7 @@ namespace TaskbarKitty
 
                 // Windows lets a running exe be renamed, though not overwritten.
                 File.WriteAllBytes(exe + ".new", file);
+                if (!Release.IsNewer(exe + ".new", current)) { File.Delete(exe + ".new"); return false; }
                 File.Delete(exe + ".old");
                 File.Move(exe, exe + ".old");
                 try { File.Move(exe + ".new", exe); }
@@ -33,7 +34,7 @@ namespace TaskbarKitty
                 return true;
             }
             catch (Exception e) when (e is WebException || e is IOException || e is UnauthorizedAccessException
-                                      || e is System.Runtime.Serialization.SerializationException)
+                                      || e is BadImageFormatException || e is System.Runtime.Serialization.SerializationException)
             {
                 return false;               // offline, or somewhere she may not write: try again later
             }

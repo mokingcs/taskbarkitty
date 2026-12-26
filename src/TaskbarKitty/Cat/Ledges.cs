@@ -25,6 +25,8 @@ namespace TaskbarKitty
     {
         public long Id;
         public int Left, Top, Right, Bottom;
+        /// <summary>Has a title bar, or belongs to Windows itself: covering a screen does not make it a video.</summary>
+        public bool Framed;
     }
 
     public struct Monitor
@@ -38,8 +40,25 @@ namespace TaskbarKitty
 
     public static class Ledges
     {
+        /// <summary>
+        /// True while a video or game still fills the screen, whether or not it has the keyboard.
+        /// </summary>
         /// <param name="windows">Front-most first.</param>
-        public static List<Ledge> Build(IList<Monitor> monitors, IList<Box> windows)
+        public static bool Fullscreen(IList<Box> windows, int left, int top, int right, int bottom)
+        {
+            foreach (var w in windows)
+            {
+                if (!w.Framed && w.Left <= left && w.Top <= top && w.Right >= right && w.Bottom >= bottom) return true;
+                // Something big in front of it: the video is out of sight. Small floating windows don't count.
+                long wide = Math.Min(w.Right, right) - Math.Max(w.Left, left), high = Math.Min(w.Bottom, bottom) - Math.Max(w.Top, top);
+                if (wide > 0 && high > 0 && wide * high > (long)(right - left) * (bottom - top) / 2) return false;
+            }
+            return false;
+        }
+
+        /// <param name="windows">Front-most first.</param>
+        /// <param name="covered">Also count the parts of a window's top that are behind another window.</param>
+        public static List<Ledge> Build(IList<Monitor> monitors, IList<Box> windows, bool covered = false)
         {
             var found = new List<Ledge>();
             for (int m = 0; m < monitors.Count; m++)
@@ -52,7 +71,7 @@ namespace TaskbarKitty
                     // She needs headroom above the window, and it has to be higher than the taskbar.
                     if (w.Top - s.CatHeight < s.Top || w.Top >= s.Floor) continue;
                     var free = new List<(int L, int R)> { (Math.Max(w.Left, s.Left), Math.Min(w.Right, s.Right)) };
-                    for (int j = 0; j < i; j++)
+                    for (int j = 0; j < i && !covered; j++)
                     {
                         var over = windows[j];
                         if (over.Top > w.Top || over.Bottom <= w.Top) continue;
