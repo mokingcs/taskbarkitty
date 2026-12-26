@@ -25,6 +25,7 @@ She looks for a new release on GitHub shortly after she starts and every few hou
 - **Second cat** brings her a friend.
 - **Stay on the taskbar** keeps her off your windows while you work.
 - **Pounce on the mouse** can be unticked if she gets in your way.
+- **Hide** sends her away for an hour or until tomorrow. Click her icon near the clock to have her back sooner.
 - **Break reminder** makes her mew after 50 minutes without a pause.
 
 Left alone she sits, wanders, washes, meows, stretches and sleeps. Rest the mouse near her and she stalks it and pounces. Walk away from the PC and she sleeps until you're back. She hides while a game or video is full screen.

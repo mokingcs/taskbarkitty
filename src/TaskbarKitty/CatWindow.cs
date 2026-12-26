@@ -23,6 +23,9 @@ namespace TaskbarKitty
         static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat;
         static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
+        static DateTime hiddenUntil = Settings.HiddenUntil;
+        static bool SentAway { get { return hiddenUntil > DateTime.Now; } }
+
         static Yarn yarn;
         ToyWindow ball;
         readonly BreakClock clockOff = new BreakClock();
@@ -60,7 +63,7 @@ namespace TaskbarKitty
             if (first == null)
             {
                 tray = new NotifyIcon { Icon = Icon, Text = "Taskbar Kitty", ContextMenuStrip = menu, Visible = true };
-                tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) brain.Pet(); };
+                tray.MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (SentAway) HideUntil(DateTime.MinValue); else brain.Pet(); };
                 tray.BalloonTipClicked += (s, e) => { if (link != null) Process.Start(link); };
                 if (Settings.SecondCat) Invite(true);
             }
@@ -125,7 +128,7 @@ namespace TaskbarKitty
             brain.Toy = yarn;
             brain.Update(dt, ledges, scale);
 
-            bool hide = !dragging && (Native.FullscreenOn(screen) || Ledges.Fullscreen(windows, screen.Left, screen.Top, screen.Right, screen.Bottom));
+            bool hide = SentAway || !dragging && (Native.FullscreenOn(screen) || Ledges.Fullscreen(windows, screen.Left, screen.Top, screen.Right, screen.Bottom));
             if (first == null && yarn != null) ball.Visible = !hide;
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }
             if (hidden) return;
@@ -144,7 +147,7 @@ namespace TaskbarKitty
                 else ball.Draw(yarn, scale);
             }
 
-            if (clockOff.Tick(dt, idle) && breaks)
+            if (clockOff.Tick(dt, idle) && breaks && !SentAway)
             {
                 brain.Meow(6);
                 Say("Mew! You've been at it for a while. Time for a short break.");
@@ -175,6 +178,8 @@ namespace TaskbarKitty
             Settings.Announced = version;
             Say("Updated to " + version + ". Click here to see what's new.", "https://github.com/mokingcs/taskbarkitty/releases/tag/v" + version);
         }
+
+        static void HideUntil(DateTime when) { Settings.HiddenUntil = hiddenUntil = when; }
 
         void ThrowYarn()
         {
@@ -305,6 +310,13 @@ namespace TaskbarKitty
             menu.Items.Add(start);
             menu.Opening += (s, e) => start.Checked = Settings.StartWithWindows;
             menu.Items.Add(new ToolStripSeparator());
+            var away = new ToolStripMenuItem("Hide");
+            away.DropDownItems.Add("For an hour", null, (s, e) => HideUntil(DateTime.Now.AddHours(1)));
+            // "Tomorrow" is six in the morning, so that a late night doesn't end it at once.
+            away.DropDownItems.Add("Until tomorrow", null, (s, e) => HideUntil(DateTime.Now.AddHours(-6).Date.AddHours(30)));
+            menu.Items.Add(away);
+            var back = menu.Items.Add("Come back", null, (s, e) => HideUntil(DateTime.MinValue));
+            menu.Opening += (s, e) => { away.Visible = !SentAway; back.Visible = SentAway; };
             menu.Items.Add("Quit", null, (s, e) => (first ?? this).Close());
         }
 
