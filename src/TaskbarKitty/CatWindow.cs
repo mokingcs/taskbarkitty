@@ -21,7 +21,7 @@ namespace TaskbarKitty
 
         // Shared by both cats, so the menu of either one changes both.
         static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat;
-        static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
+        static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
         static DateTime hiddenUntil = Settings.HiddenUntil;
         static bool SentAway { get { return hiddenUntil > DateTime.Now; } }
@@ -41,6 +41,8 @@ namespace TaskbarKitty
         bool placed, hidden;
         string called;                      // her own name, or empty
         static bool naming;
+        Pose heard;                         // the pose she last made a sound for
+        static System.Media.SoundPlayer voice;
 
         Rectangle screen;
         int scale = 2;
@@ -133,11 +135,25 @@ namespace TaskbarKitty
 
             bool hide = SentAway || !dragging && (Native.FullscreenOn(screen) || Ledges.Fullscreen(windows, screen.Left, screen.Top, screen.Right, screen.Bottom));
             if (first == null && yarn != null) ball.Visible = !hide;
+            Speak(hide);
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }
             if (hidden) return;
 
             if (now - lastOnTop > 1 && !menu.Visible) { lastOnTop = now; Native.KeepOnTop(Handle); }
             Draw(w, h);
+        }
+
+        /// <summary>Meows and purrs as she starts to, and stops purring when she does.</summary>
+        void Speak(bool quiet)
+        {
+            if (brain.Pose == heard) return;
+            bool purred = heard == Pose.Happy;
+            heard = brain.Pose;
+            if (purred) voice?.Stop();
+            if (!sounds || quiet || heard != Pose.Meow && heard != Pose.Happy) return;
+            voice?.Dispose();
+            voice = new System.Media.SoundPlayer(new System.IO.MemoryStream(heard == Pose.Meow ? Sounds.Meow() : Sounds.Purr()));
+            voice.Play();
         }
 
         /// <summary>The things only one of the two cats needs to look after.</summary>
@@ -322,6 +338,7 @@ namespace TaskbarKitty
             });
             Toggle("Stay on the taskbar", () => stay, on => Settings.StayOnTaskbar = stay = on);
             Toggle("Pounce on the mouse", () => pounce, on => Settings.Pounce = pounce = on);
+            Toggle("Sounds", () => sounds, on => Settings.Sounds = sounds = on);
             Toggle("Break reminder", () => breaks, on => Settings.BreakReminder = breaks = on);
             Toggle("Update automatically", () => autoUpdate, on => Settings.AutoUpdate = autoUpdate = on);
             var start = new ToolStripMenuItem("Start with Windows");

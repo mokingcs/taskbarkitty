@@ -26,6 +26,7 @@ She looks for a new release on GitHub shortly after she starts and every few hou
 - **Second cat** brings her a friend, with a name of her own.
 - **Stay on the taskbar** keeps her off your windows while you work.
 - **Pounce on the mouse** can be unticked if she gets in your way.
+- **Sounds** lets you hear her meow and purr. It is off until you tick it.
 - **Hide** sends her away for an hour or until tomorrow. Click her icon near the clock to have her back sooner.
 - **Break reminder** makes her mew after 50 minutes without a pause.
 
