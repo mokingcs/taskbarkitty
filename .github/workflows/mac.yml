@@ -7,7 +7,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]        # an Apple processor and an Intel one
+        # GitHub is often out of Macs with an Apple processor, and a run that finds none counts as failed.
+        # So those only test releases and runs started by hand. The Intel Mac still builds the app for both.
+        os: ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '["macos-15-intel", "macos-latest"]' || '["macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
