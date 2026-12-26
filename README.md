@@ -19,7 +19,7 @@ She looks for a new release on GitHub shortly after she starts and every few hou
 ## Things to do
 
 - **Click** her to pet her.
-- **Drag** her to pick her up, then let go to drop or throw her. From high up she opens a little parachute and floats back down.
+- **Drag** her to pick her up, then let go to drop or throw her. From high up she floats back down in her basket, under a little parachute.
 - **Right-click** her, or her icon near the clock, for short or long naps, meows, yarn, walks, hats, size and quit.
 - **Throw yarn** tosses a ball from the mouse pointer for her to chase.
 - **Name her** and she goes by it in the menu, near the clock and in her messages.

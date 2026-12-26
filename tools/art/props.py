@@ -3,11 +3,11 @@ Needs Pillow and numpy. Usage: python tools/art/props.py [preview.png]"""
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 
 Q = 8               # drawn this much larger, then shrunk
 rng = np.random.default_rng(5)
-sheet = Image.new("RGBA", (400, 340))
+sheet = Image.new("RGBA", (460, 480))
 
 
 def mask(w, h, draw):
@@ -151,9 +151,36 @@ place(42, 294, w, h, [
     layer(w, h, mask(w, h, lambda d: d.rounded_rectangle([6 * Q, 5 * Q, 18 * Q, 24 * Q], 6 * Q, fill=255)), lambda x, y: tint(.91, .49, .50, 1.1 - .3 * (np.abs(x - 12) < 1)), .03),
 ], (110, 50, 50))
 
+# --- speech bubbles, 226 x 134, the tail towards her head on the left or on the right. Smooth, so that the word stays sharp
+def bubble(x, y, tail_left):
+    w, h = 226, 134
+    def shape(d, grow):
+        g = int(grow * Q)
+        d.rounded_rectangle([5 * Q - g, 5 * Q - g, 221 * Q + g, 98 * Q + g], 44 * Q + g, fill=255)
+        tail = [(40, 84), (34, 108), (14, 127), (50, 118), (84, 92)]
+        d.polygon(S(tail), fill=255)
+        if grow:
+            d.line(S(tail), fill=255, width=2 * g, joint="curve")
+            for a, b in tail[1:4]:
+                d.ellipse([a * Q - g, b * Q - g, a * Q + g, b * Q + g], fill=255)
+    img = Image.new("RGBA", (w * Q, h * Q))
+    ink, paper = (52, 44, 52, 255), (255, 253, 248, 255)
+    img.paste(ink, mask=mask(w, h, lambda d: shape(d, 4.5)))
+    img.paste(paper, mask=mask(w, h, lambda d: shape(d, 0)))
+    if not tail_left:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+    font = ImageFont.truetype("ARLRDBD.TTF", 62 * Q)
+    ImageDraw.Draw(img).text((113 * Q, 50 * Q), "Meow", ink, font, "mm")
+    small = img.resize((w, h), Image.BOX)
+    sheet.paste(small, (x, y))
+
+
+bubble(0, 342, True)
+bubble(230, 342, False)
+
 root = Path(__file__).resolve().parents[2]
 sheet.save(root / "src/TaskbarKitty/Cat/props.png", optimize=True)
 if len(sys.argv) > 1:
     under = Image.new("RGBA", sheet.size, (127, 178, 224, 255))
     under.alpha_composite(sheet)
-    under.resize((800, 680), Image.NEAREST).save(sys.argv[1])
+    under.resize((920, 960), Image.NEAREST).save(sys.argv[1])

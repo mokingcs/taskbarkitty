@@ -93,14 +93,15 @@ namespace TaskbarKitty
             {
                 case Pose.Walk: return f % 7;
                 case Pose.Climb: return f % 8;
-                case Pose.Eat: return f % 6;
+                case Pose.Eat: return Math.Min(f, 36);
                 case Pose.Fall: return f % 8;
                 case Pose.Groom: return f % 12;
                 case Pose.Held: return f % 15;
                 case Pose.Happy: return f % 18;
                 case Pose.Stretch: return Math.Min(f, 30);
                 case Pose.Leap: case Pose.Dive: case Pose.Crouch: return 0;
-                case Pose.Stalk: case Pose.Parachute: return f;         // over too soon to repeat
+                case Pose.Stalk: return f % 6;
+                case Pose.Parachute: return f;                          // over too soon to repeat
                 // settles down, then curls up, and rolls over now and then: one breath of each
                 case Pose.Sleep: return f < 42 ? f : (f % 600 > 324 ? 84 : 42) + f % 42;
                 case Pose.Yawn: return Math.Min(f, 30);
@@ -125,15 +126,14 @@ namespace TaskbarKitty
                 case Pose.Happy: DrawHappy(t, hat); break;
                 case Pose.Held: DrawSitting(t, hat, Math.Sin(t * Math.PI * 1.6) * 5); break;
                 case Pose.Fall: DrawSitting(t, hat, Math.Sin(t * Math.PI * 3) * 5); break;
-                case Pose.Parachute: DrawCanopy(t); DrawSide(hat, Math.Sin(t * 2) * 4, 21, .9, 1.12, 55, t * 3, 6); break;
-                case Pose.Leap: DrawSide(hat, -24, 16, .9, 1, 38); break;
-                case Pose.Dive: DrawSide(hat, 24, 16, .9, 1, 24); break;
-                case Pose.Crouch: DrawSide(hat, 0, 0, 1, .74, 0); break;
-                case Pose.Stalk: DrawSide(hat, 0, 0, 1, .72, 0, t * 6, 9); break;
-                case Pose.Climb: DrawSide(hat, -90, 25, .95, 1, 0, t * Math.PI * 3, 17); break;
-                case Pose.Stretch: DrawBow(.4 * Math.Sin(Math.PI * Math.Min(1, t / 2.5)), hat); break;
-                case Pose.Eat: DrawBow(.42 + .05 * Math.Sin(t * Math.PI * 4), hat); break;
-                case Pose.Yawn: DrawSitting(t, hat, 0, Math.Sin(Math.PI * Math.Min(1, t / 2.5))); break;
+                case Pose.Parachute: DrawFloating(t, hat); break;
+                case Pose.Leap: DrawSide(hat, -24, 16, .9, 38); break;
+                case Pose.Dive: DrawSide(hat, 24, 16, .9, 24); break;
+                case Pose.Crouch: DrawLow(0, hat); break;
+                case Pose.Stalk: DrawLow(t, hat); break;
+                case Pose.Climb: DrawSide(hat, -90, 25, .95, 0, t * Math.PI * 3, 17); break;
+                case Pose.Eat: DrawGroom(t, hat, Math.Min(3, (int)t)); break;
+                case Pose.Stretch: case Pose.Yawn: DrawSitting(t, hat, 0, Math.Sin(Math.PI * Math.Min(1, t / 2.5))); break;
                 case Pose.Pant: DrawSitting(t, hat, 0, 0, .75 + .25 * Math.Sin(t * Math.PI * 4)); break;
                 default: DrawSitting(t, hat, 0); break;
             }
@@ -141,7 +141,7 @@ namespace TaskbarKitty
             if (faceLeft) c.Mirror();
             if (pose == Pose.Sleep || pose == Pose.Nest) DrawZs(t, faceLeft);
             if (pose == Pose.Happy) DrawHearts(t);
-            if (pose == Pose.Meow) DrawMew(faceLeft);
+            if (pose == Pose.Meow) DrawMeow(faceLeft, hat);
             return c.ToPixels();
         }
 
@@ -175,12 +175,14 @@ namespace TaskbarKitty
             Wear(hat, p, p.W / 2.0, p.H, x, Ground, 0, 126 + shift, 52, -9, 1.08);
         }
 
-        void DrawGroom(double t, Hat hat)
+        /// <param name="bites">When she is eating: how much of the biscuit in her paw is gone.</param>
+        void DrawGroom(double t, Hat hat, int bites = 3)
         {
             var p = Sprites.Washing;
             double nod = Math.Sin(t * Math.PI * 2) * 2.5;
             Func<double, double> much = v => Math.Max(0, Math.Min(1, (190 - v) / 70));      // the head nods, the body stays
             c.Sprite(p, p.W / 2.0, p.H, 25, Ground, 0, 1.06, 1, (ref double u, ref double v) => v -= nod * much(v));
+            if (bites < 3) c.Sprite(Sprites.Biscuit, 8 + bites * 6, 20, 25 + (180 - p.W / 2.0) * 1.06 / Part.Density, Ground - (p.H - 136) * 1.06 / Part.Density, -12, .75 * (1 - bites * .18));
             Wear(hat, p, p.W / 2.0, p.H, 25, Ground, 0, 203, 46 + nod, 13, 1.06);
         }
 
@@ -221,11 +223,11 @@ namespace TaskbarKitty
         /// <param name="turn">Degrees clockwise: negative lifts her nose.</param>
         /// <param name="lift">How far the middle of the drawing is above the ground; 0 keeps her paws on it.</param>
         /// <param name="splay">Sheet pixels the front legs reach forward and the back legs reach back.</param>
-        void DrawSide(Hat hat, double turn, double lift, double size, double tall, double splay, double phase = 0, double stride = 0)
+        void DrawSide(Hat hat, double turn, double lift, double size, double splay, double phase = 0, double stride = 0)
         {
             var p = Sprites.Walking;
             double jx = p.W / 2.0, jy = lift > 0 ? p.H / 2.0 : p.H, x = 26, y = lift > 0 ? Ground - lift : Ground;
-            c.Sprite(p, jx, jy, x, y, turn, size, tall, (ref double u, ref double v) =>
+            c.Sprite(p, jx, jy, x, y, turn, size, 1, (ref double u, ref double v) =>
             {
                 double low = Math.Max(0, Math.Min(1, (v - 138) / 74.0));        // 0 at the belly, 1 at the paws
                 if (low <= 0) return;
@@ -233,21 +235,36 @@ namespace TaskbarKitty
                 u -= (stride * Math.Sin(step) + splay * Math.Max(-1, Math.Min(1, (u - p.W / 2.0) / 90))) * low * low;
                 if (splay == 0) v -= PawDrop(u, low) * low;        // in mid-air there is no line to meet
             });
-            Wear(hat, p, jx, jy, x, y, turn, 368, jy + (62 - jy) * tall, 12, size * .92);
+            Wear(hat, p, jx, jy, x, y, turn, 368, 62, 12, size * .92);
         }
 
-        /// <summary>A bow: front paws down, tail end up.</summary>
-        void DrawBow(double deep, Hat hat)
+        /// <summary>Low on all fours, ready to jump, with a wiggle at the back when she is after something.</summary>
+        void DrawLow(double t, Hat hat)
         {
-            var p = Sprites.Walking;
-            Func<double, double> front = u => 1 - deep * Math.Max(0, Math.Min(1, (u - 150) / 190.0));
+            var p = Sprites.Loaf;
+            double wiggle = Math.Sin(t * Math.PI * 4) * 6;
             c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) =>
-            {
-                v = p.H - (p.H - v) / front(u);
-                double low = Math.Max(0, Math.Min(1, (v - 138) / 74.0));
-                v -= PawDrop(u, low) * low;
-            });
-            Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, 368, p.H - (p.H - 62) * front(368), 12, .92);
+                u -= wiggle * Math.Max(0, Math.Min(1, (u - 150) / 70)) * Math.Max(0, Math.Min(1, (p.H - v) / 60)));
+            Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, 97, 45, 0, 1);
+        }
+
+        /// <summary>Under her parachute she sits in her basket.</summary>
+        void DrawFloating(double t, Hat hat)
+        {
+            const double x = W / 2.0, brim = -5, bottom = 46, size = .8;
+            double swing = Math.Sin(t * 2) * 4, open = Math.Min(1, .3 + t * 2.5), a = swing * Math.PI / 180;
+            // everything hangs from the middle of the canopy's edge
+            Action<Part, double, double> hang = (p, up, big) => c.Sprite(p, p.W / 2.0, p.H - (bottom - up - brim) * Part.Density / big, x, brim, swing, big);
+            Action<double, double, double> rope = (from, dx, down) => c.Line(x + from * 23 * open, brim - 1,
+                x + dx * Math.Cos(a) - (down - brim) * Math.Sin(a), brim + dx * Math.Sin(a) + (down - brim) * Math.Cos(a), .2, 0xFF4A4348, .95);
+            rope(-.4, -12, bottom - 9); rope(.4, 12, bottom - 9);
+            hang(Sprites.BedBack, 2.8, size);
+            var cat = Sprites.Loaf;
+            hang(cat, 3.7, .88);
+            Wear(hat, cat, cat.W / 2.0, cat.H - (bottom - 3.7 - brim) * Part.Density / .88, x, brim, swing, 97, 45, 0, .88);
+            hang(Sprites.BedFront, 0, size);
+            rope(-.95, -18, bottom - 6.6); rope(.95, 18, bottom - 6.6);
+            DrawCanopy(x, brim, open);
         }
 
         /// <summary>The drawing has depth, the taskbar has none: how far each paw comes down to meet the same line.</summary>
@@ -321,12 +338,9 @@ namespace TaskbarKitty
 
         // ---- extras ----
 
-        void DrawCanopy(double t)
+        void DrawCanopy(double cx, double brim, double open)        // it unfolds as it catches the air
         {
-            double open = Math.Min(1, 0.3 + t * 2.5);          // unfolds as it catches the air
-            const double cx = 27, brim = -5;
             double rx = 23 * open, ry = 21 * open;
-            foreach (double s in new[] { -.95, -.4, .4, .95 }) c.Line(cx + s * rx, brim - 1, cx + Math.Sign(s) * 3, 27, .17, 0xFF4A4348, .95);
             c.Paint(cx - rx, brim - ry, cx + rx, brim, (x, y) =>
             {
                 double u = (x - cx) / rx, v = (y - brim) / ry;
@@ -353,24 +367,10 @@ namespace TaskbarKitty
             }
         }
 
-        /// <summary>A speech bubble saying "mew", drawn with strokes so that it needs no font.</summary>
-        void DrawMew(bool faceLeft)
+        void DrawMeow(bool faceLeft, Hat hat)
         {
-            double x = faceLeft ? 1 : 29;
-            c.Paint(x, -13, x + 22, -1, (px, py) =>
-            {
-                double dx = Math.Max(0, Math.Abs(px - x - 11) - 7), dy = Math.Max(0, Math.Abs(py + 7) - 2), d = Math.Sqrt(dx * dx + dy * dy);
-                return d > 4 ? 0 : d > 3.2 ? 0xFF3C4568 : White;
-            });
-            var strokes = new[]
-            {
-                new double[] { 0,4, 0,0, 2,2, 4,0, 4,4 },                   // m
-                new double[] { 9,4, 6,4, 6,0, 9,0 }, new double[] { 6,2, 8,2 },   // e
-                new double[] { 11,0, 12,4, 13.5,1, 15,4, 16,0 },            // w
-            };
-            foreach (var s in strokes)
-                for (int i = 0; i + 3 < s.Length; i += 2)
-                    c.Line(x + 3 + s[i], -9 + s[i + 1], x + 3 + s[i + 2], -9 + s[i + 3], .45, 0xFF3C4568);
+            double y = hat == Hat.None ? 6.5 : -1.5;            // the tail ends just above her head
+            if (faceLeft) c.Sprite(Sprites.MeowLeft, 212, 127, 25.5, y); else c.Sprite(Sprites.MeowRight, 14, 127, 26.5, y);
         }
 
         void DrawHearts(double t)
