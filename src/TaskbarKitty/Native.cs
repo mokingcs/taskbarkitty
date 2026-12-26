@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -33,21 +35,76 @@ namespace TaskbarKitty
         [DllImport("user32.dll")]
         static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT pos, ref SIZE size, IntPtr src, ref POINT srcPos, int key, ref BLEND blend, int flags);
 
-        /// <summary>The line the cat sits on, the screen it is on, and that screen's zoom (1 = 100%).</summary>
-        public static int TaskbarTop(out Rectangle screen, out double zoom)
+        delegate bool WindowVisitor(IntPtr h, IntPtr arg);
+        [DllImport("user32.dll")] static extern bool EnumWindows(WindowVisitor visit, IntPtr arg);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, int flags);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
+
+        static readonly uint OwnProcess = (uint)Process.GetCurrentProcess().Id;
+
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUT { public int Size; public uint Tick; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUT info);
+
+        /// <summary>Seconds since the last key press or mouse movement.</summary>
+        public static double IdleSeconds()
         {
-            IntPtr bar = FindWindow("Shell_TrayWnd", null);
-            if (bar == IntPtr.Zero || !GetWindowRect(bar, out RECT r))
+            var info = new LASTINPUT { Size = Marshal.SizeOf(typeof(LASTINPUT)) };
+            return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Tick) / 1000.0 : 0;
+        }
+
+        /// <summary>A screen's zoom (1 = 100%).</summary>
+        public static double Zoom(Rectangle screen)
+        {
+            var middle = new POINT { X = screen.Left + screen.Width / 2, Y = screen.Top + screen.Height / 2 };
+            return GetDpiForMonitor(MonitorFromPoint(middle, 2), 0, out uint dpi, out _) == 0 ? Math.Max(96u, dpi) / 96.0 : 1;
+        }
+
+        /// <summary>The line the cat sits on at the bottom of a screen: its taskbar, if it has one there.</summary>
+        public static int TaskbarTop(Screen s)
+        {
+            var bars = new List<IntPtr> { FindWindow("Shell_TrayWnd", null) };
+            for (IntPtr b = IntPtr.Zero; (b = FindWindowEx(IntPtr.Zero, b, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;) bars.Add(b);
+            var screen = s.Bounds;
+            foreach (var bar in bars)
             {
-                // Explorer is restarting: use the bottom of the desktop until the taskbar is back.
-                screen = Screen.PrimaryScreen.Bounds; zoom = 1;
-                return Screen.PrimaryScreen.WorkingArea.Bottom;
+                if (bar == IntPtr.Zero || !GetWindowRect(bar, out RECT r) || Screen.FromHandle(bar).DeviceName != s.DeviceName) continue;
+                bool atBottom = r.Right - r.Left > r.Bottom - r.Top && r.Top > screen.Top + screen.Height / 2;
+                if (atBottom) return Math.Min(r.Top, screen.Bottom);
             }
-            var s = Screen.FromHandle(bar);
-            screen = s.Bounds;
-            zoom = Math.Max(96u, GetDpiForWindow(bar)) / 96.0;
-            bool atBottom = r.Right - r.Left > r.Bottom - r.Top && r.Top > screen.Top + screen.Height / 2;
-            return atBottom ? Math.Min(r.Top, screen.Bottom) : s.WorkingArea.Bottom;
+            return s.WorkingArea.Bottom;
+        }
+
+        /// <summary>The ordinary windows on the desktop, front-most first.</summary>
+        public static List<Box> Windows()
+        {
+            var found = new List<Box>();
+            var cls = new StringBuilder(128);
+            EnumWindows((h, _) =>
+            {
+                const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, FRAME_BOUNDS = 9, CLOAKED = 14;
+                if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                // Overlays and tooltips are neither something to sit on nor something that hides a window.
+                if ((GetWindowLong(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)) != 0) return true;
+                if (DwmGetWindowAttribute(h, CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+                GetWindowThreadProcessId(h, out uint pid);
+                if (pid == OwnProcess) return true;
+                GetClassName(h, cls, cls.Capacity);
+                switch (cls.ToString())
+                {
+                    case "Progman": case "WorkerW": case "Shell_TrayWnd": case "Shell_SecondaryTrayWnd": return true;
+                }
+                // The visible frame: GetWindowRect also counts the invisible resize border.
+                if (DwmGetWindowAttribute(h, FRAME_BOUNDS, out RECT r, Marshal.SizeOf(typeof(RECT))) != 0) return true;
+                found.Add(new Box { Id = h.ToInt64(), Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom });
+                return true;
+            }, IntPtr.Zero);
+            return found;
         }
 
         /// <summary>True when a game or video fills the cat's screen. A maximised window does not count.</summary>

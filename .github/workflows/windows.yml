@@ -7,6 +7,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project tools/Preview -- preview
       - run: dotnet build src/TaskbarKitty -c Release -o dist
       - name: Start the cat and check she sits on the taskbar
         shell: powershell

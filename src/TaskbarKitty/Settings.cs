@@ -16,6 +16,24 @@ namespace TaskbarKitty
         /// <summary>0 small, 1 normal, 2 big.</summary>
         public static int Size { get { return Get("Size", 1, 2); } set { Set("Size", value); } }
 
+        /// <summary>Which cat, remembered by name so that adding another does not change the choice.</summary>
+        public static int Cat
+        {
+            get
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(Key))
+                    return Math.Max(0, Array.IndexOf(CatArt.Cats, k?.GetValue("Cat") as string));
+            }
+            set
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue("Cat", CatArt.Cats[value]);
+            }
+        }
+        public static bool StayOnTaskbar { get { return Get("StayOnTaskbar", 0, 1) == 1; } set { Set("StayOnTaskbar", value ? 1 : 0); } }
+        public static bool BreakReminder { get { return Get("BreakReminder", 0, 1) == 1; } set { Set("BreakReminder", value ? 1 : 0); } }
+        public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
+        public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }
+
         public static bool StartWithWindows
         {
             get

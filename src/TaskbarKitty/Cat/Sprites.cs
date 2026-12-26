@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 
 namespace TaskbarKitty
 {
@@ -30,11 +31,25 @@ namespace TaskbarKitty
             Pumpkin = new Part(0, 1022, 120, 84),
             Lids = new Part(122, 1022, 85, 30);
 
-        static readonly Lazy<Sprites> sheet = new Lazy<Sprites>(() =>
+        const string Extra = "cats.";
+        static readonly string[] resources = new[] { "tabby.png" }
+            .Concat(typeof(Sprites).Assembly.GetManifestResourceNames().Where(n => n.StartsWith(Extra, StringComparison.Ordinal)).OrderBy(n => n))
+            .ToArray();
+        static readonly Sprites[] loaded = new Sprites[resources.Length];
+
+        public static string[] Names()
         {
-            using (var s = typeof(Sprites).Assembly.GetManifestResourceStream("tabby.png")) return new Sprites(s);
-        });
-        public static Sprites Sheet { get { return sheet.Value; } }
+            return resources.Select((r, i) => i == 0 ? "Tabby" : Path.GetFileNameWithoutExtension(r.Substring(Extra.Length))).ToArray();
+        }
+
+        /// <summary>The sheet of one of the cats. A number that no longer exists means the tabby.</summary>
+        public static Sprites Of(int cat)
+        {
+            if (cat < 0 || cat >= loaded.Length) cat = 0;
+            if (loaded[cat] == null)
+                using (var s = typeof(Sprites).Assembly.GetManifestResourceStream(resources[cat])) loaded[cat] = new Sprites(s);
+            return loaded[cat];
+        }
 
         readonly int w, h;
         readonly float[] px;            // premultiplied r, g, b, a

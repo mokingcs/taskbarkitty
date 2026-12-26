@@ -25,25 +25,27 @@ foreach (var hat in hats)
 Check(true, "every grounded pose touches the taskbar in every frame");
 
 // --- behaviour: an hour or so of cat life
-var brain = new CatBrain(new Random(7)) { X = 300 };
+const int Half = CatArt.W; // the middle of the cat at scale 2
+List<Ledge> Floor(int y) => new() { new Ledge(-1, 0, 1816 + 2 * Half, y) };
+var brain = new CatBrain(new Random(7)) { X = 300, Feet = 1032 };
 var seen = new HashSet<Pose>();
 for (int i = 0; i < 200000; i++)
 {
-    brain.Update(1 / 30.0, 1032, 0, 1816, 2);
+    brain.Update(1 / 30.0, Floor(1032), 2);
     seen.Add(brain.Pose);
     if (brain.Feet != 1032 || brain.X < 0 || brain.X > 1816) Check(false, "left the taskbar");
 }
 Check(true, "stays on the taskbar");
-Check(seen.SetEquals(new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom }), "sits, walks, sleeps and grooms by herself");
+Check(seen.SetEquals(new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Meow, Pose.Stretch }), "sits, walks, sleeps, grooms, meows and stretches by herself");
 brain.PickUp(); brain.Feet = 200; brain.X = 900;
-brain.Update(1, 1032, 0, 1816, 2);
+brain.Update(1, Floor(1032), 2);
 Check(brain.Feet == 200 && brain.Pose == Pose.Held, "stays in your hand while held");
 brain.Drop(99999, -99999, 2);
 bool chute = false; double fastest = 0;
 for (int i = 0; i < 900 && brain.Pose is Pose.Fall or Pose.Parachute; i++)
 {
     double before = brain.Feet;
-    brain.Update(1 / 30.0, 1032, 0, 1816, 2);
+    brain.Update(1 / 30.0, Floor(1032), 2);
     if (brain.Pose != Pose.Parachute) continue;
     if (!chute) { chute = true; brain.Pet(); Check(brain.Pose == Pose.Parachute, "a click in mid-air doesn't teleport her down"); }
     fastest = brain.Feet - before;
@@ -51,12 +53,163 @@ for (int i = 0; i < 900 && brain.Pose is Pose.Fall or Pose.Parachute; i++)
 Check(chute && fastest < 6, "floats down gently on her parachute");
 Check(brain.Feet == 1032 && brain.Pose != Pose.Fall && brain.X <= 1816, "lands on the taskbar when thrown");
 brain.PickUp(); brain.Feet = 1000; brain.Drop(0, 0, 2);
-for (int i = 0; i < 30; i++) { brain.Update(1 / 30.0, 1032, 0, 1816, 2); if (brain.Pose == Pose.Parachute) Check(false, "no parachute for a tiny hop"); }
+for (int i = 0; i < 30; i++) { brain.Update(1 / 30.0, Floor(1032), 2); if (brain.Pose == Pose.Parachute) Check(false, "no parachute for a tiny hop"); }
 Check(brain.Feet == 1032, "a tiny hop needs no parachute");
 brain.Pet();
 Check(brain.Pose == Pose.Happy, "likes being petted");
-brain.Update(1 / 30.0, 1078, 0, 1816, 2);
+brain.Update(1 / 30.0, Floor(1078), 2);
 Check(brain.Feet == 1078, "follows an auto-hiding taskbar");
+
+foreach (var (longNap, seconds) in new[] { (false, 30), (true, 600) })
+{
+    brain.Nap(longNap);
+    for (int i = 0; i < seconds - 1; i++) brain.Update(1, Floor(1078), 2);
+    bool asleep = brain.Pose == Pose.Sleep;
+    brain.Update(2, Floor(1078), 2);
+    Check(asleep && brain.Pose == (longNap ? Pose.Stretch : Pose.Sit), $"a {(longNap ? "long" : "short")} nap lasts {seconds} seconds");
+}
+
+// --- windows and screens
+Box window = new() { Id = 5, Left = 400, Top = 700, Right = 1000, Bottom = 900 };
+Box cover = new() { Id = 6, Left = 600, Top = 600, Right = 800, Bottom = 800 };
+var screens = new[] { new Monitor { Left = 0, Top = 0, Right = 1920, Floor = 1032, CatHeight = 80 } };
+var tops = Ledges.Build(screens, new[] { cover, window }).Where(l => l.Id == 5).ToList();
+Check(tops.Count == 2 && tops[0].Right == 600 && tops[1].Left == 800, "a window in front covers part of the one behind");
+Check(Ledges.Build(screens, new[] { new Box { Id = 7, Right = 1920, Bottom = 1032 } }).Count == 1, "no sitting above a maximised window");
+
+CatBrain Dropped(List<Ledge> on, double x, double feet)
+{
+    var cat = new CatBrain(new Random(1)) { X = x - Half };
+    cat.Feet = feet; cat.PickUp(); cat.Drop(0, 0, 2);
+    for (int i = 0; i < 300; i++) cat.Update(1 / 30.0, on, 2);
+    return cat;
+}
+var desk = Ledges.Build(screens, new[] { window });
+var sitter = Dropped(desk, 500, 600);
+Check(sitter.Feet == 700, "lands on top of a window");
+window.Left += 300; window.Right += 300; window.Top -= 50;
+double was = sitter.X;
+sitter.Update(1 / 30.0, Ledges.Build(screens, new[] { window }), 2);
+Check(sitter.Feet == 650 && sitter.X == was + 300, "rides along when the window moves");
+sitter.Update(1 / 30.0, Floor(1032), 2);
+for (int i = 0; i < 600; i++) sitter.Update(1 / 30.0, Floor(1032), 2);
+Check(sitter.Feet == 1032, "falls to the taskbar when the window closes");
+
+var two = Ledges.Build(new[] { screens[0], new Monitor { Left = 1920, Top = 0, Right = 3840, Floor = 1000, CatHeight = 80 } }, new Box[0]);
+var walker = Dropped(two, 1800, 1000);
+walker.WalkTo(2500);
+for (int i = 0; i < 900; i++) { walker.Update(1 / 30.0, two, 2); if (walker.X >= 2500) break; }
+Check(walker.X == 2500 && walker.Feet == 1000, "walks onto the next screen");
+
+var climber = new CatBrain(new Random(3)) { X = 500, Feet = 1032 };
+bool up = false, down = false;
+for (int i = 0; i < 200000; i++)
+{
+    climber.Update(1 / 30.0, desk, 2);
+    if (climber.Pose == Pose.Sit && climber.Feet == 700) up = true;
+    if (up && climber.Pose == Pose.Sit && climber.Feet == 1032) down = true;
+}
+Check(up && down, "hops up onto windows and comes down again by herself");
+
+// A second screen to the left, its taskbar 247 pixels higher than the main one.
+var stepped = Ledges.Build(new[] {
+    new Monitor { Left = 0, Top = 0, Right = 2560, Floor = 1392, CatHeight = 80 },
+    new Monitor { Left = -1920, Top = 113, Right = 0, Floor = 1145, CatHeight = 80 } }, new Box[0]);
+var jumper = new CatBrain(new Random(1)) { X = 200 - Half, Feet = 1392 };
+jumper.WalkTo(-600);
+bool leapt = false; double highest = 0;
+for (int i = 0; i < 900; i++)
+{
+    double before = jumper.Feet;
+    jumper.Update(1 / 30.0, stepped, 2);
+    leapt |= jumper.Pose == Pose.Leap;
+    highest = Math.Max(highest, before - jumper.Feet);
+    if (leapt && jumper.Pose == Pose.Sit) break;
+}
+Check(leapt && highest < 40 && jumper.Feet == 1145 && jumper.X + Half < 0, "jumps up to a higher screen instead of snapping there");
+
+// --- the new tricks
+var flat = Floor(1032);
+void Run(CatBrain cat, double seconds, List<Ledge> on) { for (int i = 0; i < seconds * 30; i++) cat.Update(1 / 30.0, on, 2); }
+CatBrain Fresh(double middle = 500) => new(new Random(1)) { X = middle - Half, Feet = 1032 };
+
+var hunter = Fresh();
+hunter.MouseX = 700; hunter.MouseY = 1000;
+var did = new HashSet<Pose>();
+for (int i = 0; i < 30 * 16; i++) { hunter.Update(1 / 30.0, flat, 2); did.Add(hunter.Pose); }
+Check(did.IsSupersetOf(new[] { Pose.Stalk, Pose.Crouch, Pose.Leap, Pose.Dive }), "stalks and pounces on a resting mouse");
+
+var tired = Fresh();
+tired.Away = true; Run(tired, 900, flat);
+Check(tired.Pose == Pose.Sleep, "sleeps while nobody is there");
+tired.Away = false; Run(tired, 0.1, flat);
+Check(tired.Pose == Pose.Stretch, "wakes with a stretch when you come back");
+
+var player = Fresh();
+var wool = new Yarn(900, 900);
+player.Toy = wool;
+bool batted = false;
+for (int i = 0; i < 30 * 20; i++)
+{
+    wool.Update(1 / 30.0, flat, 2);
+    double before = wool.X;
+    player.Update(1 / 30.0, flat, 2);
+    batted |= player.Pose == Pose.Crouch && Math.Abs(before - (player.X + Half)) <= 50;
+}
+Check(batted && wool.Y == 1032, "chases the yarn and bats it");
+for (int i = 0; i < 30 * 8; i++) wool.Update(1 / 30.0, flat, 2);
+Check(wool.Done, "the yarn is put away again");
+
+var tall = Ledges.Build(screens, new[] { new Box { Id = 9, Left = 600, Top = 300, Right = 1100, Bottom = 1020 } });
+bool climbed = false, atop = false;
+for (int seed = 0; seed < 5 && !atop; seed++)
+{
+    var cat = new CatBrain(new Random(seed)) { X = 450, Feet = 1032 };
+    for (int i = 0; i < 30 * 600 && !atop; i++)
+    {
+        cat.Update(1 / 30.0, tall, 2);
+        climbed |= cat.Pose == Pose.Climb;
+        atop = climbed && cat.Pose == Pose.Sit && cat.Feet == 300;
+    }
+}
+Check(climbed && atop, "climbs the side of a window to get on top");
+
+var clockOff = new BreakClock();
+int due = 0;
+for (int i = 0; i < 51 * 60; i++) if (clockOff.Tick(1, 0)) due++;
+clockOff.Tick(1, BreakClock.Pause);
+for (int i = 0; i < 49 * 60; i++) if (clockOff.Tick(1, 0)) due++;
+Check(due == 1, "one break reminder after 50 minutes, and a pause starts the count again");
+
+var payload = Encoding.ASCII.GetBytes("abc");
+Release Offer(string tag, string url, string digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") =>
+    Release.Newer(new MemoryStream(Encoding.UTF8.GetBytes(
+        $"{{\"tag_name\":\"{tag}\",\"draft\":false,\"prerelease\":false,\"assets\":[{{\"name\":\"TaskbarKitty.exe\",\"browser_download_url\":\"{url}\",\"digest\":\"{digest}\"}}]}}")), new Version(1, 1, 0, 0));
+const string Good = "https://github.com/mokingcs/taskbarkitty/releases/download/v1.2.0/TaskbarKitty.exe";
+Check(Offer("v1.2.0", Good)?.Matches(payload) == true, "takes a newer release whose checksum matches");
+Check(Offer("v1.2.0", Good)!.Matches(new byte[] { 1 }) == false, "refuses a download with the wrong checksum");
+Check(Offer("v1.1.0", Good) == null && Offer("v1.0.0", Good) == null, "ignores the same or an older version");
+Check(Offer("v1.2.0", "https://example.com/TaskbarKitty.exe") == null && Offer("v1.2.0", Good, "") == null, "ignores other sites and releases without a checksum");
+
+for (int cat = 0; cat < CatArt.Cats.Length; cat++)
+    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow })
+        for (double t = 0; t < 2.5; t += 0.1)
+            if (!art.Render(pose, t, false, Hat.None, S, cat).Skip((H - 1) * W).Any(p => p >> 24 > 100))
+                Check(false, $"{CatArt.Cats[cat]} {pose} floats at t={t:0.00}");
+Check(true, "every cat keeps its paws on the taskbar");
+
+// the moves, one row per cat, for looking at
+var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Parachute, 1.0), (Pose.Sleep, 30.0) };
+var extra = new uint[tricks.Length * W * CatArt.Cats.Length * H];
+for (int cat = 0; cat < CatArt.Cats.Length; cat++)
+    for (int i = 0; i < tricks.Length; i++)
+    {
+        var img = art.Render(tricks[i].Item1, tricks[i].Item2, false, Hat.None, S, cat);
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+                extra[(cat * H + y) * tricks.Length * W + i * W + x] = OnTop(img[y * W + x], 0xFF7FB2E0);
+    }
+File.WriteAllBytes(Path.Combine(outDir, "tricks.png"), Png(extra, tricks.Length * W, CatArt.Cats.Length * H));
 
 // --- contact sheet
 var cells = new List<uint[]>();
