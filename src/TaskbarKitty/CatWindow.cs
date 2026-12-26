@@ -25,6 +25,7 @@ namespace TaskbarKitty
         static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat;
         static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
+        static readonly DateTime born = Settings.Born;
         static DateTime hiddenUntil = Settings.HiddenUntil;
         static bool SentAway { get { return hiddenUntil > DateTime.Now; } }
 
@@ -261,7 +262,7 @@ namespace TaskbarKitty
         void Draw(int w, int h)
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
-            Hat wear = hat == 0 ? Season.HatFor(DateTime.Now) : (Hat)(hat - 1);
+            Hat wear = hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1);
             uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, scale, Who);
             if (px == shown && x == shownX && y == shownY) return;      // the same picture in the same place
             shown = px; shownX = x; shownY = y;
@@ -352,7 +353,7 @@ namespace TaskbarKitty
                 brain.WalkTo(desk.Left + desk.Width * (brain.X > middle ? 0.15 : 0.75));
             });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Choices("Hat", new[] { "By season", "No hat", "Winter", "Summer", "Autumn" }, () => hat, i => Settings.Hat = hat = i));
+            menu.Items.Add(Choices("Hat", new[] { "By season", "No hat", "Winter", "Summer", "Autumn", "Witch", "Party" }, () => hat, i => Settings.Hat = hat = i));
             menu.Items.Add(Choices("Size", new[] { "Small", "Normal", "Big" }, () => size, i => Settings.Size = size = i));
             var cats = new ToolStripMenuItem("Cat");
             menu.Items.Add(cats);

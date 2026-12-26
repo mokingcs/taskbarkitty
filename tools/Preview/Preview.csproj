@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../../src/TaskbarKitty/Cat/*.cs" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
+    <EmbeddedResource Include="../../src/TaskbarKitty/Cat/props.png" LogicalName="props.png" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/cats/*.png" LogicalName="cats.%(Filename).png" />
   </ItemGroup>
 </Project>

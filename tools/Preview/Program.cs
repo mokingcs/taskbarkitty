@@ -16,7 +16,7 @@ var art = new CatArt();
 void Check(bool ok, string what) { if (!ok) { Console.Error.WriteLine("FAIL: " + what); Environment.Exit(1); } Console.WriteLine("ok: " + what); }
 
 // --- art: her paws must reach the last pixel row, which sits on the taskbar's top edge
-var hats = new[] { Hat.None, Hat.Winter, Hat.Summer, Hat.Autumn };
+var hats = new[] { Hat.None, Hat.Winter, Hat.Summer, Hat.Autumn, Hat.Witch, Hat.Party };
 foreach (var hat in hats)
     foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy })
         for (double t = 0; t < (pose == Pose.Sleep ? 50 : 5); t += pose == Pose.Sleep ? 0.5 : 0.05)
@@ -231,6 +231,11 @@ Check(Offer("v1.2.0", "https://example.com/TaskbarKitty.exe") == null && Offer("
 string self = typeof(CatArt).Assembly.Location;
 var own = typeof(CatArt).Assembly.GetName().Version!;
 Check(!Release.IsNewer(self, own) && Release.IsNewer(self, new Version(0, 9, 0, 0)), "refuses an exe that is not newer, whatever the tag says");
+
+var moved = new DateTime(2026, 5, 6);
+Hat On(int y, int m, int d) => Season.HatFor(new DateTime(y, m, d), moved);
+Check(On(2026, 10, 24) == Hat.Autumn && On(2026, 10, 31) == Hat.Witch && On(2026, 12, 31) == Hat.Party && On(2027, 1, 1) == Hat.Party && On(2027, 1, 2) == Hat.Winter, "dresses up for Halloween and New Year");
+Check(On(2026, 5, 6) == Hat.None && On(2027, 5, 6) == Hat.Party && On(2027, 5, 7) == Hat.None, "celebrates the day she moved in, from the next year on");
 
 string cats = Path.Combine(outDir, "cats");
 if (Directory.Exists(cats)) Directory.Delete(cats, true);

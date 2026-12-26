@@ -12,7 +12,9 @@ namespace TaskbarKitty
         /// <summary>Sheet pixels per cat unit.</summary>
         public const double Density = 8.4;
         public readonly int X, Y, W, H;
-        public Part(int x, int y, int w, int h) { X = x; Y = y; W = w; H = h; }
+        /// <summary>On the sheet every cat shares, not on her own.</summary>
+        public readonly bool Shared;
+        public Part(int x, int y, int w, int h, bool shared = false) { X = x; Y = y; W = w; H = h; Shared = shared; }
     }
 
     /// <summary>The sprite sheet. Reads an 8-bit RGBA PNG without any Windows code, so she can be previewed anywhere.</summary>
@@ -31,6 +33,22 @@ namespace TaskbarKitty
             Straw = new Part(495, 822, 150, 84),
             Pumpkin = new Part(0, 1022, 120, 84),
             Lids = new Part(122, 1022, 85, 30);
+
+        // from props.png, which tools/art/props.py draws
+        public static readonly Part
+            Witch = new Part(0, 0, 150, 128, true),
+            Party = new Part(152, 0, 96, 128, true);
+
+        static Sprites props;
+        public static Sprites Props
+        {
+            get
+            {
+                if (props == null)
+                    using (var s = typeof(Sprites).Assembly.GetManifestResourceStream("props.png")) props = new Sprites(s, false);
+                return props;
+            }
+        }
 
         sealed class Source
         {
@@ -98,7 +116,7 @@ namespace TaskbarKitty
         readonly int w, h;
         readonly float[] px;            // premultiplied r, g, b, a
 
-        Sprites(Stream png)
+        Sprites(Stream png, bool cat = true)
         {
             var file = new MemoryStream();
             png.CopyTo(file);
@@ -112,7 +130,7 @@ namespace TaskbarKitty
                 {
                     w = Int(f, at + 8); h = Int(f, at + 12);
                     if (f[at + 16] != 8 || f[at + 17] != 6 || f[at + 20] != 0) throw new InvalidDataException("the picture must be a plain 8-bit RGBA PNG");
-                    if (w != SheetW || h != SheetH) throw new InvalidDataException("the picture must be " + SheetW + " by " + SheetH + " pixels, like Tabby.png");
+                    if (cat && (w != SheetW || h != SheetH)) throw new InvalidDataException("the picture must be " + SheetW + " by " + SheetH + " pixels, like Tabby.png");
                 }
                 else if (type == "IDAT") packed.Write(f, at + 8, len);
                 at += len + 12;
