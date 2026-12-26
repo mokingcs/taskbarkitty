@@ -59,6 +59,15 @@ namespace TaskbarKitty
             return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Tick) / 1000.0 : 0;
         }
 
+        [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+        /// <summary>How long the processors have been idle, and how long they have been running at all.</summary>
+        public static void ProcessorTime(out double idle, out double all)
+        {
+            GetSystemTimes(out long i, out long k, out long u);
+            idle = i; all = (double)k + u;          // the kernel's time includes the idle time
+        }
+
         /// <summary>A screen's zoom (1 = 100%).</summary>
         public static double Zoom(Rectangle screen)
         {
