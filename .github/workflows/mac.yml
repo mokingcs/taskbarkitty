@@ -39,10 +39,10 @@ jobs:
         run: |
           app="$HOME/Applications/Taskbar Kitty.app"
           mkdir -p "$HOME/Applications"; ditto "dist/mac/Taskbar Kitty.app" "$app"
-          before=$(shasum "$app/Contents/MacOS/TaskbarKitty")
+          before=$(stat -f %i "$app"); shasum "$app/Contents/MacOS/TaskbarKitty"       # the folder, as the same version can be the same file
           "$app/Contents/MacOS/TaskbarKitty" --test-update
           sleep 10
-          after=$(shasum "$app/Contents/MacOS/TaskbarKitty")
+          after=$(stat -f %i "$app"); shasum "$app/Contents/MacOS/TaskbarKitty"; echo "folder $before -> $after"
           plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist"
           codesign --verify --deep --strict "$app"
           [ "$before" != "$after" ] || { echo "The app was not replaced"; exit 1; }
