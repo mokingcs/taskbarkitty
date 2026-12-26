@@ -36,7 +36,7 @@ namespace TaskbarKitty
                 x0 = Math.Min(x0, ux - slack); x1 = Math.Max(x1, ux + slack); y0 = Math.Min(y0, uy - slack); y1 = Math.Max(y1, uy + slack);
             }
             Bounds(x0, y0, x1, y1, out int px0, out int py0, out int px1, out int py1);
-            var sheet = Sheet;
+            var sheet = p.Shared ? Sprites.Props : Sheet;
             // Shrinking needs several samples a pixel, or the fur sparkles. Each one already blends two sheet pixels.
             int n = Math.Max(1, (int)Math.Ceiling(d / K / 1.5));
             for (int iy = py0; iy <= py1; iy++)
