@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace TaskbarKitty
 {
@@ -79,7 +80,10 @@ namespace TaskbarKitty
         static readonly Workload work = new Workload();
         static DateTime born, hiddenUntil;
         static int hat, size, look;
-        static bool stay, pounce, sounds, breaks, naming;
+        static bool stay, pounce, sounds, breaks, naming, autoUpdate;
+        static double nextUpdateCheck = 30;
+        static bool checking, leaving;
+        static Task<(string Version, string Problem)> update;
 
         static readonly List<Cat> cats = new List<Cat>();
         static Yarn toy;
@@ -98,8 +102,10 @@ namespace TaskbarKitty
 
         static void Main(string[] args)
         {
+            if (args.Contains("--test-update")) { TestUpdate(); return; }
             Testing = args.Contains("--selftest");
             if (Testing) steps = SelfTest().GetEnumerator();
+            bool updated = Updater.CleanUp();
             var wrong = CatArt.FindCats(CatsFolder);                // before her looks, which are remembered by name
             ReadSettings();
             Mac.Start(Tick, m => FillMenu(m, cats[0]));
@@ -110,6 +116,7 @@ namespace TaskbarKitty
             var at = Settings.Get("Bed").Split(',');
             if (at.Length == 2 && int.TryParse(at[0], out int x) && int.TryParse(at[1], out int y)) PutBed(x, y);
             Mac.ShowIcon();
+            if (updated) Say("Updated to " + Current.ToString(3) + ".");
             if (wrong != null) Complain(wrong);
             Mac.Run();
         }
@@ -120,7 +127,7 @@ namespace TaskbarKitty
             hiddenUntil = long.TryParse(Settings.Get("HiddenUntil"), out long t) && t > 0 && t < DateTime.MaxValue.Ticks ? new DateTime(t) : DateTime.MinValue;
             hat = Settings.Number("Hat", 0, 6); size = Settings.Number("Size", 1, 2);
             look = Math.Max(0, Array.IndexOf(CatArt.Cats, Settings.Get("Cat")));
-            stay = Settings.On("StayOnTaskbar"); pounce = Settings.On("Pounce", true); sounds = Settings.On("Sounds"); breaks = Settings.On("BreakReminder");
+            stay = Settings.On("StayOnTaskbar"); pounce = Settings.On("Pounce", true); sounds = Settings.On("Sounds"); breaks = Settings.On("BreakReminder"); autoUpdate = Settings.On("AutoUpdate", true);
         }
 
         static void Invite()
@@ -159,6 +166,8 @@ namespace TaskbarKitty
             }
             if (displays.Count == 0) return;                        // the lid is closed
             if (now >= nextWindows) { nextWindows = now + .06; windows = Mac.Windows(out menuBars); }
+
+            if (!Testing) Update(now);
 
             var mouse = Mac.Mouse();
             double idle = Mac.IdleSeconds();
@@ -241,6 +250,44 @@ namespace TaskbarKitty
                 cats[0].Brain.Meow(6);
                 Say("Meow! You've been at it for a while. Time for a short break.");
             }
+        }
+
+        static Version Current { get { return typeof(KittyApp).Assembly.GetName().Version; } }
+
+        /// <summary>Looks for a new version soon after she starts and every few hours after that, without holding her up.</summary>
+        static void Update(double now)
+        {
+            if (leaving) return;
+            if (checking)
+            {
+                if (!update.IsCompleted) return;
+                if (update.IsCompletedSuccessfully && update.Result.Version != null)
+                {
+                    if (Mac.MenuOpen || naming || bedHeld || cats.Any(c => c.Dragging)) return;       // not in the middle of something
+                    leaving = true;
+                    Updater.StartAgain();
+                    Mac.Quit();
+                    return;
+                }
+                checking = false;
+                string problem = update.IsCompletedSuccessfully ? update.Result.Problem : null;
+                if (problem != null && Settings.Get("Told") != problem) { Settings.Set("Told", problem); Say(problem); }       // once is enough
+            }
+            else if (autoUpdate && now >= nextUpdateCheck)
+            {
+                checking = true;
+                nextUpdateCheck = now + 6 * 60 * 60;
+                update = Task.Run(() => (Updater.Run(Current, out string problem), problem));
+            }
+        }
+
+        /// <summary>Run with --test-update: pretends to be an old version, and really updates and restarts the app it is in.</summary>
+        static void TestUpdate()
+        {
+            string version = Updater.Run(new Version(1, 0, 0, 0), out string problem);
+            Console.WriteLine($"updated to {version ?? "nothing"}. {problem}");
+            if (version == null) Environment.Exit(1);
+            Updater.StartAgain();
         }
 
         static void Throw(bool food)
@@ -357,6 +404,7 @@ namespace TaskbarKitty
             Toggle(set, "Sounds", "Sounds", sounds, on => sounds = on);
             Toggle(set, "Break reminder", "BreakReminder", breaks, on => breaks = on);
             set.Line();
+            Toggle(set, "Update automatically", "AutoUpdate", autoUpdate, on => autoUpdate = on);
             set.Add("Open at login", () =>
             {
                 try { Settings.StartAtLogin = !Settings.StartAtLogin; }

@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Check that a release tag matches the version in the app
+        if: github.ref_type == 'tag'
+        run: grep -qF "<Version>${GITHUB_REF_NAME#v}</Version>" src/TaskbarKitty.Mac/TaskbarKitty.Mac.csproj
       - run: bash src/TaskbarKitty.Mac/build.sh dist/mac
       - name: Let her go through her tricks on a real screen
         timeout-minutes: 5
@@ -31,6 +34,25 @@ jobs:
           wait $pid && ok=0 || ok=$?
           cat selftest.txt
           exit $ok
+      - name: Let her update herself to the latest release and start again
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          app="$HOME/Applications/Taskbar Kitty.app"
+          mkdir -p "$HOME/Applications"; ditto "dist/mac/Taskbar Kitty.app" "$app"
+          before=$(shasum "$app/Contents/MacOS/TaskbarKitty")
+          "$app/Contents/MacOS/TaskbarKitty" --test-update
+          sleep 10
+          after=$(shasum "$app/Contents/MacOS/TaskbarKitty")
+          plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist"
+          codesign --verify --deep --strict "$app"
+          [ "$before" != "$after" ] || { echo "The app was not replaced"; exit 1; }
+          pgrep -fl "$app/Contents/MacOS/TaskbarKitty" || { echo "She did not start again"; exit 1; }
+          pkill -f "$app/Contents/MacOS/TaskbarKitty"
+          # this version tidies up what the update left behind
+          rm -rf "$app"; ditto "dist/mac/Taskbar Kitty.app" "$app"; mkdir -p "$app.old/Contents" "$HOME/Applications/.TaskbarKitty-update"
+          open "$app"; sleep 6; ls -A "$HOME/Applications"
+          pgrep -f "$app/Contents/MacOS/TaskbarKitty" >/dev/null && [ ! -e "$app.old" ] && [ ! -e "$HOME/Applications/.TaskbarKitty-update" ]
+          screencapture -x updated.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,3 +61,4 @@ jobs:
             dist/mac/TaskbarKitty-mac.zip
             desktop.png
             selftest.txt
+            updated.png

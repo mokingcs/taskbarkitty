@@ -80,6 +80,7 @@ namespace TaskbarKitty
         // ---- the app ----
 
         static nint app, helper;
+        public static bool MenuOpen { get; private set; }
         static Action tick;
         static readonly Dictionary<nint, Overlay> overlays = new();
         static readonly List<Action> choices = new();
@@ -99,6 +100,8 @@ namespace TaskbarKitty
         [UnmanagedCallersOnly] static void OnTick(nint self, nint cmd, nint timer) { Safely(tick); }
         [UnmanagedCallersOnly] static void OnPick(nint self, nint cmd, nint item) { Safely(() => { int i = (int)Send(item, Sel("tag")); if (i >= 0 && i < choices.Count) choices[i](); }); }
         [UnmanagedCallersOnly] static void OnMenu(nint self, nint cmd, nint menu) { Safely(() => Fill(menu, fillMenu)); }
+        [UnmanagedCallersOnly] static void OnOpen(nint self, nint cmd, nint menu) { MenuOpen = true; }
+        [UnmanagedCallersOnly] static void OnClose(nint self, nint cmd, nint menu) { MenuOpen = false; }
         [UnmanagedCallersOnly] static void OnDown(nint self, nint cmd, nint e) { Safely(() => overlays[self].Down?.Invoke()); }
         [UnmanagedCallersOnly] static void OnUp(nint self, nint cmd, nint e) { Safely(() => overlays[self].Up?.Invoke()); }
         [UnmanagedCallersOnly] static void OnRight(nint self, nint cmd, nint e) { Safely(() => overlays[self].Right?.Invoke()); }
@@ -118,6 +121,8 @@ namespace TaskbarKitty
             class_addMethod(c, Sel("tick:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnTick, "v@:@");
             class_addMethod(c, Sel("pick:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnPick, "v@:@");
             class_addMethod(c, Sel("menuNeedsUpdate:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnMenu, "v@:@");
+            class_addMethod(c, Sel("menuWillOpen:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnOpen, "v@:@");
+            class_addMethod(c, Sel("menuDidClose:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnClose, "v@:@");
             objc_registerClassPair(c);
             helper = Send(Send(c, Sel("alloc")), Sel("init"));
 
@@ -355,7 +360,9 @@ namespace TaskbarKitty
         {
             nint menu = Send(Send(Send(Class("NSMenu"), Sel("alloc")), Sel("init")), Sel("autorelease"));
             Fill(menu, with);
+            MenuOpen = true;
             SendPopUp(menu, Sel("popUpMenuPositioningItem:atLocation:inView:"), 0, GetPoint(Class("NSEvent"), Sel("mouseLocation")), 0);
+            MenuOpen = false;
         }
 
         public sealed class MacMenu

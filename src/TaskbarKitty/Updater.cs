@@ -34,7 +34,7 @@ namespace TaskbarKitty
                 return true;
             }
             catch (Exception e) when (e is WebException || e is IOException || e is UnauthorizedAccessException
-                                      || e is BadImageFormatException || e is System.Runtime.Serialization.SerializationException)
+                                      || e is BadImageFormatException || e is System.Xml.XmlException || e is FormatException)
             {
                 return false;               // offline, or somewhere she may not write: try again later
             }

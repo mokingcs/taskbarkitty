@@ -1,9 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace TaskbarKitty
 {
@@ -15,16 +16,23 @@ namespace TaskbarKitty
         public Version Version;
         public string Url, Sha256;
 
+        /// <param name="file">The download for this system.</param>
         /// <returns>Null unless it is newer than <paramref name="current"/>, from this project, and has a checksum.</returns>
-        public static Release Newer(Stream json, Version current)
+        public static Release Newer(Stream json, Version current, string file = "TaskbarKitty.exe")
         {
-            var r = (Json)new DataContractJsonSerializer(typeof(Json)).ReadObject(json);
-            if (r.draft || r.prerelease || r.assets == null) return null;
-            if (!Version.TryParse((r.tag_name ?? "").TrimStart('v'), out var version) || version <= current) return null;
-            var exe = r.assets.FirstOrDefault(a => a.name == "TaskbarKitty.exe");
-            if (exe == null || exe.browser_download_url == null || !exe.browser_download_url.StartsWith(Downloads, StringComparison.Ordinal)) return null;
-            if (exe.digest == null || !exe.digest.StartsWith("sha256:", StringComparison.Ordinal)) return null;
-            return new Release { Version = version, Url = exe.browser_download_url, Sha256 = exe.digest.Substring(7) };
+            // Read as XML, which works the same on Windows and in the Mac app.
+            using (var reader = JsonReaderWriterFactory.CreateJsonReader(json, XmlDictionaryReaderQuotas.Max))
+            {
+                if (!reader.IsStartElement()) return null;          // an empty answer
+                var r = XElement.Load(reader);
+                if ((string)r.Element("draft") != "false" || (string)r.Element("prerelease") != "false") return null;
+                if (!Version.TryParse(((string)r.Element("tag_name") ?? "").TrimStart('v'), out var version) || version <= current) return null;
+                var found = r.Elements("assets").Elements("item").FirstOrDefault(a => (string)a.Element("name") == file);
+                string url = (string)found?.Element("browser_download_url"), digest = (string)found?.Element("digest");
+                if (url == null || !url.StartsWith(Downloads, StringComparison.Ordinal)) return null;
+                if (digest == null || !digest.StartsWith("sha256:", StringComparison.Ordinal)) return null;
+                return new Release { Version = version, Url = url, Sha256 = digest.Substring(7) };
+            }
         }
 
         public bool Matches(byte[] file)
@@ -41,19 +49,5 @@ namespace TaskbarKitty
         {
             return System.Reflection.AssemblyName.GetAssemblyName(exe).Version > current;
         }
-
-#pragma warning disable 0649        // filled in by the serialiser
-        [DataContract] sealed class Json
-        {
-            [DataMember] public string tag_name;
-            [DataMember] public bool draft, prerelease;
-            [DataMember] public Asset[] assets;
-        }
-
-        [DataContract] sealed class Asset
-        {
-            [DataMember] public string name, browser_download_url, digest;
-        }
-#pragma warning restore 0649
     }
 }

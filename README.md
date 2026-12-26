@@ -19,7 +19,7 @@ The Mac version is new and has only been tested on GitHub's Macs. It needs macOS
 1. Unzip `TaskbarKitty-mac.zip` and move **Taskbar Kitty** to Applications.
 2. Open it. macOS stops it the first time because the app isn't signed: go to **System Settings** > **Privacy & Security** and choose **Open Anyway**.
 
-She sits on top of the Dock, and her menu is under the cat in the menu bar. Everything works as below, except that she doesn't update by herself yet: download the new version by hand.
+She sits on top of the Dock, and her menu is under the cat in the menu bar. Everything works as below, and from version 1.3.0 on she updates by herself too, as long as she is in Applications. Download the new version by hand once if you have 1.2.0.
 
 ## Updates
 
@@ -89,4 +89,4 @@ To put a cat in the app for everyone, add the picture to `src/TaskbarKitty/Cat/c
 
 ## Release
 
-Raise `<Version>` in `TaskbarKitty.csproj`, build, and publish a GitHub release tagged `v` plus that version with `TaskbarKitty.exe` attached. The two must match: a cat won't take an exe that isn't newer than itself. Every installed copy picks it up, so only release what you've tried.
+Raise `<Version>` in both `TaskbarKitty.csproj` and `TaskbarKitty.Mac.csproj`, build, and publish a GitHub release tagged `v` plus that version with `TaskbarKitty.exe` and `TaskbarKitty-mac.zip` attached. The two must match: a cat won't take an exe that isn't newer than itself. Every installed copy picks it up, so only release what you've tried.
