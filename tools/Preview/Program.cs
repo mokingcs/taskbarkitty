@@ -303,6 +303,16 @@ const string Good = "https://github.com/mokingcs/taskbarkitty/releases/download/
 Check(Offer("v1.2.0", Good)?.Matches(payload) == true, "takes a newer release whose checksum matches");
 Check(Offer("v1.2.0", Good)!.Matches(new byte[] { 1 }) == false, "refuses a download with the wrong checksum");
 Check(Offer("v1.1.0", Good) == null && Offer("v1.0.0", Good) == null, "ignores the same or an older version");
+const string ForMac = "https://github.com/mokingcs/taskbarkitty/releases/download/v1.2.0/TaskbarKitty-mac.zip";
+Release Pick(string json, string file) => Release.Newer(new MemoryStream(Encoding.UTF8.GetBytes(json)), new Version(1, 1, 0, 0), file);
+string both = $"{{\"tag_name\":\"v1.2.0\",\"draft\":false,\"prerelease\":false,\"reactions\":{{\"+1\":3}},\"author\":{{\"name\":\"x\"}},\"assets\":[{{\"name\":\"TaskbarKitty.exe\",\"browser_download_url\":\"{Good}\",\"digest\":\"sha256:aa\"}},{{\"name\":\"TaskbarKitty-mac.zip\",\"browser_download_url\":\"{ForMac}\",\"digest\":\"sha256:bb\"}}]}}";
+Check(Pick(both, "TaskbarKitty.exe")?.Sha256 == "aa" && Pick(both, "TaskbarKitty-mac.zip")?.Url == ForMac && Pick(both, "Other.zip") == null, "Windows and Mac each take their own download");
+Check(Pick(both.Replace("\"draft\":false", "\"draft\":true"), "TaskbarKitty.exe") == null && Pick(both.Replace("\"prerelease\":false", "\"prerelease\":true"), "TaskbarKitty.exe") == null, "leaves drafts and test releases alone");
+foreach (string odd in new[] { "null", "[]", "{}", "3", "{\"message\":\"API rate limit exceeded\"}", "{\"tag_name\":\"v9.0\",\"draft\":false,\"prerelease\":false,\"assets\":null}", "{\"tag_name\":\"v9.0\",\"draft\":false,\"prerelease\":false,\"assets\":[null]}" })
+    if (Pick(odd, "TaskbarKitty.exe") != null) Check(false, "took " + odd);
+foreach (string broken in new[] { "", "<html>", "{\"tag_name\":" })
+    try { if (Pick(broken, "TaskbarKitty.exe") != null) Check(false, "took " + broken); } catch (Exception e) when (e is System.Xml.XmlException || e is FormatException) { }
+Check(true, "shrugs off odd and broken answers");
 Check(Offer("v1.2.0", "https://example.com/TaskbarKitty.exe") == null && Offer("v1.2.0", Good, "") == null, "ignores other sites and releases without a checksum");
 
 string self = typeof(CatArt).Assembly.Location;

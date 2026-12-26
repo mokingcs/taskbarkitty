@@ -14,8 +14,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The cat herself is shared with Windows. Only the updater's part stays behind. -->
-    <Compile Include="../TaskbarKitty/Cat/*.cs" Exclude="../TaskbarKitty/Cat/Release.cs" LinkBase="Cat" />
+    <!-- The cat herself is shared with Windows. -->
+    <Compile Include="../TaskbarKitty/Cat/*.cs" LinkBase="Cat" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/props.png" LogicalName="props.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/cats/*.png" LogicalName="cats.%(Filename).png" />

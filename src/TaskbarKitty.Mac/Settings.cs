@@ -60,7 +60,7 @@ namespace TaskbarKitty
             set
             {
                 if (!value) { File.Delete(agent); return; }
-                string app = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath), "..", ".."));     // Name.app/Contents/MacOS/TaskbarKitty
+                string app = Updater.App ?? Environment.ProcessPath;
                 Directory.CreateDirectory(Path.GetDirectoryName(agent));
                 File.WriteAllText(agent, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                     + "<plist version=\"1.0\"><dict><key>Label</key><string>io.github.mokingcs.taskbarkitty</string><key>RunAtLoad</key><true/>"
