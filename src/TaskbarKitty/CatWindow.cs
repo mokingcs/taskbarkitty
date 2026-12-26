@@ -142,6 +142,7 @@ namespace TaskbarKitty
             brain.Sleepy = lowBattery || DateTime.Now.Hour < 5;
             brain.Hot = work.Hot;
             var other = first ?? second;
+            brain.Friend = other?.brain;
             brain.BedTaken = other != null && other.brain.Pose == Pose.Nest;
             brain.Toy = yarn;
             brain.LaserX = laserLeft > 0 ? cursor.X : double.NaN;
