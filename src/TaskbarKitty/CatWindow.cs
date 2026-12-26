@@ -32,7 +32,9 @@ namespace TaskbarKitty
         ToyWindow ball, dot;
         static BedWindow bed;               // null when it is put away
         readonly BreakClock clockOff = new BreakClock();
-        double nextUpdateCheck = 30;
+        double nextUpdateCheck = 30, lastLook;
+        static readonly Workload work = new Workload();
+        static bool lowBattery;
         string link;                        // what a click on her last message opens
         volatile bool updated, checking;
         /// <summary>A newer exe is in place: start it once this one has gone.</summary>
@@ -137,6 +139,8 @@ namespace TaskbarKitty
             if (first == null) Chores(dt, now, idle, ledges, windows);
             brain.BedX = bed == null ? double.NaN : bed.At.X;
             brain.BedY = bed == null ? 0 : bed.At.Y + 1;
+            brain.Sleepy = lowBattery || DateTime.Now.Hour < 5;
+            brain.Hot = work.Hot;
             var other = first ?? second;
             brain.BedTaken = other != null && other.brain.Pose == Pose.Nest;
             brain.Toy = yarn;
@@ -199,6 +203,15 @@ namespace TaskbarKitty
                 yarn.Update(dt, ledges, scale);
                 if (yarn.Done) { yarn = null; ball.Hide(); }
                 else DrawToy();
+            }
+
+            if (now - lastLook >= 2)
+            {
+                Native.ProcessorTime(out double free, out double all);
+                work.Measure(free, all, now - lastLook);
+                var power = SystemInformation.PowerStatus;
+                lowBattery = power.PowerLineStatus == PowerLineStatus.Offline && power.BatteryLifePercent <= .2f;
+                lastLook = now;
             }
 
             if (laserLeft > 0)
