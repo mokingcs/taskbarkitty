@@ -251,6 +251,23 @@ double free = 1, all = 1;
 bool Work(double use, double seconds) { for (double t = 0; t < seconds; t += 2) { all += 2; free += 2 * (1 - use); load.Measure(free, all, 2); } return load.Hot; }
 Check(!Work(.1, 60) && !Work(.95, 10) && Work(.95, 20) && Work(.1, 6) && !Work(.1, 30), "only a long stretch of hard work makes her hot");
 
+int washed = 0, slept = 0, chased = 0; bool lost = false;
+for (int seed = 0; seed < 4; seed++)
+{
+    CatBrain a = new(new Random(seed)) { X = 400, Feet = 1032 }, b = new(new Random(seed + 50)) { X = 1100, Feet = 1032 };
+    a.Friend = b; b.Friend = a;
+    for (int i = 0; i < 30 * 1800; i++)
+    {
+        double ax = a.X, bx = b.X;
+        a.Update(1 / 30.0, flat, 2); b.Update(1 / 30.0, flat, 2);
+        double apart = Math.Abs(a.X - b.X);
+        if (apart is > 60 and < 90 && a.Pose == b.Pose) { if (a.Pose == Pose.Groom) washed++; if (a.Pose == Pose.Sleep) slept++; }
+        if (Math.Abs(a.X - ax) > 2 && Math.Abs(b.X - bx) > 2 && apart < 90) chased++;
+        lost |= a.Feet != 1032 || b.Feet != 1032 || a.X < 0 || b.X < 0 || a.X > 1816 || b.X > 1816;
+    }
+}
+Check(washed > 100 && slept > 300 && chased > 30 && !lost, "two cats wash, sleep and run together");
+
 var corner = Fresh(300);
 var stuck = new Yarn(0, 1000);
 corner.Toy = stuck;
