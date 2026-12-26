@@ -31,8 +31,31 @@ namespace TaskbarKitty
         Canvas c;
         bool guest;                 // somebody else's cat, not the built-in tabby
 
-        /// <summary>The tabby, then every extra sheet found in Cat/cats.</summary>
-        public static readonly string[] Cats = Sprites.Names();
+        /// <summary>The tabby, then every extra sheet built in or found in the cats folder.</summary>
+        public static string[] Cats { get; private set; } = Sprites.Names();
+
+        /// <summary>Looks in the folder for other people's cats.</summary>
+        /// <returns>Null when nothing changed since last time, else what was wrong with the ones left out.</returns>
+        public static string[] FindCats(string folder)
+        {
+            var wrong = Sprites.Find(folder);
+            if (wrong != null) { Cats = Sprites.Names(); drawn.Clear(); }
+            return wrong;
+        }
+
+        /// <summary>Puts what somebody needs to make a cat in the folder.</summary>
+        public static void WriteTemplate(string folder)
+        {
+            string template = System.IO.Path.Combine(folder, "Template");
+            System.IO.Directory.CreateDirectory(template);
+            using (var from = Sprites.OpenTabby())
+            using (var to = System.IO.File.Create(System.IO.Path.Combine(template, "Tabby.png"))) from.CopyTo(to);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "How to add a cat.txt"), string.Join(Environment.NewLine,
+                "1. Copy Template/Tabby.png into this folder and give it the cat's name, such as Luna.png.",
+                "2. Replace each drawing with the new cat's. Keep the picture the same size, and every drawing in the same place, the same size and facing the same way.",
+                "3. Save it as an ordinary 8-bit PNG with a see-through background.",
+                "4. Right-click the cat and choose her under Cat. There is no need to restart.", ""));
+        }
 
         /// <summary>Pictures a second. Enough for a cat, and it keeps the app close to idle.</summary>
         const int Fps = 12;

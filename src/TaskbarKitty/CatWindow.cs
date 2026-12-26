@@ -20,6 +20,8 @@ namespace TaskbarKitty
         readonly ContextMenuStrip menu = new ContextMenuStrip();
 
         // Shared by both cats, so the menu of either one changes both.
+        static readonly string CatsFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskbarKitty", "cats");
+        static readonly string[] badCats = CatArt.FindCats(CatsFolder);         // before Settings.Cat, which looks her up by name
         static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat;
         static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
@@ -70,6 +72,7 @@ namespace TaskbarKitty
                 tray = new NotifyIcon { Icon = Icon, Text = Title, ContextMenuStrip = menu, Visible = true };
                 tray.MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (SentAway) HideUntil(DateTime.MinValue); else brain.Pet(); };
                 tray.BalloonTipClicked += (s, e) => { if (link != null) Process.Start(link); };
+                if (badCats != null) Complain(badCats);
                 if (Settings.SecondCat) Invite(true);
             }
 
@@ -212,6 +215,30 @@ namespace TaskbarKitty
             Say("Updated to " + version + ". Click here to see what's new.", "https://github.com/mokingcs/taskbarkitty/releases/tag/v" + version);
         }
 
+        void Complain(string[] cats)
+        {
+            if (cats.Length > 0) Say("Some cats in your cats folder can't be used. " + string.Join(". ", cats) + ".", CatsFolder);
+        }
+
+        /// <summary>Somebody may have put a cat in the folder, or taken one out, since last time.</summary>
+        void LookForCats()
+        {
+            try
+            {
+                var wrong = CatArt.FindCats(CatsFolder);
+                if (wrong == null) return;
+                cat = Settings.Cat;
+                Complain(wrong);
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { }
+        }
+
+        void OpenCatsFolder()
+        {
+            try { CatArt.WriteTemplate(CatsFolder); Process.Start(CatsFolder); }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception) { Say("I couldn't open the cats folder. " + e.Message); }
+        }
+
         static void HideUntil(DateTime when) { Settings.HiddenUntil = hiddenUntil = when; }
 
         void ThrowYarn()
@@ -327,7 +354,20 @@ namespace TaskbarKitty
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Choices("Hat", new[] { "By season", "No hat", "Winter", "Summer", "Autumn" }, () => hat, i => Settings.Hat = hat = i));
             menu.Items.Add(Choices("Size", new[] { "Small", "Normal", "Big" }, () => size, i => Settings.Size = size = i));
-            if (CatArt.Cats.Length > 1) menu.Items.Add(Choices("Cat", CatArt.Cats, () => cat, i => Settings.Cat = cat = i));
+            var cats = new ToolStripMenuItem("Cat");
+            menu.Items.Add(cats);
+            menu.Opening += (s, e) =>
+            {
+                (first ?? this).LookForCats();
+                while (cats.DropDownItems.Count > 0) cats.DropDownItems[0].Dispose();
+                for (int i = 0; i < CatArt.Cats.Length; i++)
+                {
+                    int n = i;
+                    cats.DropDownItems.Add(new ToolStripMenuItem(CatArt.Cats[i].Replace("&", "&&"), null, (s2, e2) => Settings.Cat = cat = n) { Checked = i == cat });
+                }
+                cats.DropDownItems.Add(new ToolStripSeparator());
+                cats.DropDownItems.Add("Open cats folder", null, (s2, e2) => (first ?? this).OpenCatsFolder());
+            };
             menu.Items.Add("Name her...", null, (s, e) => Rename());
             var owner = first ?? this;
             Toggle("Second cat", () => Settings.SecondCat, on =>
