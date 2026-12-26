@@ -11,8 +11,8 @@ namespace TaskbarKitty
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "TaskbarKitty";
 
-        /// <summary>0 by season, 1 none, 2 winter, 3 summer, 4 autumn.</summary>
-        public static int Hat { get { return Get("Hat", 0, 4); } set { Set("Hat", value); } }
+        /// <summary>0 by season, 1 none, 2 winter, 3 summer, 4 autumn, 5 witch, 6 party.</summary>
+        public static int Hat { get { return Get("Hat", 0, 6); } set { Set("Hat", value); } }
         /// <summary>0 small, 1 normal, 2 big.</summary>
         public static int Size { get { return Get("Size", 1, 2); } set { Set("Size", value); } }
 
@@ -35,6 +35,17 @@ namespace TaskbarKitty
         public static bool BreakReminder { get { return Get("BreakReminder", 0, 1) == 1; } set { Set("BreakReminder", value ? 1 : 0); } }
         public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
         public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }
+
+        /// <summary>The day she moved in, which is her birthday.</summary>
+        public static DateTime Born
+        {
+            get
+            {
+                if (DateTime.TryParseExact(Get("Born"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)) return day;
+                Set("Born", DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+                return DateTime.Today;
+            }
+        }
 
         /// <summary>What she is called, or empty.</summary>
         public static string Name { get { return Get("Name"); } set { Set("Name", value); } }
