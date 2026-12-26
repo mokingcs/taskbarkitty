@@ -66,7 +66,7 @@ dotnet run --project tools/Preview -- preview src/TaskbarKitty/kitty.ico
 ## Add a cat
 
 1. Right-click her, then **Looks** > **Cat** > **Open cats folder**. It holds a template and these steps.
-2. Copy `Template/Tabby.png` into the folder as `Name.png`. The file name is the name in the menu.
+2. Copy `Template/Loewie.png` into the folder as `Name.png`. The file name is the name in the menu.
 3. Replace each drawing with the new cat's, keeping the picture's size and each drawing's place, size and facing. The hats and eyelids are in the same picture. Save as an 8-bit RGBA PNG.
 4. Choose her under **Cat**. If something is wrong with the picture, a message says what.
 

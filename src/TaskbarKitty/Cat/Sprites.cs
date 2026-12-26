@@ -70,7 +70,7 @@ namespace TaskbarKitty
         static List<Source> BuiltIn()
         {
             var own = typeof(Sprites).Assembly;
-            var all = new List<Source> { new Source { Name = "Tabby", Open = OpenTabby } };
+            var all = new List<Source> { new Source { Name = "Loewie", Open = OpenTabby } };
             foreach (string r in own.GetManifestResourceNames().Where(n => n.StartsWith(Extra, StringComparison.Ordinal)).OrderBy(n => n))
                 all.Add(new Source { Name = Path.GetFileNameWithoutExtension(r.Substring(Extra.Length)), Open = () => own.GetManifestResourceStream(r) });
             return all;
@@ -137,7 +137,7 @@ namespace TaskbarKitty
                 {
                     w = Int(f, at + 8); h = Int(f, at + 12);
                     if (f[at + 16] != 8 || f[at + 17] != 6 || f[at + 20] != 0) throw new InvalidDataException("the picture must be a plain 8-bit RGBA PNG");
-                    if (cat && (w != SheetW || h != SheetH)) throw new InvalidDataException("the picture must be " + SheetW + " by " + SheetH + " pixels, like Tabby.png");
+                    if (cat && (w != SheetW || h != SheetH)) throw new InvalidDataException("the picture must be " + SheetW + " by " + SheetH + " pixels, like Loewie.png");
                 }
                 else if (type == "IDAT") packed.Write(f, at + 8, len);
                 at += len + 12;
