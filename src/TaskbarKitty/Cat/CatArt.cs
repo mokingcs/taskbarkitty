@@ -3,10 +3,10 @@ using System.Collections.Generic;
 
 namespace TaskbarKitty
 {
-    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat }
+    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest }
 
     /// <summary>The things around her that have a window of their own.</summary>
-    public enum Thing { Yarn, Treat, Laser }
+    public enum Thing { Yarn, Treat, Laser, Bed }
 
     public enum Hat { None, Winter, Summer, Autumn, Witch, Party }
 
@@ -103,6 +103,7 @@ namespace TaskbarKitty
                 case Pose.Stalk: case Pose.Parachute: return f;         // over too soon to repeat
                 // settles down, then curls up, and rolls over now and then: one breath of each
                 case Pose.Sleep: return f < 42 ? f : (f % 600 > 324 ? 84 : 42) + f % 42;
+                case Pose.Nest: return f < 42 ? f : 42 + f % 42;        // no room to roll over
                 default: return f % 48;
             }
         }
@@ -116,7 +117,8 @@ namespace TaskbarKitty
             switch (pose)
             {
                 case Pose.Walk: DrawWalk(t, hat); break;
-                case Pose.Sleep: DrawSleep(t, hat); break;
+                case Pose.Sleep: DrawSleep(t, hat, 0); break;
+                case Pose.Nest: DrawBed(false); DrawSleep(t, hat, 4.6); DrawBed(true); break;
                 case Pose.Groom: DrawGroom(t, hat); break;
                 case Pose.Happy: DrawHappy(t, hat); break;
                 case Pose.Held: DrawSitting(t, hat, Math.Sin(t * Math.PI * 1.6) * 5); break;
@@ -133,7 +135,7 @@ namespace TaskbarKitty
             }
 
             if (faceLeft) c.Mirror();
-            if (pose == Pose.Sleep) DrawZs(t, faceLeft);
+            if (pose == Pose.Sleep || pose == Pose.Nest) DrawZs(t, faceLeft);
             if (pose == Pose.Happy) DrawHearts(t);
             if (pose == Pose.Meow) DrawMew(faceLeft);
             return c.ToPixels();
@@ -174,7 +176,8 @@ namespace TaskbarKitty
             Wear(hat, p, p.W / 2.0, p.H, 25, Ground, 0, 203, 46 + nod, 13, 1.06);
         }
 
-        void DrawSleep(double t, Hat hat)
+        /// <param name="up">How far above the ground she lies.</param>
+        void DrawSleep(double t, Hat hat, double up)
         {
             double breath = 1 + Math.Sin(t * Math.PI * 2 / 3.5) * .012;
             Part p; double hx, hy, turn;
@@ -182,8 +185,8 @@ namespace TaskbarKitty
             else if (t >= 7) { p = Sprites.Stretched; hx = 314; hy = 47; turn = 16; }  // rolls over now and then
             else if (hat == Hat.Winter && !guest) { p = Sprites.CurledHat; hx = hy = turn = 0; }
             else { p = Sprites.Curled; hx = 250; hy = 90; turn = 32; }
-            c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, breath);
-            if (p != Sprites.CurledHat) Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, hx, p.H + (hy - p.H) * breath, turn, 1);
+            c.Sprite(p, p.W / 2.0, p.H, 26, Ground - up, 0, 1, breath);
+            if (p != Sprites.CurledHat) Wear(hat, p, p.W / 2.0, p.H, 26, Ground - up, 0, hx, p.H + (hy - p.H) * breath, turn, 1);
         }
 
         void DrawWalk(double t, Hat hat)
@@ -257,6 +260,7 @@ namespace TaskbarKitty
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
             const double x = W / 2.0;
             if (what == Thing.Yarn) DrawYarn(x, step * Math.PI / 12);
+            else if (what == Thing.Bed) { DrawBed(false); DrawBed(true); }
             else if (what == Thing.Laser)
             {
                 foreach (var (size, alpha) in new[] { (4.5, .12), (3.2, .2), (2.2, .45), (1.5, 1.0) }) c.Line(x, LaserY, x, LaserY, size, 0xFFFF2030, alpha);
@@ -266,6 +270,13 @@ namespace TaskbarKitty
             px = c.ToPixels();
             if ((drawn.Count + 1L) * px.Length > MostPixels) drawn.Clear();
             return drawn[key] = px;
+        }
+
+        /// <summary>The bed in two halves, so that she can lie between them.</summary>
+        void DrawBed(bool front)
+        {
+            if (front) c.Sprite(Sprites.BedFront, 196, 76, W / 2.0, Ground);
+            else c.Sprite(Sprites.BedBack, 196, 84, W / 2.0, Ground - 3.5);
         }
 
         void DrawYarn(double x, double turn)

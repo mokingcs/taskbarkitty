@@ -65,7 +65,7 @@ Check(brain.Feet == 1078, "follows an auto-hiding taskbar");
 
 foreach (var (longNap, seconds) in new[] { (false, 30), (true, 600) })
 {
-    brain.Nap(longNap);
+    brain.Nap(longNap, 2);
     for (int i = 0; i < seconds - 1; i++) brain.Update(1, Floor(1078), 2);
     bool asleep = brain.Pose == Pose.Sleep;
     brain.Update(2, Floor(1078), 2);
@@ -202,13 +202,13 @@ foreach (var (at, from, what) in new[] { (900.0, 500, "beside her"), (510.0, 500
     var room = what == "on a window" ? Ledges.Build(screens, new[] { new Box { Id = 30, Left = 1300, Top = 800, Right = 1700, Bottom = 1000 } }) : flat;
     var eater = Fresh(from);
     var snack = new Yarn(at, 700, 0, true);
-    eater.Toy = snack; eater.Nap(false);
+    eater.Toy = snack; eater.Nap(false, 2);
     bool ate = false;
     for (int i = 0; i < 30 * 40 && !snack.Done; i++) { snack.Update(1 / 30.0, room, 2); eater.Update(1 / 30.0, room, 2); ate |= eater.Pose == Pose.Eat; }
     Check(ate && snack.Bites == 3 && eater.Pose == Pose.Happy, $"wakes up for a treat {what} and eats it");
 }
 var chaser = Fresh();
-chaser.Nap(false);
+chaser.Nap(false, 2);
 double nearest = 9999; int leaps = 0; var last = Pose.Sleep;
 for (int i = 0; i < 30 * 40; i++)
 {
@@ -221,6 +221,22 @@ for (int i = 0; i < 30 * 40; i++)
 Check(nearest < 5 && leaps > 2, "runs after the laser dot and pounces on it");
 chaser.LaserX = double.NaN; Run(chaser, 60, flat);
 Check(chaser.Feet == 1032, "goes back to normal when the laser is off");
+
+CatBrain Sleepy(bool taken, double bedY = 1032)
+{
+    var cat = Fresh();
+    cat.BedX = 1200; cat.BedY = bedY; cat.BedTaken = taken;
+    Run(cat, .1, flat);
+    cat.Nap(true, 2); Run(cat, 25, flat);
+    return cat;
+}
+var napper = Sleepy(false);
+Check(napper.Pose == Pose.Nest && napper.X + Half == 1200, "walks to her bed for a long nap");
+napper.BedX = 1500; Run(napper, .1, flat);
+Check(napper.Pose == Pose.Stretch, "wakes when the bed is pulled out from under her");
+napper = Sleepy(false); napper.BedX = double.NaN; Run(napper, .1, flat);
+Check(napper.Pose == Pose.Stretch, "wakes when the bed is put away");
+Check(Sleepy(true).Pose == Pose.Sleep && Sleepy(false, 900).Pose == Pose.Sleep, "sleeps on the spot when the bed is taken or out of reach");
 
 var corner = Fresh(300);
 var stuck = new Yarn(0, 1000);
@@ -295,14 +311,14 @@ foreach (var (name, wav, seconds) in new[] { ("meow", Sounds.Meow(), .75), ("pur
 }
 
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
-    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow, Pose.Eat })
+    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow, Pose.Eat, Pose.Nest })
         for (double t = 0; t < 2.5; t += 0.1)
             if (!art.Render(pose, t, false, Hat.None, S, cat).Skip((H - 1) * W).Any(p => p >> 24 > 100))
                 Check(false, $"{CatArt.Cats[cat]} {pose} floats at t={t:0.00}");
 Check(true, "every cat keeps its paws on the taskbar");
 
 // the moves, one row per cat, for looking at
-var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Parachute, 1.0), (Pose.Sleep, 30.0), (Pose.Eat, 0.1) };
+var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Parachute, 1.0), (Pose.Sleep, 30.0), (Pose.Eat, 0.1), (Pose.Nest, 1.0), (Pose.Nest, 10.0) };
 var extra = new uint[tricks.Length * W * CatArt.Cats.Length * H];
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     for (int i = 0; i < tricks.Length; i++)
@@ -315,7 +331,7 @@ for (int cat = 0; cat < CatArt.Cats.Length; cat++)
 File.WriteAllBytes(Path.Combine(outDir, "tricks.png"), Png(extra, tricks.Length * W, CatArt.Cats.Length * H));
 
 // her things, larger
-var things = new[] { (Thing.Yarn, 0), (Thing.Yarn, 6), (Thing.Treat, 0), (Thing.Treat, 1), (Thing.Treat, 2), (Thing.Laser, 0) };
+var things = new[] { (Thing.Yarn, 0), (Thing.Yarn, 6), (Thing.Treat, 0), (Thing.Treat, 1), (Thing.Treat, 2), (Thing.Laser, 0), (Thing.Bed, 0) };
 var shelf = new uint[things.Length * W * 2 * H * 2];
 for (int i = 0; i < things.Length; i++)
 {

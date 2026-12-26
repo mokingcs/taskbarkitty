@@ -36,6 +36,17 @@ namespace TaskbarKitty
         public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
         public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }
 
+        /// <summary>Where her bed is, or null when it is put away.</summary>
+        public static System.Drawing.Point? Bed
+        {
+            get
+            {
+                var at = Get("Bed").Split(',');
+                return at.Length == 2 && int.TryParse(at[0], out int x) && int.TryParse(at[1], out int y) ? new System.Drawing.Point(x, y) : (System.Drawing.Point?)null;
+            }
+            set { Set("Bed", value == null ? "" : value.Value.X + "," + value.Value.Y); }
+        }
+
         /// <summary>The day she moved in, which is her birthday.</summary>
         public static DateTime Born
         {
