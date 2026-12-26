@@ -207,6 +207,21 @@ foreach (var (at, from, what) in new[] { (900.0, 500, "beside her"), (510.0, 500
     for (int i = 0; i < 30 * 40 && !snack.Done; i++) { snack.Update(1 / 30.0, room, 2); eater.Update(1 / 30.0, room, 2); ate |= eater.Pose == Pose.Eat; }
     Check(ate && snack.Bites == 3 && eater.Pose == Pose.Happy, $"wakes up for a treat {what} and eats it");
 }
+var chaser = Fresh();
+chaser.Nap(false);
+double nearest = 9999; int leaps = 0; var last = Pose.Sleep;
+for (int i = 0; i < 30 * 40; i++)
+{
+    chaser.LaserX = i < 600 ? 1000 + 400 * Math.Sin(i / 90.0) : 1200;           // waved about, then held still
+    chaser.Update(1 / 30.0, flat, 2);
+    if (i > 900) nearest = Math.Min(nearest, Math.Abs(chaser.X + Half - 1200));
+    if (chaser.Pose == Pose.Leap && last != Pose.Leap) leaps++;
+    last = chaser.Pose;
+}
+Check(nearest < 5 && leaps > 2, "runs after the laser dot and pounces on it");
+chaser.LaserX = double.NaN; Run(chaser, 60, flat);
+Check(chaser.Feet == 1032, "goes back to normal when the laser is off");
+
 var corner = Fresh(300);
 var stuck = new Yarn(0, 1000);
 corner.Toy = stuck;
@@ -300,7 +315,7 @@ for (int cat = 0; cat < CatArt.Cats.Length; cat++)
 File.WriteAllBytes(Path.Combine(outDir, "tricks.png"), Png(extra, tricks.Length * W, CatArt.Cats.Length * H));
 
 // her things, larger
-var things = new[] { (Thing.Yarn, 0), (Thing.Yarn, 6), (Thing.Treat, 0), (Thing.Treat, 1), (Thing.Treat, 2) };
+var things = new[] { (Thing.Yarn, 0), (Thing.Yarn, 6), (Thing.Treat, 0), (Thing.Treat, 1), (Thing.Treat, 2), (Thing.Laser, 0) };
 var shelf = new uint[things.Length * W * 2 * H * 2];
 for (int i = 0; i < things.Length; i++)
 {
