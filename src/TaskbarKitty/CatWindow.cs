@@ -28,7 +28,8 @@ namespace TaskbarKitty
         static bool SentAway { get { return hiddenUntil > DateTime.Now; } }
 
         static Yarn yarn;
-        ToyWindow ball;
+        static double laserLeft;            // seconds until the laser pointer switches itself off
+        ToyWindow ball, dot;
         readonly BreakClock clockOff = new BreakClock();
         double nextUpdateCheck = 30;
         string link;                        // what a click on her last message opens
@@ -133,10 +134,12 @@ namespace TaskbarKitty
             brain.Away = idle >= BreakClock.Pause;
             if (first == null) Chores(dt, now, idle, ledges);
             brain.Toy = yarn;
+            brain.LaserX = laserLeft > 0 ? cursor.X : double.NaN;
             brain.Update(dt, ledges, scale);
 
             bool hide = SentAway || !dragging && (Native.FullscreenOn(screen) || Ledges.Fullscreen(windows, screen.Left, screen.Top, screen.Right, screen.Bottom));
             if (first == null && yarn != null) ball.Visible = !hide;
+            if (first == null && laserLeft > 0) dot.Visible = !hide;
             Speak(hide);
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }
             if (hidden) return;
@@ -166,6 +169,13 @@ namespace TaskbarKitty
                 yarn.Update(dt, ledges, scale);
                 if (yarn.Done) { yarn = null; ball.Hide(); }
                 else DrawToy();
+            }
+
+            if (laserLeft > 0)
+            {
+                laserLeft -= dt;
+                if (MouseButtons != MouseButtons.None || menu.Visible) laserLeft = 0;
+                if (laserLeft <= 0) dot.Hide(); else PointLaser();
             }
 
             if (clockOff.Tick(dt, idle) && breaks && !SentAway)
@@ -247,6 +257,20 @@ namespace TaskbarKitty
             if (ball == null) ball = new ToyWindow();
             DrawToy();
             ball.Show();
+        }
+
+        void StartLaser()
+        {
+            laserLeft = 30;
+            if (dot == null) dot = new ToyWindow();
+            PointLaser();
+            dot.Show();
+        }
+
+        void PointLaser()
+        {
+            var at = Cursor.Position;
+            dot.Draw(art.Render(Thing.Laser, 0, scale), scale, at.X, at.Y + (CatArt.CatH - CatArt.LaserY) * scale);
         }
 
         void DrawToy()
@@ -342,6 +366,7 @@ namespace TaskbarKitty
             menu.Items.Add("Long nap", null, (s, e) => brain.Nap(true));
             menu.Items.Add("Meow", null, (s, e) => brain.Meow());
             menu.Items.Add("Throw yarn", null, (s, e) => (first ?? this).Throw(false));
+            menu.Items.Add("Laser pointer", null, (s, e) => (first ?? this).StartLaser());
             menu.Items.Add("Give a treat", null, (s, e) => (first ?? this).Throw(true));
             menu.Items.Add("Go for a walk", null, (s, e) =>
             {
@@ -420,7 +445,7 @@ namespace TaskbarKitty
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); ball?.Dispose(); second?.Dispose(); }
+            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); ball?.Dispose(); dot?.Dispose(); second?.Dispose(); }
             base.Dispose(disposing);
         }
     }
