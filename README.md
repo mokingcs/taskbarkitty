@@ -14,7 +14,7 @@ There is nothing else to install. She doesn't need admin rights.
 
 ## Updates
 
-She looks for a new release on GitHub shortly after she starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. Untick **Update automatically** to stop that. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
+She looks for a new release on GitHub shortly after she starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. She then says so once near the clock; click the message to read what changed. Untick **Update automatically** to stop that. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
 
 ## Things to do
 

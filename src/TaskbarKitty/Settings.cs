@@ -35,6 +35,9 @@ namespace TaskbarKitty
         public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
         public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }
 
+        /// <summary>The last version she told about, so that she says it once.</summary>
+        public static string Announced { get { return Get("Announced"); } set { Set("Announced", value); } }
+
         public static bool StartWithWindows
         {
             get
@@ -50,6 +53,16 @@ namespace TaskbarKitty
         }
 
         static string Command { get { return "\"" + Application.ExecutablePath + "\""; } }
+
+        static string Get(string name)
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k?.GetValue(name) as string ?? "";
+        }
+
+        static void Set(string name, string value)
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue(name, value);
+        }
 
         static int Get(string name, int fallback, int max)
         {
