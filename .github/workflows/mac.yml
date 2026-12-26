@@ -1,0 +1,39 @@
+name: Mac
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  cat:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]        # an Apple processor and an Intel one
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: bash src/TaskbarKitty.Mac/build.sh dist/mac
+      - name: Let her go through her tricks on a real screen
+        timeout-minutes: 5
+        run: |
+          app="dist/mac/Taskbar Kitty.app/Contents/MacOS/TaskbarKitty"
+          file "$app"; codesign --verify --verbose "dist/mac/Taskbar Kitty.app"
+          "$app" --selftest > selftest.txt 2>&1 & pid=$!
+          for i in $(seq 1 200); do
+            if grep -q "sleeps in it" selftest.txt; then sleep 2; screencapture -x desktop.png || true; break; fi
+            kill -0 $pid 2>/dev/null || break
+            sleep 1
+          done
+          wait $pid && ok=0 || ok=$?
+          cat selftest.txt
+          exit $ok
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TaskbarKitty-${{ matrix.os }}
+          path: |
+            dist/mac/TaskbarKitty-mac.zip
+            desktop.png
+            selftest.txt

@@ -12,6 +12,15 @@ A little tabby cat that lives on your Windows 11 taskbar and climbs on your wind
 
 There is nothing else to install. She doesn't need admin rights.
 
+## On a Mac
+
+The Mac version is new and has only been tested on GitHub's Macs. It needs macOS 12 or later, on an Apple or Intel processor.
+
+1. Unzip `TaskbarKitty-mac.zip` and move **Taskbar Kitty** to Applications.
+2. Open it. macOS stops it the first time because the app isn't signed: go to **System Settings** > **Privacy & Security** and choose **Open Anyway**.
+
+She sits on top of the Dock, and her menu is under the cat in the menu bar. Everything works as below, except that she doesn't update by herself yet: download the new version by hand.
+
 ## Updates
 
 She looks for a new release on GitHub shortly after she starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. She then says so once near the clock; click the message to read what changed. Untick **Settings** > **Update automatically** to stop that. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
@@ -61,6 +70,12 @@ Check her behaviour and redraw the pictures:
 
 ```bash
 dotnet run --project tools/Preview -- preview src/TaskbarKitty/kitty.ico
+```
+
+The Mac version has to be built on a Mac. This makes the app and a zip of it in `dist/mac`:
+
+```bash
+bash src/TaskbarKitty.Mac/build.sh
 ```
 
 ## Add a cat

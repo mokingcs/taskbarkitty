@@ -1,0 +1,446 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+
+namespace TaskbarKitty
+{
+    /// <summary>One cat on screen: where she is, her picture, and the mouse on her.</summary>
+    sealed class Cat
+    {
+        public readonly CatBrain Brain = new CatBrain(new Random());
+        public readonly Mac.Overlay Window = new Mac.Overlay(true);
+        public readonly bool Second;
+        public string Name;
+        Pose heard;
+        bool pressed, dragging;
+        NSPoint pressedAt, last;
+        double throwX, throwY;
+
+        public Cat(bool second)
+        {
+            Second = second;
+            Name = Settings.Get(second ? "SecondName" : "Name");
+            Window.Down = () => { pressed = true; pressedAt = last = Mac.Mouse(); };
+            Window.Up = Release;
+            Window.Right = () => { if (!dragging) Mac.PopUp(m => KittyApp.FillMenu(m, this)); };
+        }
+
+        public bool Dragging { get { return dragging; } }
+        public double Middle { get { return Brain.X + CatArt.W * KittyApp.Scale / 2.0; } }
+
+        void Release()
+        {
+            if (dragging) Brain.Drop(throwX, throwY, KittyApp.Scale); else if (pressed) Brain.Pet();
+            pressed = dragging = false;
+        }
+
+        public void Drag(double dt, NSPoint mouse)
+        {
+            if (!pressed) return;
+            int scale = KittyApp.Scale;
+            if (!dragging)
+            {
+                if (Math.Abs(mouse.X - pressedAt.X) + Math.Abs(mouse.Y - pressedAt.Y) < 5 * scale) return;
+                dragging = true;
+                throwX = throwY = 0;
+                Brain.PickUp();
+            }
+            if (dt > 0)
+            {
+                throwX = throwX * .6 + (mouse.X - last.X) / dt * .4;
+                throwY = throwY * .6 + (mouse.Y - last.Y) / dt * .4;
+            }
+            last = mouse;
+            Brain.X = mouse.X - CatArt.W * scale / 2.0;             // held by the scruff
+            Brain.Feet = mouse.Y + (CatArt.CatH - 24) * scale;
+        }
+
+        /// <summary>Meows and purrs as she starts to, and stops purring when she does.</summary>
+        public void Speak(bool allowed)
+        {
+            if (Brain.Pose == heard) return;
+            if (heard == Pose.Happy) Mac.Hush();
+            heard = Brain.Pose;
+            if (!allowed) return;
+            if (heard == Pose.Meow) Mac.Play(Sounds.Meow()); else if (heard == Pose.Happy) Mac.Play(Sounds.Purr());
+        }
+    }
+
+    /// <summary>The Mac app around the cat. What she does and how she looks is the same code as on Windows.</summary>
+    static class KittyApp
+    {
+        public static bool Testing;
+        static readonly string CatsFolder = Path.Combine(Settings.Folder, "cats");
+        static readonly CatArt art = new CatArt();
+        static readonly Stopwatch clock = Stopwatch.StartNew();
+        static readonly BreakClock breakClock = new BreakClock();
+        static readonly Workload work = new Workload();
+        static DateTime born, hiddenUntil;
+        static int hat, size, look;
+        static bool stay, pounce, sounds, breaks, naming;
+
+        static readonly List<Cat> cats = new List<Cat>();
+        static Yarn toy;
+        static Mac.Overlay toyWindow, dot, bed;
+        static double laserLeft, bedX, bedY, bedGrip;
+        static bool bedOut, bedHeld, lowBattery;
+
+        static List<Display> displays;
+        static List<Box> windows = new List<Box>();
+        static List<NSRect> menuBars = new List<NSRect>();
+        static double lastTick, nextLook, nextWindows;
+
+        /// <summary>Points per cat unit. The pictures are drawn sharper than that on a Retina screen.</summary>
+        public static int Scale { get { return size + 1; } }
+        static bool SentAway { get { return hiddenUntil > DateTime.Now; } }
+
+        static void Main(string[] args)
+        {
+            Testing = args.Contains("--selftest");
+            if (Testing) steps = SelfTest().GetEnumerator();
+            var wrong = CatArt.FindCats(CatsFolder);                // before her looks, which are remembered by name
+            ReadSettings();
+            Mac.Start(Tick, m => FillMenu(m, cats[0]));
+            displays = Mac.Displays();
+
+            Invite();
+            if (Settings.On("SecondCat")) Invite();
+            var at = Settings.Get("Bed").Split(',');
+            if (at.Length == 2 && int.TryParse(at[0], out int x) && int.TryParse(at[1], out int y)) PutBed(x, y);
+            Mac.ShowIcon();
+            if (wrong != null) Complain(wrong);
+            Mac.Run();
+        }
+
+        static void ReadSettings()
+        {
+            born = Settings.Born;
+            hiddenUntil = long.TryParse(Settings.Get("HiddenUntil"), out long t) && t > 0 && t < DateTime.MaxValue.Ticks ? new DateTime(t) : DateTime.MinValue;
+            hat = Settings.Number("Hat", 0, 6); size = Settings.Number("Size", 1, 2);
+            look = Math.Max(0, Array.IndexOf(CatArt.Cats, Settings.Get("Cat")));
+            stay = Settings.On("StayOnTaskbar"); pounce = Settings.On("Pounce", true); sounds = Settings.On("Sounds"); breaks = Settings.On("BreakReminder");
+        }
+
+        static void Invite()
+        {
+            var cat = new Cat(cats.Count > 0);
+            var main = displays[0];
+            cat.Brain.X = main.Left + (main.Right - main.Left) * (cat.Second ? .3 : .7);
+            cat.Brain.Feet = main.Floor;
+            cats.Add(cat);
+        }
+
+        static Display On(double x, double y)
+        {
+            foreach (var d in displays) if (d.Has(x, y)) return d;
+            return displays.OrderBy(d => Math.Max(0, Math.Max(d.Left - x, x - d.Right)) + Math.Max(0, Math.Max(d.Top - y, y - d.Bottom))).First();
+        }
+
+        static bool FullscreenOn(Display d)
+        {
+            // A full-screen app has no menu bar above it. Its window starts lower on a Mac with a notch.
+            if (menuBars.Any(b => b.X < d.Right && b.X + b.W > d.Left && b.Y < d.Top + 5 && b.Y + b.H > d.Top)) return false;
+            return Ledges.Fullscreen(windows, (int)d.Left, (int)d.Top + 45, (int)d.Right, (int)d.Bottom);
+        }
+
+        static void Tick()
+        {
+            double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.1, now - lastTick);     // no giant leap after the Mac wakes up
+            lastTick = now;
+            if (now >= nextLook)
+            {
+                nextLook = now + 2;
+                displays = Mac.Displays();
+                Mac.ProcessorTime(out double free, out double all);
+                work.Measure(free, all, 2);
+                lowBattery = Mac.LowBattery();
+            }
+            if (displays.Count == 0) return;                        // the lid is closed
+            if (now >= nextWindows) { nextWindows = now + .06; windows = Mac.Windows(out menuBars); }
+
+            var mouse = Mac.Mouse();
+            double idle = Mac.IdleSeconds();
+            var monitors = displays.Select(d => new Monitor { Left = (int)d.Left, Top = (int)d.Ceiling, Right = (int)d.Right, Floor = (int)d.Floor, CatHeight = CatArt.CatH * Scale }).ToList();
+            var climbable = stay ? new List<Box>() : windows;
+            List<Ledge> ledges = Ledges.Build(monitors, climbable), covered = Ledges.Build(monitors, climbable, true);
+
+            Things(dt, idle, mouse, ledges);
+            foreach (var cat in cats) Move(cat, dt, idle, mouse, ledges, covered);
+            if (Testing && (!steps.MoveNext())) { Console.WriteLine("self-test passed"); Console.Out.Flush(); Environment.Exit(0); }
+        }
+
+        static void Move(Cat cat, double dt, double idle, NSPoint mouse, List<Ledge> ledges, List<Ledge> covered)
+        {
+            var brain = cat.Brain;
+            var friend = cats.FirstOrDefault(c => c != cat);
+            cat.Drag(dt, mouse);
+            brain.Covered = covered;
+            brain.MouseX = pounce && !Testing ? mouse.X : double.NaN; brain.MouseY = mouse.Y;
+            brain.Away = !Testing && idle >= BreakClock.Pause;
+            brain.Toy = toy;
+            brain.LaserX = laserLeft > 0 ? mouse.X : double.NaN;
+            brain.BedX = bedOut ? bedX : double.NaN; brain.BedY = bedY;
+            brain.Friend = friend?.Brain;
+            brain.BedTaken = friend != null && friend.Brain.Pose == Pose.Nest;
+            brain.Sleepy = lowBattery || DateTime.Now.Hour < 5;
+            brain.Hot = work.Hot;
+            brain.Update(dt, ledges, Scale);
+
+            var d = On(cat.Middle, brain.Feet - 1);
+            bool hide = SentAway || !cat.Dragging && FullscreenOn(d);
+            cat.Speak(sounds && !hide);
+            if (hide) { cat.Window.Hide(); return; }
+            Hat wear = hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1);
+            int sharp = Scale * d.Sharpness;
+            Show(cat.Window, art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, sharp, cat.Second ? (look + 1) % CatArt.Cats.Length : look), sharp, cat.Middle, brain.Feet);
+            if (!cat.Dragging) cat.Window.CatchClicks(mouse);
+        }
+
+        static void Show(Mac.Overlay on, uint[] px, int sharp, double middle, double bottom)
+        {
+            double w = CatArt.W * Scale, h = CatArt.H * Scale;
+            on.Show(px, CatArt.W * sharp, Math.Round(middle - w / 2), Math.Round(bottom - h), w, h);
+        }
+
+        /// <summary>The bed, the toys and the break reminder.</summary>
+        static void Things(double dt, double idle, NSPoint mouse, List<Ledge> ledges)
+        {
+            if (bedOut)
+            {
+                if (bedHeld) { bedX = mouse.X + bedGrip; bedY = mouse.Y; }
+                var d = On(bedX, bedY - 1);
+                double half = CatArt.W * Scale / 2.0;
+                bedX = Math.Max(d.Left + half, Math.Min(d.Right - half, bedX)); bedY = (int)d.Floor;
+                // While she lies in it, the bed is part of her own picture.
+                if (SentAway || FullscreenOn(d) || cats.Any(c => c.Brain.Pose == Pose.Nest)) bed.Hide();
+                else { Show(bed, art.Render(Thing.Bed, 0, Scale * d.Sharpness), Scale * d.Sharpness, bedX, bedY); if (!bedHeld) bed.CatchClicks(mouse); }
+            }
+
+            if (toy != null)
+            {
+                toy.Update(dt, ledges, Scale);
+                var d = On(toy.X, toy.Y - 1);
+                if (toy.Done) { toy = null; toyWindow.Hide(); }
+                else if (SentAway || FullscreenOn(d) || toy.Food && cats.Any(c => c.Brain.Pose == Pose.Eat)) toyWindow.Hide();
+                else Show(toyWindow, toy.Food ? art.Render(Thing.Treat, toy.Bites, Scale * d.Sharpness) : art.Render(Thing.Yarn, (int)(toy.X / Scale / 1.5), Scale * d.Sharpness), Scale * d.Sharpness, toy.X, toy.Y);
+            }
+
+            if (laserLeft > 0)
+            {
+                laserLeft -= dt;
+                if (Mac.ButtonDown()) laserLeft = 0;
+                int sharp = Scale * On(mouse.X, mouse.Y).Sharpness;
+                if (laserLeft <= 0) dot.Hide();
+                else Show(dot, art.Render(Thing.Laser, 0, sharp), sharp, mouse.X, mouse.Y + (CatArt.CatH - CatArt.LaserY) * Scale);
+            }
+
+            if (breakClock.Tick(dt, idle) && breaks && !SentAway)
+            {
+                cats[0].Brain.Meow(6);
+                Say("Meow! You've been at it for a while. Time for a short break.");
+            }
+        }
+
+        static void Throw(bool food)
+        {
+            var at = Mac.Mouse();
+            toy = new Yarn(at.X, at.Y - 20 * Scale, food ? 0 : (at.X > cats[0].Brain.X ? 1 : -1) * 90 * Scale, food);
+            if (toyWindow == null) toyWindow = new Mac.Overlay(false);
+        }
+
+        static void StartLaser()
+        {
+            laserLeft = 30;
+            if (dot == null) dot = new Mac.Overlay(false);
+        }
+
+        static void PutBed(double x, double y)
+        {
+            if (bed == null)
+            {
+                bed = new Mac.Overlay(true);
+                bed.Down = () => { bedHeld = true; bedGrip = bedX - Mac.Mouse().X; };
+                bed.Up = () => { bedHeld = false; Settings.Set("Bed", (int)bedX + "," + (int)bedY); };
+            }
+            bedOut = true; bedX = x; bedY = y;
+            Settings.Set("Bed", (int)x + "," + (int)y);
+        }
+
+        static void TakeBed() { bedOut = false; bed.Hide(); Settings.Set("Bed", ""); }
+
+        static void HideUntil(DateTime when) { hiddenUntil = when; Settings.Set("HiddenUntil", when.Ticks.ToString()); }
+
+        static void Say(string text)
+        {
+            string title = cats[0].Name == "" ? "Taskbar Kitty" : cats[0].Name;
+            // The words are passed separately, so nothing in a name is ever run as a script.
+            var p = new ProcessStartInfo("/usr/bin/osascript");
+            foreach (string a in new[] { "-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", text, title }) p.ArgumentList.Add(a);
+            using (Process.Start(p)) { }
+        }
+
+        static void Complain(string[] wrong) { if (wrong.Length > 0) Say("Some cats in your cats folder can't be used. " + string.Join(". ", wrong) + "."); }
+
+        static void LookForCats()
+        {
+            try
+            {
+                var wrong = CatArt.FindCats(CatsFolder);
+                if (wrong == null) return;
+                look = Math.Max(0, Array.IndexOf(CatArt.Cats, Settings.Get("Cat")));
+                Complain(wrong);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+        }
+
+        static void OpenCatsFolder()
+        {
+            try { CatArt.WriteTemplate(CatsFolder); using (Process.Start("/usr/bin/open", new[] { CatsFolder })) { } }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say("I couldn't open the cats folder. " + e.Message); }
+        }
+
+        static void Rename(Cat cat)
+        {
+            if (naming) return;
+            naming = true;
+            string name = Mac.AskName(cat.Name);
+            naming = false;
+            if (name == null) return;
+            cat.Name = name;
+            Settings.Set(cat.Second ? "SecondName" : "Name", name);
+        }
+
+        // ---- menu: the same as on Windows ----
+
+        public static void FillMenu(Mac.MacMenu menu, Cat cat)
+        {
+            LookForCats();
+            var brain = cat.Brain;
+            menu.Add("Pet " + (cat.Name == "" ? "her" : cat.Name), brain.Pet);
+            menu.Add("Give a treat", () => Throw(true));
+            var play = menu.Group("Play");
+            play.Add("Throw yarn", () => Throw(false));
+            play.Add("Laser pointer", StartLaser);
+            play.Add("Go for a walk", () =>
+            {
+                double left = displays.Min(d => d.Left), wide = displays.Max(d => d.Right) - left;
+                brain.WalkTo(left + wide * (brain.X > left + wide / 2 ? .15 : .75));
+            });
+            play.Add("Meow", () => brain.Meow());
+            var nap = menu.Group("Nap");
+            nap.Add("Short nap", () => brain.Nap(false, Scale));
+            nap.Add("Long nap", () => brain.Nap(true, Scale));
+            menu.Line();
+
+            var looks = menu.Group("Looks");
+            var which = looks.Group("Cat");
+            for (int i = 0; i < CatArt.Cats.Length; i++) { int n = i; which.Add(CatArt.Cats[i], () => { look = n; Settings.Set("Cat", CatArt.Cats[n]); }, i == look); }
+            which.Line();
+            which.Add("Open cats folder", OpenCatsFolder);
+            Choices(looks.Group("Hat"), new[] { "By season", "No hat", "Winter", "Summer", "Autumn", "Witch", "Party" }, hat, i => { hat = i; Settings.Set("Hat", i.ToString()); });
+            Choices(looks.Group("Size"), new[] { "Small", "Normal", "Big" }, size, i => { size = i; Settings.Set("Size", i.ToString()); });
+            looks.Line();
+            looks.Add("Name her…", () => Rename(cat));
+
+            var set = menu.Group("Settings");
+            set.Add("Second cat", () =>
+            {
+                Settings.Set("SecondCat", cats.Count == 1);
+                if (cats.Count == 1) Invite(); else { cats[1].Window.Close(); cats.RemoveAt(1); }
+            }, cats.Count > 1);
+            set.Add("Bed", () => { if (bedOut) TakeBed(); else PutBed(cat.Middle, brain.Feet); }, bedOut);
+            set.Line();
+            Toggle(set, "Stay on the Dock", "StayOnTaskbar", stay, on => stay = on);
+            Toggle(set, "Pounce on the mouse", "Pounce", pounce, on => pounce = on);
+            Toggle(set, "Sounds", "Sounds", sounds, on => sounds = on);
+            Toggle(set, "Break reminder", "BreakReminder", breaks, on => breaks = on);
+            set.Line();
+            set.Add("Open at login", () =>
+            {
+                try { Settings.StartAtLogin = !Settings.StartAtLogin; }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say("That didn't work. " + e.Message); }
+            }, Settings.StartAtLogin);
+            menu.Line();
+
+            if (SentAway) menu.Add("Come back", () => HideUntil(DateTime.MinValue));
+            else
+            {
+                var away = menu.Group("Hide");
+                away.Add("For an hour", () => HideUntil(DateTime.Now.AddHours(1)));
+                away.Add("Until tomorrow", () => HideUntil(DateTime.Now.AddHours(-6).Date.AddHours(30)));
+            }
+            menu.Add("Quit", Mac.Quit);
+        }
+
+        static void Toggle(Mac.MacMenu to, string title, string name, bool now, Action<bool> set) { to.Add(title, () => { set(!now); Settings.Set(name, !now); }, now); }
+
+        static void Choices(Mac.MacMenu to, string[] names, int now, Action<int> set)
+        {
+            for (int i = 0; i < names.Length; i++) { int n = i; to.Add(names[i], () => set(n), i == now); }
+        }
+
+        // ---- self-test: run with --selftest, on a real screen. One step a tick; nothing is saved ----
+
+        static IEnumerator<int> steps;
+
+        static void Check(bool ok, string what)
+        {
+            Console.WriteLine((ok ? "ok: " : "FAIL: ") + what);
+            Console.Out.Flush();
+            if (!ok) Environment.Exit(1);
+        }
+
+        static IEnumerable<int> SelfTest()
+        {
+            IEnumerable<int> Until(double seconds, Func<bool> done) { double end = clock.Elapsed.TotalSeconds + seconds; while (clock.Elapsed.TotalSeconds < end && !done()) yield return 0; }
+            var brain = cats[0].Brain;
+            stay = true; size = 1;
+            foreach (int i in Until(3, () => false)) yield return i;
+            Check(cats[0].Window.Visible && brain.Feet == (int)displays[0].Floor, $"she sits on the Dock line at {brain.Feet}, screen {displays[0].Right}x{displays[0].Bottom} at {displays[0].Sharpness}x, {windows.Count} windows, {menuBars.Count} menu bars");
+            Mac.ProcessorTime(out _, out double ran);
+            Check(ran > 0 && Mac.IdleSeconds() >= 0, "reads the processor and idle time");
+
+            toy = new Yarn(cats[0].Middle - 200, brain.Feet - 200, 0, true); toyWindow = new Mac.Overlay(false);
+            foreach (int i in Until(40, () => brain.Pose == Pose.Eat)) yield return i;
+            Check(brain.Pose == Pose.Eat, "eats a treat");
+            foreach (int i in Until(6, () => brain.Pose == Pose.Happy && toy == null)) yield return i;
+            Check(brain.Pose == Pose.Happy && toy == null, "and is happy with it");
+
+            StartLaser();
+            foreach (int i in Until(1, () => false)) yield return i;
+            Check(dot.Visible, "shows the laser dot");
+            laserLeft = .01;
+            foreach (int i in Until(.5, () => false)) yield return i;
+            Check(!dot.Visible, "and puts it away");
+
+            PutBed(cats[0].Middle - 100, brain.Feet);
+            foreach (int i in Until(1, () => false)) yield return i;
+            Check(bed.Visible, "puts her bed on the Dock line");
+            brain.Nap(true, Scale);
+            foreach (int i in Until(20, () => brain.Pose == Pose.Nest)) yield return i;
+            foreach (int i in Until(.3, () => false)) yield return i;
+            Check(brain.Pose == Pose.Nest && !bed.Visible, "sleeps in it");
+            Invite();
+            cats[1].Brain.Meow(8);
+            foreach (int i in Until(4, () => false)) yield return i;            // time for a picture of the screen
+            Check(cats[1].Window.Visible, "has a friend");
+            TakeBed();
+
+            Mac.Play(Sounds.Meow());
+            Mac.TestMenu(m => FillMenu(m, cats[0]));
+            HideUntil(DateTime.Now.AddSeconds(2));
+            foreach (int i in Until(1, () => false)) yield return i;
+            Check(!cats[0].Window.Visible && !cats[1].Window.Visible, "hides");
+            foreach (int i in Until(2, () => false)) yield return i;
+            Check(cats[0].Window.Visible, "and comes back");
+            cats[1].Window.Close(); cats.RemoveAt(1);
+
+            cats[0].Window.Down(); brain.PickUp(); brain.Feet = 300; cats[0].Window.Up();
+            brain.PickUp(); brain.Drop(0, 0, Scale);
+            foreach (int i in Until(20, () => brain.Pose == Pose.Sit)) yield return i;
+            Check(brain.Feet == (int)displays[0].Floor, "lands on the Dock line when dropped");
+        }
+    }
+}
