@@ -56,9 +56,9 @@ namespace TaskbarKitty
             string template = System.IO.Path.Combine(folder, "Template");
             System.IO.Directory.CreateDirectory(template);
             using (var from = Sprites.OpenTabby())
-            using (var to = System.IO.File.Create(System.IO.Path.Combine(template, "Tabby.png"))) from.CopyTo(to);
+            using (var to = System.IO.File.Create(System.IO.Path.Combine(template, "Loewie.png"))) from.CopyTo(to);
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "How to add a cat.txt"), string.Join(Environment.NewLine,
-                "1. Copy Template/Tabby.png into this folder and give it the cat's name, such as Luna.png.",
+                "1. Copy Template/Loewie.png into this folder and give it the cat's name, such as Luna.png.",
                 "2. Replace each drawing with the new cat's. Keep the picture the same size, and every drawing in the same place, the same size and facing the same way.",
                 "3. Save it as an ordinary 8-bit PNG with a see-through background.",
                 "4. Right-click the cat and choose her under Cat. There is no need to restart.", ""));
