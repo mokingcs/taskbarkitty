@@ -33,6 +33,8 @@ She looks for a new release on GitHub shortly after she starts and every few hou
 - **Hide** sends her away for an hour or until tomorrow. Click her icon near the clock to have her back sooner.
 - **Break reminder** makes her mew after 50 minutes without a pause.
 
+She notices what the PC is doing: she yawns when the battery is low or it is past midnight, and pants when the processor has been busy for a while. None of that leaves the PC.
+
 Left alone she sits, wanders, washes, meows, stretches and sleeps. Rest the mouse near her and she stalks it and pounces. Walk away from the PC and she sleeps until you're back. She hides while a game or video is full screen.
 
 She has a Santa hat for winter, a straw hat for summer and a pumpkin for autumn. **By season** picks one for her, and she goes bareheaded in spring. She also dresses up as a witch for the last week of October, and wears a party hat at New Year and every year on the day she moved in.

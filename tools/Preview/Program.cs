@@ -238,6 +238,19 @@ napper = Sleepy(false); napper.BedX = double.NaN; Run(napper, .1, flat);
 Check(napper.Pose == Pose.Stretch, "wakes when the bed is put away");
 Check(Sleepy(true).Pose == Pose.Sleep && Sleepy(false, 900).Pose == Pose.Sleep, "sleeps on the spot when the bed is taken or out of reach");
 
+HashSet<Pose> Seen(bool sleepy, bool hot)
+{
+    var cat = Fresh(); cat.Sleepy = sleepy; cat.Hot = hot;
+    var poses = new HashSet<Pose>();
+    for (int i = 0; i < 30 * 600; i++) { cat.Update(1 / 30.0, flat, 2); poses.Add(cat.Pose); }
+    return poses;
+}
+Check(Seen(true, false).Contains(Pose.Yawn) && Seen(false, true).Contains(Pose.Pant) && !Seen(false, false).Overlaps(new[] { Pose.Yawn, Pose.Pant }), "yawns when sleepy and pants when hot, and only then");
+var load = new Workload();
+double free = 1, all = 1;
+bool Work(double use, double seconds) { for (double t = 0; t < seconds; t += 2) { all += 2; free += 2 * (1 - use); load.Measure(free, all, 2); } return load.Hot; }
+Check(!Work(.1, 60) && !Work(.95, 10) && Work(.95, 20) && Work(.1, 6) && !Work(.1, 30), "only a long stretch of hard work makes her hot");
+
 var corner = Fresh(300);
 var stuck = new Yarn(0, 1000);
 corner.Toy = stuck;
@@ -311,14 +324,14 @@ foreach (var (name, wav, seconds) in new[] { ("meow", Sounds.Meow(), .75), ("pur
 }
 
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
-    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow, Pose.Eat, Pose.Nest })
+    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow, Pose.Eat, Pose.Nest, Pose.Yawn, Pose.Pant })
         for (double t = 0; t < 2.5; t += 0.1)
             if (!art.Render(pose, t, false, Hat.None, S, cat).Skip((H - 1) * W).Any(p => p >> 24 > 100))
                 Check(false, $"{CatArt.Cats[cat]} {pose} floats at t={t:0.00}");
 Check(true, "every cat keeps its paws on the taskbar");
 
 // the moves, one row per cat, for looking at
-var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Parachute, 1.0), (Pose.Sleep, 30.0), (Pose.Eat, 0.1), (Pose.Nest, 1.0), (Pose.Nest, 10.0) };
+var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Parachute, 1.0), (Pose.Sleep, 30.0), (Pose.Eat, 0.1), (Pose.Nest, 1.0), (Pose.Nest, 10.0), (Pose.Yawn, 1.2), (Pose.Pant, .1) };
 var extra = new uint[tricks.Length * W * CatArt.Cats.Length * H];
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     for (int i = 0; i < tricks.Length; i++)
