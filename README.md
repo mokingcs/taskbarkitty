@@ -8,30 +8,34 @@ A little tabby cat that lives on your Windows 11 taskbar and climbs on your wind
 
 1. Put `TaskbarKitty.exe` somewhere it can stay, such as Documents.
 2. Double-click it. If Windows says it "protected your PC", choose **More info**, then **Run anyway**. It says that because the app isn't signed.
-3. Right-click the cat and tick **Start with Windows** to have her back after every restart.
+3. Right-click the cat and tick **Settings** > **Start with Windows** to have her back after every restart.
 
 There is nothing else to install. She doesn't need admin rights.
 
 ## Updates
 
-She looks for a new release on GitHub shortly after she starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. She then says so once near the clock; click the message to read what changed. Untick **Update automatically** to stop that. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
+She looks for a new release on GitHub shortly after she starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. She then says so once near the clock; click the message to read what changed. Untick **Settings** > **Update automatically** to stop that. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
 
 ## Things to do
 
 - **Click** her to pet her.
 - **Drag** her to pick her up, then let go to drop or throw her. From high up she floats back down in her basket, under a little parachute.
-- **Right-click** her, or her icon near the clock, for short or long naps, meows, yarn, walks, hats, size and quit.
-- **Throw yarn** tosses a ball from the mouse pointer for her to chase.
-- **Name her** and she goes by it in the menu, near the clock and in her messages.
-- **Laser pointer** puts a red dot at the mouse for half a minute. She runs after it and pounces when it holds still. Click to switch it off.
-- **Give a treat** drops a fish biscuit from the mouse pointer, and she comes to eat it.
-- **Bed** puts a basket on the taskbar for her long naps. Drag it where you like.
-- **Second cat** brings her a friend, with a name of her own. They wash and sleep side by side, and chase each other along the taskbar.
-- **Stay on the taskbar** keeps her off your windows while you work.
-- **Pounce on the mouse** can be unticked if she gets in your way.
-- **Sounds** lets you hear her meow and purr. It is off until you tick it.
-- **Hide** sends her away for an hour or until tomorrow. Click her icon near the clock to have her back sooner.
-- **Break reminder** makes her mew after 50 minutes without a pause.
+- **Right-click** her, or her icon near the clock, for the menu.
+
+| In the menu | What it does |
+| --- | --- |
+| **Give a treat** | Drops a fish biscuit from the mouse pointer, and she comes to eat it. |
+| **Play** > **Throw yarn** | Tosses a ball from the mouse pointer for her to chase. |
+| **Play** > **Laser pointer** | Puts a red dot at the mouse for half a minute. She runs after it and pounces when it holds still. Click to switch it off. |
+| **Play**, **Nap** | Walks, meows, short naps and long ones. |
+| **Looks** | Which cat she is, her hat, her size and her name. |
+| **Settings** > **Second cat** | Brings her a friend, with a name of her own. They wash and sleep side by side, and chase each other along the taskbar. |
+| **Settings** > **Bed** | Puts a basket on the taskbar for her long naps. Drag it where you like. |
+| **Settings** > **Stay on the taskbar** | Keeps her off your windows while you work. |
+| **Settings** > **Pounce on the mouse** | Untick it if she gets in your way. |
+| **Settings** > **Sounds** | Lets you hear her meow and purr. Off until you tick it. |
+| **Settings** > **Break reminder** | Makes her meow after 50 minutes without a pause. |
+| **Hide** | Sends her away for an hour or until tomorrow. Click her icon near the clock to have her back sooner. |
 
 She notices what the PC is doing: she yawns when the battery is low or it is past midnight, and pants when the processor has been busy for a while. None of that leaves the PC.
 
@@ -43,7 +47,7 @@ She hops onto the tops of open windows, climbs their sides, rides along when you
 
 ## Remove
 
-Untick **Start with Windows**, choose **Quit**, then delete the exe.
+Untick **Settings** > **Start with Windows**, choose **Quit**, then delete the exe.
 
 ## Build
 
@@ -61,7 +65,7 @@ dotnet run --project tools/Preview -- preview src/TaskbarKitty/kitty.ico
 
 ## Add a cat
 
-1. Right-click her, then **Cat** > **Open cats folder**. It holds a template and these steps.
+1. Right-click her, then **Looks** > **Cat** > **Open cats folder**. It holds a template and these steps.
 2. Copy `Template/Tabby.png` into the folder as `Name.png`. The file name is the name in the menu.
 3. Replace each drawing with the new cat's, keeping the picture's size and each drawing's place, size and facing. The hats and eyelids are in the same picture. Save as an 8-bit RGBA PNG.
 4. Choose her under **Cat**. If something is wrong with the picture, a message says what.
