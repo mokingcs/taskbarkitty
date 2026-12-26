@@ -1,17 +1,16 @@
-using System;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Windows.Forms;
 
 namespace TaskbarKitty
 {
-    /// <summary>The ball of yarn on screen. Clicks go straight through it.</summary>
-    sealed class ToyWindow : Form
+    /// <summary>One of her things on screen. Clicks go straight through it.</summary>
+    class ToyWindow : Form
     {
+        uint[] shown;
+        int shownX, shownY;
+
         public ToyWindow()
         {
-            Text = "Taskbar Kitty yarn";
+            Text = "Taskbar Kitty toy";
             FormBorderStyle = FormBorderStyle.None;
             AutoScaleMode = AutoScaleMode.None;
             ShowInTaskbar = false;
@@ -20,34 +19,25 @@ namespace TaskbarKitty
 
         protected override bool ShowWithoutActivation { get { return true; } }
 
+        protected virtual int ExtraStyle { get { const int clickThrough = 0x20; return clickThrough; } }
+
         protected override CreateParams CreateParams
         {
             get
             {
-                const int clickThrough = 0x20;
                 var p = base.CreateParams;
-                p.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | clickThrough;
+                p.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | ExtraStyle;
                 return p;
             }
         }
 
-        public void Draw(Yarn yarn, int scale)
+        /// <summary>Shows a picture with the middle of its bottom edge at a point.</summary>
+        public void Draw(uint[] px, int scale, double middle, double bottom)
         {
-            int d = 12 * scale;
-            using (var bmp = new Bitmap(d, d, PixelFormat.Format32bppArgb))
-            {
-                using (var g = Graphics.FromImage(bmp))
-                using (var wool = new SolidBrush(Color.FromArgb(197, 64, 60)))
-                using (var strand = new Pen(Color.FromArgb(240, 140, 130), Math.Max(1, scale / 2f)))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.FillEllipse(wool, 0, 0, d - 1, d - 1);
-                    g.TranslateTransform(d / 2f, d / 2f);
-                    g.RotateTransform((float)(yarn.X / scale * 9 % 360));          // it rolls as it goes
-                    for (int i = -1; i <= 1; i++) g.DrawBezier(strand, -d * .4f, i * d * .2f, -d * .1f, i * d * .2f - d * .3f, d * .1f, i * d * .2f - d * .3f, d * .4f, i * d * .2f);
-                }
-                Native.Paint(Handle, bmp, (int)yarn.X - d / 2, (int)yarn.Y - d);
-            }
+            int w = CatArt.W * scale, h = CatArt.H * scale, x = (int)middle - w / 2, y = (int)bottom - h;
+            if (px == shown && x == shownX && y == shownY) return;
+            shown = px; shownX = x; shownY = y;
+            Native.Paint(Handle, px, w, h, x, y);
         }
     }
 }

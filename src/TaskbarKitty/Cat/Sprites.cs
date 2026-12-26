@@ -37,7 +37,8 @@ namespace TaskbarKitty
         // from props.png, which tools/art/props.py draws
         public static readonly Part
             Witch = new Part(0, 0, 150, 128, true),
-            Party = new Part(152, 0, 96, 128, true);
+            Party = new Part(152, 0, 96, 128, true),
+            Biscuit = new Part(250, 0, 64, 40, true);
 
         static Sprites props;
         public static Sprites Props
