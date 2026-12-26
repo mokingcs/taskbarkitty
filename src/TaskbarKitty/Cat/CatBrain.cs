@@ -17,6 +17,7 @@ namespace TaskbarKitty
         long wall;                  // the window she is heading up, 0 when none
         int wallSide;               // 1 when the wall is on her right, -1 on her left
         double stillFor, lastMouseX, lastMouseY, pounceRest = 10, coveredFor, lastLaserX, laserStill;
+        double toBed;               // how long she will sleep in the bed she is walking to, 0 when she isn't
 
         public Pose Pose { get; private set; }
         public double Time { get; private set; }
@@ -28,6 +29,10 @@ namespace TaskbarKitty
         public double MouseX = double.NaN, MouseY;
         /// <summary>Where the laser dot is on the ground, or NaN when it is off.</summary>
         public double LaserX = double.NaN;
+        /// <summary>The middle of her bed and the line it stands on, or NaN when she has none.</summary>
+        public double BedX = double.NaN, BedY;
+        /// <summary>The other cat is in it.</summary>
+        public bool BedTaken;
         /// <summary>Nobody has touched the PC for a while.</summary>
         public bool Away;
         /// <summary>Every window's whole top, also where another window is in front of it. May be null.</summary>
@@ -62,7 +67,7 @@ namespace TaskbarKitty
             {
                 coveredFor += dt;
                 standing = coveredFor < 2 || Pose == Pose.Crouch;
-                if (!standing) { wall = 0; if (TryHop(ledges, scale, true)) return; }
+                if (!standing) { Forget(); if (TryHop(ledges, scale, true)) return; }
             }
             if (!standing)                          // the window closed, or she walked off the end
             {
@@ -77,7 +82,7 @@ namespace TaskbarKitty
                     return;
                 }
                 vx = Pose == Pose.Walk ? (FaceLeft ? -22 : 22) * scale : 0;
-                vy = 0; ground = null; hopping = false; wall = 0;
+                vy = 0; ground = null; hopping = false; Forget();
                 Enter(Pose.Fall, 0);
                 return;
             }
@@ -89,7 +94,9 @@ namespace TaskbarKitty
                 return;
             }
 
-            if (Away && Pose != Pose.Sleep) { awayNap = true; wall = 0; Enter(Pose.Sleep, double.MaxValue); return; }
+            if (Pose == Pose.Nest && !(Math.Abs(BedX - (X + half)) < 4 * scale)) { Enter(Pose.Stretch, 2.5); return; }     // it was pulled out from under her
+
+            if (Away && !Asleep) { awayNap = true; Forget(); Enter(Pose.Sleep, double.MaxValue); return; }
             if (!Away && awayNap) { awayNap = false; if (Pose == Pose.Sleep) Enter(Pose.Stretch, 2.5); }
 
             if (Toy != null && (Toy.Food ? Dine(ledges, half, minX, maxX, scale) : Play(half, scale))) return;
@@ -115,7 +122,8 @@ namespace TaskbarKitty
                 else
                 {
                     X = targetX;
-                    if (wall != 0) { FaceLeft = wallSide < 0; Enter(Pose.Climb, 0); }
+                    if (toBed > 0) Enter(BedTaken || !(Math.Abs(BedX - (X + half)) < 4 * scale) ? Pose.Sleep : Pose.Nest, toBed);
+                    else if (wall != 0) { FaceLeft = wallSide < 0; Enter(Pose.Climb, 0); }
                     else Enter(Pose.Sit, 3 + rng.NextDouble() * 6);
                 }
                 return;
@@ -164,7 +172,7 @@ namespace TaskbarKitty
             var top = ledges.FirstOrDefault(l => l.Id == wall && (wallSide > 0 ? l.Left <= l.Origin : l.Right >= l.End));
             if (top == null || top.Y > Feet + 10 * scale)          // closed, covered, or moved out from under her paws
             {
-                vx = vy = 0; wall = 0; hopping = false; ground = null;
+                vx = vy = 0; Forget(); hopping = false; ground = null;
                 Enter(Pose.Fall, 0);
                 return;
             }
@@ -172,7 +180,7 @@ namespace TaskbarKitty
             X = edge - wallSide * ClimbReach * scale - half;
             Feet -= 30 * scale * dt;
             if (Feet > top.Y + 6 * scale) return;
-            wall = 0;
+            Forget();
             Jump(top, X + half, edge + wallSide * Math.Min(half, (top.Right - top.Left) / 2), scale);
             Launch();
         }
@@ -211,17 +219,17 @@ namespace TaskbarKitty
         /// <summary>Chases the ball of yarn when it is at her level, and bats it away when she reaches it.</summary>
         bool Play(double half, double scale)
         {
-            if (Pose == Pose.Stretch || Pose == Pose.Sleep || Math.Abs(Toy.Y - Feet) > 40 * scale) return false;
+            if (Pose == Pose.Stretch || Asleep || Math.Abs(Toy.Y - Feet) > 40 * scale) return false;
             double gap = Toy.X - (X + half);
             if (Math.Abs(gap) <= 27 * scale)            // just over half of her, or she can't reach a screen's corner
             {
                 FaceLeft = gap < 0;
                 Toy.Bat((gap < 0 ? -1 : 1) * (120 + rng.NextDouble() * 130) * scale, -(120 + rng.NextDouble() * 100) * scale);
-                wall = 0;
+                Forget();
                 Enter(Pose.Crouch, 0.5);
                 return true;
             }
-            wall = 0;
+            Forget();
             if (Pose != Pose.Walk) WalkTo(Toy.X - half);
             else { targetX = Toy.X - half; FaceLeft = gap < 0; }
             return false;           // let the walking code move her
@@ -235,7 +243,7 @@ namespace TaskbarKitty
             laserStill = moved ? 0 : laserStill + dt;
             if (Pose == Pose.Stretch) return false;
             double gap = LaserX - (X + half);
-            wall = 0;
+            Forget();
             if (Math.Abs(gap) > 40 * scale)
             {
                 if (Pose != Pose.Walk) WalkTo(LaserX - half);
@@ -258,7 +266,7 @@ namespace TaskbarKitty
                 return true;
             }
             if (Pose == Pose.Stretch || Toy.Bites > 0) return false;       // the other cat got there first
-            wall = 0;
+            Forget();
             double middle = X + half, gap = Toy.X - middle, side = gap < 0 ? -1 : 1;
             double to = Clamp(Toy.X - side * 20 * scale - half, minX, maxX);        // it should lie under her nose
             if (Math.Abs(Toy.Y - Feet) > scale)
@@ -292,7 +300,7 @@ namespace TaskbarKitty
 
         void ChooseNext(IReadOnlyList<Ledge> ledges, double minX, double maxX, double scale)
         {
-            if (Pose == Pose.Sleep && stateLength >= 240) { Enter(Pose.Stretch, 2.5); return; }
+            if (Asleep && stateLength >= 240) { Enter(Pose.Stretch, 2.5); return; }
             if (Pose != Pose.Sit) { Enter(Pose.Sit, 3 + rng.NextDouble() * 6); return; }
             double r = rng.NextDouble();
             if (r < 0.08 && TryClimb(ledges, scale)) return;
@@ -311,9 +319,19 @@ namespace TaskbarKitty
             else if (r < 0.68) Enter(Pose.Groom, 3 + rng.NextDouble() * 3);
             else if (r < 0.72) Meow();
             else if (r < 0.79) Enter(Pose.Sleep, 20 + rng.NextDouble() * 40);      // short nap
-            else if (r < 0.795) Enter(Pose.Sleep, 240 + rng.NextDouble() * 360);   // long nap, about one an hour
+            else if (r < 0.795) LongNap(240 + rng.NextDouble() * 360, scale);   // long nap, about one an hour
             else Enter(Pose.Sit, 4 + rng.NextDouble() * 6);
         }
+
+        /// <summary>In her bed when it is on this taskbar and free, else on the spot.</summary>
+        void LongNap(double length, double scale)
+        {
+            if (ground == null || ground.Id > 0 || BedTaken || !(Math.Abs(BedY - Feet) <= scale)) { Enter(Pose.Sleep, length); return; }
+            WalkTo(BedX - CatArt.W * scale / 2);
+            toBed = length;
+        }
+
+        void Forget() { wall = 0; toBed = 0; }
 
         /// <summary>Jumps to another surface within reach, higher or lower.</summary>
         bool TryHop(IReadOnlyList<Ledge> ledges, double scale, bool nearest = false)
@@ -367,12 +385,13 @@ namespace TaskbarKitty
             Enter(Pose.Leap, 0);
         }
 
+        public bool Asleep { get { return Pose == Pose.Sleep || Pose == Pose.Nest; } }
         bool InAir { get { return Pose == Pose.Held || Pose == Pose.Fall || Pose == Pose.Parachute || Pose == Pose.Leap || Pose == Pose.Dive || Pose == Pose.Climb; } }
 
         public void WalkTo(double x)
         {
             if (InAir) return;
-            wall = 0;
+            Forget();
             targetX = x;
             FaceLeft = x < X;
             Enter(Pose.Walk, 0);
@@ -380,8 +399,12 @@ namespace TaskbarKitty
 
         public void Pet() { if (!InAir) Enter(Pose.Happy, 3); }
         public void Meow(double seconds = 2) { if (!InAir) Enter(Pose.Meow, seconds); }
-        public void Nap(bool longNap) { if (!InAir) Enter(Pose.Sleep, longNap ? 600 : 30); }
-        public void PickUp() { ground = null; wall = 0; Enter(Pose.Held, 0); }
+        public void Nap(bool longNap, double scale)
+        {
+            if (InAir) return;
+            if (longNap) LongNap(600, scale); else Enter(Pose.Sleep, 30);
+        }
+        public void PickUp() { ground = null; Forget(); Enter(Pose.Held, 0); }
 
         public void Drop(double throwX, double throwY, double scale)
         {

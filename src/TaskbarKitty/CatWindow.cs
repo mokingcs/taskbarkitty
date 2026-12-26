@@ -30,6 +30,7 @@ namespace TaskbarKitty
         static Yarn yarn;
         static double laserLeft;            // seconds until the laser pointer switches itself off
         ToyWindow ball, dot;
+        static BedWindow bed;               // null when it is put away
         readonly BreakClock clockOff = new BreakClock();
         double nextUpdateCheck = 30;
         string link;                        // what a click on her last message opens
@@ -72,6 +73,7 @@ namespace TaskbarKitty
                 tray = new NotifyIcon { Icon = Icon, Text = Title, ContextMenuStrip = menu, Visible = true };
                 tray.MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (SentAway) HideUntil(DateTime.MinValue); else brain.Pet(); };
                 tray.BalloonTipClicked += (s, e) => { if (link != null) Process.Start(link); };
+                if (Settings.Bed != null) PutBed(Settings.Bed);
                 if (badCats != null) Complain(badCats);
                 if (Settings.SecondCat) Invite(true);
             }
@@ -132,12 +134,16 @@ namespace TaskbarKitty
             var cursor = Cursor.Position;
             brain.MouseX = pounce ? cursor.X : double.NaN; brain.MouseY = cursor.Y;
             brain.Away = idle >= BreakClock.Pause;
-            if (first == null) Chores(dt, now, idle, ledges);
+            if (first == null) Chores(dt, now, idle, ledges, windows);
+            brain.BedX = bed == null ? double.NaN : bed.At.X;
+            brain.BedY = bed == null ? 0 : bed.At.Y + 1;
+            var other = first ?? second;
+            brain.BedTaken = other != null && other.brain.Pose == Pose.Nest;
             brain.Toy = yarn;
             brain.LaserX = laserLeft > 0 ? cursor.X : double.NaN;
             brain.Update(dt, ledges, scale);
 
-            bool hide = SentAway || !dragging && (Native.FullscreenOn(screen) || Ledges.Fullscreen(windows, screen.Left, screen.Top, screen.Right, screen.Bottom));
+            bool hide = SentAway || !dragging && FullscreenOn(screen, windows);
             if (first == null && yarn != null) ball.Visible = !hide;
             if (first == null && laserLeft > 0) dot.Visible = !hide;
             Speak(hide);
@@ -161,9 +167,33 @@ namespace TaskbarKitty
             voice.Play();
         }
 
-        /// <summary>The things only one of the two cats needs to look after.</summary>
-        void Chores(double dt, double now, double idle, System.Collections.Generic.List<Ledge> ledges)
+        static bool FullscreenOn(Rectangle on, System.Collections.Generic.List<Box> windows)
         {
+            return Native.FullscreenOn(on) || Ledges.Fullscreen(windows, on.Left, on.Top, on.Right, on.Bottom);
+        }
+
+        /// <param name="at">Null puts it away.</param>
+        static void PutBed(Point? at)
+        {
+            Settings.Bed = at;
+            if (at == null) { bed?.Dispose(); bed = null; return; }
+            bed = new BedWindow { At = at.Value };
+            bed.Moved += () => Settings.Bed = bed.At;
+        }
+
+        /// <summary>The things only one of the two cats needs to look after.</summary>
+        void Chores(double dt, double now, double idle, System.Collections.Generic.List<Ledge> ledges, System.Collections.Generic.List<Box> windows)
+        {
+            if (bed != null)
+            {
+                var on = Screen.FromPoint(bed.At);
+                int zoom = ScaleOn(on.Bounds);
+                bed.Settle(art.Render(Thing.Bed, 0, zoom), zoom, on, Native.TaskbarTop(on));
+                // While she lies in it, the bed is part of her own picture.
+                bool used = !hidden && brain.Pose == Pose.Nest || second != null && !second.hidden && second.brain.Pose == Pose.Nest;
+                bed.Visible = !SentAway && !used && !FullscreenOn(on.Bounds, windows);
+            }
+
             if (yarn != null)
             {
                 yarn.Update(dt, ledges, scale);
@@ -362,8 +392,8 @@ namespace TaskbarKitty
         {
             var pet = menu.Items.Add("Pet her", null, (s, e) => brain.Pet());
             menu.Opening += (s, e) => pet.Text = "Pet " + (called == "" ? "her" : called.Replace("&", "&&"));
-            menu.Items.Add("Short nap", null, (s, e) => brain.Nap(false));
-            menu.Items.Add("Long nap", null, (s, e) => brain.Nap(true));
+            menu.Items.Add("Short nap", null, (s, e) => brain.Nap(false, scale));
+            menu.Items.Add("Long nap", null, (s, e) => brain.Nap(true, scale));
             menu.Items.Add("Meow", null, (s, e) => brain.Meow());
             menu.Items.Add("Throw yarn", null, (s, e) => (first ?? this).Throw(false));
             menu.Items.Add("Laser pointer", null, (s, e) => (first ?? this).StartLaser());
@@ -400,6 +430,7 @@ namespace TaskbarKitty
                 // Not from inside the click: sending her home closes the menu that was clicked.
                 owner.BeginInvoke((Action)(() => owner.Invite(on)));
             });
+            Toggle("Bed", () => bed != null, on => PutBed(on ? new Point((int)brain.X + CatArt.W * scale / 2, (int)brain.Feet - 1) : (Point?)null));
             Toggle("Stay on the taskbar", () => stay, on => Settings.StayOnTaskbar = stay = on);
             Toggle("Pounce on the mouse", () => pounce, on => Settings.Pounce = pounce = on);
             Toggle("Sounds", () => sounds, on => Settings.Sounds = sounds = on);
@@ -445,7 +476,7 @@ namespace TaskbarKitty
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); ball?.Dispose(); dot?.Dispose(); second?.Dispose(); }
+            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); ball?.Dispose(); dot?.Dispose(); if (first == null) bed?.Dispose(); second?.Dispose(); }
             base.Dispose(disposing);
         }
     }
