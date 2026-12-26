@@ -3,7 +3,10 @@ using System.Collections.Generic;
 
 namespace TaskbarKitty
 {
-    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow }
+    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat }
+
+    /// <summary>The things around her that have a window of their own.</summary>
+    public enum Thing { Yarn, Treat }
 
     public enum Hat { None, Winter, Summer, Autumn, Witch, Party }
 
@@ -90,6 +93,7 @@ namespace TaskbarKitty
             {
                 case Pose.Walk: return f % 7;
                 case Pose.Climb: return f % 8;
+                case Pose.Eat: return f % 6;
                 case Pose.Fall: return f % 8;
                 case Pose.Groom: return f % 12;
                 case Pose.Held: return f % 15;
@@ -123,7 +127,8 @@ namespace TaskbarKitty
                 case Pose.Crouch: DrawSide(hat, 0, 0, 1, .74, 0); break;
                 case Pose.Stalk: DrawSide(hat, 0, 0, 1, .72, 0, t * 6, 9); break;
                 case Pose.Climb: DrawSide(hat, -90, 25, .95, 1, 0, t * Math.PI * 3, 17); break;
-                case Pose.Stretch: DrawStretch(t, hat); break;
+                case Pose.Stretch: DrawBow(.4 * Math.Sin(Math.PI * Math.Min(1, t / 2.5)), hat); break;
+                case Pose.Eat: DrawBow(.42 + .05 * Math.Sin(t * Math.PI * 4), hat); break;
                 default: DrawSitting(t, hat, 0); break;
             }
 
@@ -220,11 +225,10 @@ namespace TaskbarKitty
             Wear(hat, p, jx, jy, x, y, turn, 368, jy + (62 - jy) * tall, 12, size * .92);
         }
 
-        /// <summary>A long bow: front paws down, tail end up.</summary>
-        void DrawStretch(double t, Hat hat)
+        /// <summary>A bow: front paws down, tail end up.</summary>
+        void DrawBow(double deep, Hat hat)
         {
             var p = Sprites.Walking;
-            double deep = .4 * Math.Sin(Math.PI * Math.Min(1, t / 2.5));
             Func<double, double> front = u => 1 - deep * Math.Max(0, Math.Min(1, (u - 150) / 190.0));
             c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) =>
             {
@@ -237,6 +241,41 @@ namespace TaskbarKitty
 
         /// <summary>The drawing has depth, the taskbar has none: how far each paw comes down to meet the same line.</summary>
         static double PawDrop(double u, double low) { return u > 305 + low * 22 ? 0 : u > 232 ? 5 : u > 136 ? 10 : 8; }
+
+        // ---- her things ----
+
+        /// <summary>A picture of one of her things, as large as one of her, with the thing in the middle of the bottom edge.</summary>
+        /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten.</param>
+        public uint[] Render(Thing what, int step, int scale)
+        {
+            if (what == Thing.Yarn) step = (step % 24 + 24) % 24;
+            var key = ((Pose)(-1 - (int)what), step, false, Hat.None, scale, 0);
+            if (drawn.TryGetValue(key, out var px)) return px;
+            if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
+            const double x = W / 2.0;
+            if (what == Thing.Yarn) DrawYarn(x, step * Math.PI / 12);
+            else c.Sprite(Sprites.Biscuit, 32 + step * 6, 38, x, Ground, 0, .8 * (1 - step * .22));
+            px = c.ToPixels();
+            if ((drawn.Count + 1L) * px.Length > MostPixels) drawn.Clear();
+            return drawn[key] = px;
+        }
+
+        void DrawYarn(double x, double turn)
+        {
+            const double r = 5.6;
+            double y = Ground - r;
+            c.Paint(x - r, y - r, x + r, y + r, (px, py) =>
+            {
+                double dx = px - x, dy = py - y, far = Math.Sqrt(dx * dx + dy * dy) / r;
+                if (far > 1) return 0;
+                double u = dx * Math.Cos(turn) + dy * Math.Sin(turn), v = dy * Math.Cos(turn) - dx * Math.Sin(turn);
+                bool other = u * .6 + v * .8 > 1.2;                                 // two windings, one across the other
+                double strand = Math.Abs(Math.Sin((other ? u * .9 - v * .5 : v + u * u * .06) * 2.6));
+                double light = 1 - .3 * far * far + .22 * (-dx - dy) / (2 * r);
+                uint wool = Canvas.Mix(0xFF7E2430, 0xFFE0605C, strand * .75 + .15);
+                return Canvas.Mix(0xFF3A1820, wool, Math.Min(1, light) * (far > .92 ? .55 : 1));
+            });
+        }
 
         // ---- hats ----
 

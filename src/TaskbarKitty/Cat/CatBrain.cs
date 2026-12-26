@@ -30,7 +30,7 @@ namespace TaskbarKitty
         public bool Away;
         /// <summary>Every window's whole top, also where another window is in front of it. May be null.</summary>
         public IReadOnlyList<Ledge> Covered;
-        /// <summary>A ball of yarn to chase, or null.</summary>
+        /// <summary>A ball of yarn to chase or a treat to eat, or null.</summary>
         public Yarn Toy;
 
         public CatBrain(Random rng) { this.rng = rng; }
@@ -90,7 +90,7 @@ namespace TaskbarKitty
             if (Away && Pose != Pose.Sleep) { awayNap = true; wall = 0; Enter(Pose.Sleep, double.MaxValue); return; }
             if (!Away && awayNap) { awayNap = false; if (Pose == Pose.Sleep) Enter(Pose.Stretch, 2.5); }
 
-            if (Toy != null && Play(half, scale)) return;
+            if (Toy != null && (Toy.Food ? Dine(ledges, half, minX, maxX, scale) : Play(half, scale))) return;
 
             if (Pose == Pose.Stalk)
             {
@@ -209,7 +209,7 @@ namespace TaskbarKitty
         {
             if (Pose == Pose.Stretch || Pose == Pose.Sleep || Math.Abs(Toy.Y - Feet) > 40 * scale) return false;
             double gap = Toy.X - (X + half);
-            if (Math.Abs(gap) <= 22 * scale)
+            if (Math.Abs(gap) <= 27 * scale)            // just over half of her, or she can't reach a screen's corner
             {
                 FaceLeft = gap < 0;
                 Toy.Bat((gap < 0 ? -1 : 1) * (120 + rng.NextDouble() * 130) * scale, -(120 + rng.NextDouble() * 100) * scale);
@@ -221,6 +221,31 @@ namespace TaskbarKitty
             if (Pose != Pose.Walk) WalkTo(Toy.X - half);
             else { targetX = Toy.X - half; FaceLeft = gap < 0; }
             return false;           // let the walking code move her
+        }
+
+        /// <summary>Goes to the treat, wherever it fell, and eats it.</summary>
+        bool Dine(IReadOnlyList<Ledge> ledges, double half, double minX, double maxX, double scale)
+        {
+            if (Pose == Pose.Eat)
+            {
+                Toy.Bites = (int)Time;
+                if (Toy.Bites >= 3) Enter(Pose.Happy, 3);
+                return true;
+            }
+            if (Pose == Pose.Stretch || Toy.Bites > 0) return false;       // the other cat got there first
+            wall = 0;
+            double middle = X + half, gap = Toy.X - middle, side = gap < 0 ? -1 : 1;
+            double to = Clamp(Toy.X - side * 20 * scale - half, minX, maxX);        // it should lie under her nose
+            if (Math.Abs(Toy.Y - Feet) > scale)
+            {
+                var under = ledges.FirstOrDefault(l => Over(l, Toy.X) && Math.Abs(l.Y - Toy.Y) <= 1);
+                if (under == null) return false;                            // still falling
+                if (Math.Abs(gap) <= 200 * scale) { Jump(under, middle, Clamp(to + half, under.Left, under.Right), scale); return true; }
+            }
+            else if (Math.Abs(to - X) <= 2 * scale) { FaceLeft = side < 0; Enter(Pose.Eat, 3.1); return true; }
+            if (Pose != Pose.Walk) WalkTo(to);
+            else { targetX = to; FaceLeft = to < X; }
+            return false;               // let the walking code move her
         }
 
         /// <summary>A mouse that rests near her gets stalked, then pounced on.</summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -136,8 +137,20 @@ namespace TaskbarKitty
             SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER);
         }
 
+        /// <summary>Shows ARGB pixels as the window.</summary>
+        public static void Paint(IntPtr h, uint[] px, int width, int height, int x, int y)
+        {
+            using (var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb))
+            {
+                var data = bmp.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                Marshal.Copy(unchecked((int[])(object)px), 0, data.Scan0, px.Length);       // 32-bit rows have no padding
+                bmp.UnlockBits(data);
+                Paint(h, bmp, x, y);
+            }
+        }
+
         /// <summary>Shows a see-through picture as the window. Clicks on the clear parts go to whatever is behind.</summary>
-        public static void Paint(IntPtr h, Bitmap bmp, int x, int y)
+        static void Paint(IntPtr h, Bitmap bmp, int x, int y)
         {
             IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), hbmp = IntPtr.Zero, old = IntPtr.Zero;
             try
