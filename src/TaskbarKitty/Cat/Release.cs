@@ -33,6 +33,15 @@ namespace TaskbarKitty
                 return string.Equals(BitConverter.ToString(sha.ComputeHash(file)).Replace("-", ""), Sha256, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Whether the exe really is newer. The tag alone can't say: one that runs ahead of the exe inside
+        /// would have every cat downloading it and restarting for ever.
+        /// </summary>
+        public static bool IsNewer(string exe, Version current)
+        {
+            return System.Reflection.AssemblyName.GetAssemblyName(exe).Version > current;
+        }
+
 #pragma warning disable 0649        // filled in by the serialiser
         [DataContract] sealed class Json
         {

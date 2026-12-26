@@ -21,7 +21,7 @@ namespace TaskbarKitty
 
         // Shared by both cats, so the menu of either one changes both.
         static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat;
-        static bool stay = Settings.StayOnTaskbar, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
+        static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
         static Yarn yarn;
         ToyWindow ball;
@@ -40,7 +40,6 @@ namespace TaskbarKitty
         int scale = 2;
         uint[] shown;
         int shownX, shownY;
-        (Pose, double, bool, Hat, int, int) shownLook;
 
         bool pressed, dragging;
         Point pressedAt, lastMouse;
@@ -111,17 +110,21 @@ namespace TaskbarKitty
                 Left = s.Bounds.Left, Top = s.Bounds.Top, Right = s.Bounds.Right,
                 Floor = Native.TaskbarTop(s), CatHeight = CatArt.CatH * ScaleOn(s.Bounds),
             }).ToList();
-            var ledges = Ledges.Build(monitors, stay ? new System.Collections.Generic.List<Box>() : Native.Windows());
+            var windows = Native.Windows();
+            var climbable = stay ? new System.Collections.Generic.List<Box>() : windows;
+            var ledges = Ledges.Build(monitors, climbable);
+            brain.Covered = Ledges.Build(monitors, climbable, true);
 
             double idle = Native.IdleSeconds();
             var cursor = Cursor.Position;
-            brain.MouseX = cursor.X; brain.MouseY = cursor.Y;
+            brain.MouseX = pounce ? cursor.X : double.NaN; brain.MouseY = cursor.Y;
             brain.Away = idle >= BreakClock.Pause;
             if (first == null) Chores(dt, now, idle, ledges);
             brain.Toy = yarn;
             brain.Update(dt, ledges, scale);
 
-            bool hide = !dragging && Native.FullscreenOn(screen);
+            bool hide = !dragging && (Native.FullscreenOn(screen) || Ledges.Fullscreen(windows, screen.Left, screen.Top, screen.Right, screen.Bottom));
+            if (first == null && yarn != null) ball.Visible = !hide;
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }
             if (hidden) return;
 
@@ -176,15 +179,10 @@ namespace TaskbarKitty
         void Draw(int w, int h)
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
-            // 12 pictures a second is enough for a cat, and keeps the app close to idle.
-            double t = Math.Floor(brain.Time * 12) / 12;
             Hat wear = hat == 0 ? Season.HatFor(DateTime.Now) : (Hat)(hat - 1);
-            var look = (brain.Pose, t, brain.FaceLeft, wear, scale, Who);        // only redraw when the picture really changes
-            bool same = shown != null && look.Equals(shownLook);
-            if (same && x == shownX && y == shownY) return;
-            uint[] px = same ? shown : art.Render(brain.Pose, t, brain.FaceLeft, wear, scale, Who);
-            if (shown != null && x == shownX && y == shownY && px.Length == shown.Length && px.SequenceEqual(shown)) { shownLook = look; return; }
-            shown = px; shownX = x; shownY = y; shownLook = look;
+            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, scale, Who);
+            if (px == shown && x == shownX && y == shownY) return;      // the same picture in the same place
+            shown = px; shownX = x; shownY = y;
 
             using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
             {
@@ -282,6 +280,7 @@ namespace TaskbarKitty
                 owner.BeginInvoke((Action)(() => owner.Invite(on)));
             });
             Toggle("Stay on the taskbar", () => stay, on => Settings.StayOnTaskbar = stay = on);
+            Toggle("Pounce on the mouse", () => pounce, on => Settings.Pounce = pounce = on);
             Toggle("Break reminder", () => breaks, on => Settings.BreakReminder = breaks = on);
             Toggle("Update automatically", () => autoUpdate, on => Settings.AutoUpdate = autoUpdate = on);
             var start = new ToolStripMenuItem("Start with Windows");

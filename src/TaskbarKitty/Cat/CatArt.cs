@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace TaskbarKitty
 {
@@ -33,10 +34,49 @@ namespace TaskbarKitty
         /// <summary>The tabby, then every extra sheet found in Cat/cats.</summary>
         public static readonly string[] Cats = Sprites.Names();
 
+        /// <summary>Pictures a second. Enough for a cat, and it keeps the app close to idle.</summary>
+        const int Fps = 12;
+
+        // Finished pictures, shared by both cats.
+        // shortcut: thrown away all at once when full, which Big cats on a 200% screen will reach. Drop the oldest first if that ever stutters.
+        const int MostPixels = 12 << 20;        // 48 MB
+        static readonly Dictionary<(Pose, int, bool, Hat, int, int), uint[]> drawn = new Dictionary<(Pose, int, bool, Hat, int, int), uint[]>();
+
+        /// <summary>The picture for this moment. Every movement repeats after a whole number of pictures, so most are drawn only once.</summary>
         /// <param name="t">Seconds spent in this pose.</param>
         /// <param name="scale">Screen pixels per unit.</param>
-        /// <returns>ARGB pixels, W * scale wide and H * scale high.</returns>
+        /// <returns>ARGB pixels, W * scale wide and H * scale high. Shared: don't change them.</returns>
         public uint[] Render(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat = 0)
+        {
+            int frame = Frame(pose, (int)(t * Fps + 1e-6));
+            var key = (pose, frame, faceLeft, hat, scale, cat);
+            if (drawn.TryGetValue(key, out var px)) return px;
+            px = Draw(pose, (double)frame / Fps, faceLeft, hat, scale, cat);
+            if ((drawn.Count + 1L) * px.Length > MostPixels) drawn.Clear();
+            return drawn[key] = px;
+        }
+
+        /// <summary>The first picture that looks the same as this one.</summary>
+        static int Frame(Pose pose, int f)
+        {
+            switch (pose)
+            {
+                case Pose.Walk: return f % 7;
+                case Pose.Climb: return f % 8;
+                case Pose.Fall: return f % 8;
+                case Pose.Groom: return f % 12;
+                case Pose.Held: return f % 15;
+                case Pose.Happy: return f % 18;
+                case Pose.Stretch: return Math.Min(f, 30);
+                case Pose.Leap: case Pose.Dive: case Pose.Crouch: return 0;
+                case Pose.Stalk: case Pose.Parachute: return f;         // over too soon to repeat
+                // settles down, then curls up, and rolls over now and then: one breath of each
+                case Pose.Sleep: return f < 42 ? f : (f % 600 > 324 ? 84 : 42) + f % 42;
+                default: return f % 48;
+            }
+        }
+
+        uint[] Draw(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat)
         {
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
             c.Sheet = Sprites.Of(cat);
@@ -48,14 +88,14 @@ namespace TaskbarKitty
                 case Pose.Sleep: DrawSleep(t, hat); break;
                 case Pose.Groom: DrawGroom(t, hat); break;
                 case Pose.Happy: DrawHappy(t, hat); break;
-                case Pose.Held: DrawSitting(t, hat, Math.Sin(t * 5) * 5); break;
-                case Pose.Fall: DrawSitting(t, hat, Math.Sin(t * 10) * 5); break;
+                case Pose.Held: DrawSitting(t, hat, Math.Sin(t * Math.PI * 1.6) * 5); break;
+                case Pose.Fall: DrawSitting(t, hat, Math.Sin(t * Math.PI * 3) * 5); break;
                 case Pose.Parachute: DrawCanopy(t); DrawSide(hat, Math.Sin(t * 2) * 4, 21, .9, 1.12, 55, t * 3, 6); break;
                 case Pose.Leap: DrawSide(hat, -24, 16, .9, 1, 38); break;
                 case Pose.Dive: DrawSide(hat, 24, 16, .9, 1, 24); break;
                 case Pose.Crouch: DrawSide(hat, 0, 0, 1, .74, 0); break;
                 case Pose.Stalk: DrawSide(hat, 0, 0, 1, .72, 0, t * 6, 9); break;
-                case Pose.Climb: DrawSide(hat, -90, 25, .95, 1, 0, t * 10, 17); break;
+                case Pose.Climb: DrawSide(hat, -90, 25, .95, 1, 0, t * Math.PI * 3, 17); break;
                 case Pose.Stretch: DrawStretch(t, hat); break;
                 default: DrawSitting(t, hat, 0); break;
             }
@@ -75,17 +115,19 @@ namespace TaskbarKitty
             var p = Sprites.Sitting;
             const double x = 25, neckX = 160, neckY = 115;
             double left = x - p.W / 2.0 / Part.Density, neck = Ground - (p.H - neckY) / Part.Density;
-            Bend breathe = swing != 0 ? (Bend)null : (ref double u, ref double v) => v += Breath(t, v, neckY, p.H);
+            // look a little further down for the colour, so that the chest rises gently and the paws stay put
+            double breath = Math.Sin(t * Math.PI / 2) * .9;
+            Bend breathe = swing != 0 ? (Bend)null : (ref double u, ref double v) => v += breath * Math.Max(0, Math.Min(1, (p.H - v) / (p.H - neckY)));
             c.Sprite(p, neckX, neckY, left + neckX / Part.Density, neck, swing, 1, 1, breathe);
             // the lids and the hat hang from the same point as the drawing, so everything moves together
-            if (t % 4.3 > 4.1) c.Sprite(Sprites.Lids, neckX - 113, neckY - 57, left + neckX / Part.Density, neck, swing);
+            if (t % 4 > 3.8) c.Sprite(Sprites.Lids, neckX - 113, neckY - 57, left + neckX / Part.Density, neck, swing);
             Wear(hat, p, neckX, neckY, left + neckX / Part.Density, neck, swing, 163, 40, 0, 1);
         }
 
         void DrawHappy(double t, Hat hat)
         {
             var p = Sprites.Petted;
-            double lean = Math.Sin(t * 4) * 2, x = 25;
+            double lean = Math.Sin(t * Math.PI * 4 / 3) * 2, x = 25;
             c.Sprite(p, p.W / 2.0, p.H, x, Ground, 0, 1.08, 1, (ref double u, ref double v) => u -= lean * 3 * Math.Max(0, 1 - v / 260));
             double shift = lean * 3 * Math.Max(0, 1 - 50 / 260.0);
             Wear(hat, p, p.W / 2.0, p.H, x, Ground, 0, 126 + shift, 52, -9, 1.08);
@@ -94,7 +136,7 @@ namespace TaskbarKitty
         void DrawGroom(double t, Hat hat)
         {
             var p = Sprites.Washing;
-            double nod = Math.Sin(t * 6) * 2.5;
+            double nod = Math.Sin(t * Math.PI * 2) * 2.5;
             Func<double, double> much = v => Math.Max(0, Math.Min(1, (190 - v) / 70));      // the head nods, the body stays
             c.Sprite(p, p.W / 2.0, p.H, 25, Ground, 0, 1.06, 1, (ref double u, ref double v) => v -= nod * much(v));
             Wear(hat, p, p.W / 2.0, p.H, 25, Ground, 0, 203, 46 + nod, 13, 1.06);
@@ -102,10 +144,10 @@ namespace TaskbarKitty
 
         void DrawSleep(double t, Hat hat)
         {
-            double breath = 1 + Math.Sin(t * 1.8) * .012;
+            double breath = 1 + Math.Sin(t * Math.PI * 2 / 3.5) * .012;
             Part p; double hx, hy, turn;
-            if (t < 4) { p = Sprites.Loaf; hx = 97; hy = 45; turn = 0; }                    // settles down first
-            else if (t % 50 > 27) { p = Sprites.Stretched; hx = 314; hy = 47; turn = 16; }  // rolls over now and then
+            if (t < 3.5) { p = Sprites.Loaf; hx = 97; hy = 45; turn = 0; }                    // settles down first
+            else if (t >= 7) { p = Sprites.Stretched; hx = 314; hy = 47; turn = 16; }  // rolls over now and then
             else if (hat == Hat.Winter && !guest) { p = Sprites.CurledHat; hx = hy = turn = 0; }
             else { p = Sprites.Curled; hx = 250; hy = 90; turn = 32; }
             c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, breath);
@@ -115,7 +157,7 @@ namespace TaskbarKitty
         void DrawWalk(double t, Hat hat)
         {
             var p = Sprites.Walking;
-            double phase = t * 11, bob = Math.Abs(Math.Cos(phase)) * 1.6;
+            double phase = t * Math.PI * 2 * Fps / 7, bob = Math.Abs(Math.Cos(phase)) * 1.6;
             c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) =>
             {
                 double low = Math.Max(0, Math.Min(1, (v - 138) / 74.0));        // 0 at the belly, 1 at the paws
@@ -169,13 +211,6 @@ namespace TaskbarKitty
         /// <summary>The drawing has depth, the taskbar has none: how far each paw comes down to meet the same line.</summary>
         static double PawDrop(double u, double low) { return u > 305 + low * 22 ? 0 : u > 232 ? 5 : u > 136 ? 10 : 8; }
 
-        /// <summary>How far to look down for the colour, so that the chest rises gently and the paws stay put.</summary>
-        static double Breath(double t, double v, double top, double bottom)
-        {
-            double k = Math.Max(0, Math.Min(1, (bottom - v) / (bottom - top)));
-            return Math.Sin(t * 2.2) * .9 * k;
-        }
-
         // ---- hats ----
 
         /// <summary>Puts a hat on the head point (headX, headY) of a drawing that hangs from its joint at (x, y).</summary>
@@ -212,7 +247,7 @@ namespace TaskbarKitty
         {
             for (int i = 0; i < 2; i++)
             {
-                double u = (t / 2.4 + i * 0.5) % 1, s = 2.6 + u * 1.8, x = (faceLeft ? 5 : 42) + u * 4, y = 13 - u * 17;
+                double u = (t * 3 / 7 + i * 0.5) % 1, s = 2.6 + u * 1.8, x = (faceLeft ? 5 : 42) + u * 4, y = 13 - u * 17;
                 double fade = Math.Min(1, Math.Min(u * 6, (1 - u) * 4));
                 for (int pass = 0; pass < 2; pass++)            // dark edge keeps it readable on any wallpaper
                 {
@@ -247,7 +282,7 @@ namespace TaskbarKitty
         {
             for (int i = 0; i < 3; i++)
             {
-                double u = (t / 1.4 + i / 3.0) % 1, x = 6 + i * 20 + Math.Sin(u * 6 + i) * 1.5, y = 16 - u * 20, s = 2.4 * Math.Min(1, u * 5);
+                double u = (t / 1.5 + i / 3.0) % 1, x = 6 + i * 20 + Math.Sin(u * 6 + i) * 1.5, y = 16 - u * 20, s = 2.4 * Math.Min(1, u * 5);
                 if (s < .2) continue;
                 c.Paint(x - s * 1.3, y - s * 1.3, x + s * 1.3, y + s * 1.3, (px, py) =>
                 {
