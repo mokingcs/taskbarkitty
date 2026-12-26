@@ -39,6 +39,8 @@ namespace TaskbarKitty
         int Who { get { return first == null ? cat : (cat + 1) % CatArt.Cats.Length; } }
         double lastTick, lastOnTop;
         bool placed, hidden;
+        string called;                      // her own name, or empty
+        static bool naming;
 
         Rectangle screen;
         int scale = 2;
@@ -59,10 +61,11 @@ namespace TaskbarKitty
             StartPosition = FormStartPosition.Manual;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
+            called = first == null ? Settings.Name : Settings.SecondName;
             BuildMenu();
             if (first == null)
             {
-                tray = new NotifyIcon { Icon = Icon, Text = "Taskbar Kitty", ContextMenuStrip = menu, Visible = true };
+                tray = new NotifyIcon { Icon = Icon, Text = Title, ContextMenuStrip = menu, Visible = true };
                 tray.MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (SentAway) HideUntil(DateTime.MinValue); else brain.Pet(); };
                 tray.BalloonTipClicked += (s, e) => { if (link != null) Process.Start(link); };
                 if (Settings.SecondCat) Invite(true);
@@ -153,7 +156,7 @@ namespace TaskbarKitty
                 Say("Mew! You've been at it for a while. Time for a short break.");
             }
 
-            if (updated && !pressed && !menu.Visible) { Restart = true; Close(); }
+            if (updated && !pressed && !menu.Visible && !naming) { Restart = true; Close(); }
             else if (autoUpdate && !updated && !checking && now >= nextUpdateCheck)
             {
                 checking = true;
@@ -164,10 +167,24 @@ namespace TaskbarKitty
             }
         }
 
+        string Title { get { return called == "" ? "Taskbar Kitty" : called; } }
+
+        void Rename()
+        {
+            if (naming) return;
+            naming = true;
+            string name = NameDialog.Ask(called, Icon);
+            naming = false;
+            if (name == null || IsDisposed) return;
+            called = name;
+            if (first == null) { Settings.Name = name; tray.Text = Title; }
+            else Settings.SecondName = name;
+        }
+
         void Say(string text, string opens = null)
         {
             link = opens;
-            tray.ShowBalloonTip(10000, "Taskbar Kitty", text, ToolTipIcon.None);
+            tray.ShowBalloonTip(10000, Title, text, ToolTipIcon.None);
         }
 
         /// <summary>Called on the first start after an update.</summary>
@@ -278,7 +295,8 @@ namespace TaskbarKitty
 
         void BuildMenu()
         {
-            menu.Items.Add("Pet her", null, (s, e) => brain.Pet());
+            var pet = menu.Items.Add("Pet her", null, (s, e) => brain.Pet());
+            menu.Opening += (s, e) => pet.Text = "Pet " + (called == "" ? "her" : called.Replace("&", "&&"));
             menu.Items.Add("Short nap", null, (s, e) => brain.Nap(false));
             menu.Items.Add("Long nap", null, (s, e) => brain.Nap(true));
             menu.Items.Add("Meow", null, (s, e) => brain.Meow());
@@ -294,6 +312,7 @@ namespace TaskbarKitty
             menu.Items.Add(Choices("Hat", new[] { "By season", "No hat", "Winter", "Summer", "Autumn" }, () => hat, i => Settings.Hat = hat = i));
             menu.Items.Add(Choices("Size", new[] { "Small", "Normal", "Big" }, () => size, i => Settings.Size = size = i));
             if (CatArt.Cats.Length > 1) menu.Items.Add(Choices("Cat", CatArt.Cats, () => cat, i => Settings.Cat = cat = i));
+            menu.Items.Add("Name her...", null, (s, e) => Rename());
             var owner = first ?? this;
             Toggle("Second cat", () => Settings.SecondCat, on =>
             {
