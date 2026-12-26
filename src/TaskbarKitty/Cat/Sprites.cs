@@ -38,7 +38,9 @@ namespace TaskbarKitty
         public static readonly Part
             Witch = new Part(0, 0, 150, 128, true),
             Party = new Part(152, 0, 96, 128, true),
-            Biscuit = new Part(250, 0, 64, 40, true);
+            Biscuit = new Part(250, 0, 64, 40, true),
+            BedBack = new Part(0, 130, 392, 84, true),
+            BedFront = new Part(0, 216, 392, 76, true);
 
         static Sprites props;
         public static Sprites Props

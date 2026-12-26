@@ -39,7 +39,7 @@ def layer(w, h, m, colour, noise=.07):
     return Image.merge("RGBA", [*Image.fromarray(rgb.astype(np.uint8)).split(), m])
 
 
-def place(x, y, w, h, layers, edge=(38, 26, 30)):
+def place(x, y, w, h, layers, edge=(38, 26, 30), open_top=False):
     """Stacks the layers, gives them the dark edge the cat has, and puts them on the sheet in chunky pixels."""
     img = Image.new("RGBA", (w * Q, h * Q))
     for l in layers:
@@ -48,7 +48,7 @@ def place(x, y, w, h, layers, edge=(38, 26, 30)):
     a = np.array(small).astype(float)
     solid = a[..., 3] > 110
     pad = np.pad(solid, 1)
-    inner = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
+    inner = (pad[:-2, 1:-1] | open_top) & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
     rim = solid & ~inner
     a[rim, :3] = a[rim, :3] * .35 + np.array(edge) * .65
     a[..., 3] = np.where(solid, 255, 0)
@@ -133,7 +133,7 @@ place(0, 130, w, h, [layer(w, h, back, wicker(8), .05), layer(w, h, inside, lamb
 w, h = 392, 76
 front = mask(w, h, lambda d: d.polygon(S(smooth([(4, 6), (60, 25), (196, 33), (332, 25), (388, 6), (380, 50), (350, 70), (196, 75), (42, 70), (12, 50)])), fill=255))
 pillow = mask(w, h, lambda d: d.polygon(S(smooth([(22, 8), (80, 14), (196, 20), (312, 14), (370, 8), (366, 26), (320, 38), (196, 45), (72, 38), (26, 26)])), fill=255))
-place(0, 216, w, h, [layer(w, h, front, wicker(30), .05), layer(w, h, pillow, cloth(196, 18), .06)])
+place(0, 216, w, h, [layer(w, h, front, wicker(30), .05), layer(w, h, pillow, cloth(196, 18), .06)], open_top=True)
 
 # --- a yawn and a panting tongue, 40 x 44 and 24 x 26
 w, h = 40, 44

@@ -25,6 +25,7 @@ She looks for a new release on GitHub shortly after she starts and every few hou
 - **Name her** and she goes by it in the menu, near the clock and in her messages.
 - **Laser pointer** puts a red dot at the mouse for half a minute. She runs after it and pounces when it holds still. Click to switch it off.
 - **Give a treat** drops a fish biscuit from the mouse pointer, and she comes to eat it.
+- **Bed** puts a basket on the taskbar for her long naps. Drag it where you like.
 - **Second cat** brings her a friend, with a name of her own.
 - **Stay on the taskbar** keeps her off your windows while you work.
 - **Pounce on the mouse** can be unticked if she gets in your way.
