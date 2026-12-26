@@ -47,6 +47,16 @@ namespace TaskbarKitty
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
 
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+
+        /// <summary>Rounded corners like Windows' own menus. Windows 10 doesn't have them and says no.</summary>
+        public static void RoundCorners(IntPtr h)
+        {
+            const int CORNERS = 33;
+            int round = 2;
+            DwmSetWindowAttribute(h, CORNERS, ref round, sizeof(int));
+        }
+
         static readonly uint OwnProcess = (uint)Process.GetCurrentProcess().Id;
 
         [StructLayout(LayoutKind.Sequential)] struct LASTINPUT { public int Size; public uint Tick; }
