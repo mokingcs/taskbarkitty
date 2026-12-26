@@ -22,7 +22,8 @@ She looks for a new release on GitHub shortly after she starts and every few hou
 - **Drag** her to pick her up, then let go to drop or throw her. From high up she opens a little parachute and floats back down.
 - **Right-click** her, or her icon near the clock, for short or long naps, meows, yarn, walks, hats, size and quit.
 - **Throw yarn** tosses a ball from the mouse pointer for her to chase.
-- **Second cat** brings her a friend.
+- **Name her** and she goes by it in the menu, near the clock and in her messages.
+- **Second cat** brings her a friend, with a name of her own.
 - **Stay on the taskbar** keeps her off your windows while you work.
 - **Pounce on the mouse** can be unticked if she gets in your way.
 - **Hide** sends her away for an hour or until tomorrow. Click her icon near the clock to have her back sooner.

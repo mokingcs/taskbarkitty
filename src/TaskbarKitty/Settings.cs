@@ -35,6 +35,10 @@ namespace TaskbarKitty
         public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
         public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }
 
+        /// <summary>What she is called, or empty.</summary>
+        public static string Name { get { return Get("Name"); } set { Set("Name", value); } }
+        public static string SecondName { get { return Get("SecondName"); } set { Set("SecondName", value); } }
+
         /// <summary>She stays out of sight until then.</summary>
         public static DateTime HiddenUntil
         {
