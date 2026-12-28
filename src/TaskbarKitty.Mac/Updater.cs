@@ -88,6 +88,7 @@ namespace TaskbarKitty
                     string code = p.StandardOutput.ReadToEnd();
                     p.WaitForExit();
                     if (code == "401") throw new IOException("it doesn't know this link");
+                    if (code == "404") throw new IOException(Room.NothingThere);
                     if (p.ExitCode != 0 || code != "200") throw new IOException("no answer");
                 }
                 return File.ReadAllBytes(to);

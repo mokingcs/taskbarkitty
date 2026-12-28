@@ -11,6 +11,6 @@ for size in 1120,740 600,740; do
   echo "== $size"; cat "$folder/page-$size.txt"
   grep -q "PAGE PASSED" "$folder/page-$size.txt"
 done
-for view in timer stats finds looks settings; do
+for view in timer friends stats finds looks settings; do
   "$chrome" --headless --disable-gpu --no-first-run --user-data-dir="$profile" --window-size=1120,740 --virtual-time-budget=3000 --screenshot="$folder/app-$view.png" "file://$folder/app.html#$view" 2>/dev/null
 done

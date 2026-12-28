@@ -1,8 +1,20 @@
 # Taskbar Kitty
 
-A little tabby cat that lives on your Windows 11 taskbar, climbs on your windows and studies with you.
+A little tabby cat that lives on your Windows 11 taskbar or your Mac's Dock, climbs on your windows and studies with you, and with your friends.
 
 ![Every pose with every hat](docs/poses.png)
+
+## New in 1.5.0
+
+- **A window of his own.** Right-click him and choose **Open Taskbar Kitty** for timers, stats, finds, looks and settings. The menu is short now.
+- **Subjects**, each with a stopwatch or a countdown, and what you studied by day, week and month.
+- **[Friends](#friends).** See who is studying, share a leaderboard, and send treats and nudges. Their cats come to sleep on your taskbar.
+- **One timer on all your PCs.** Start it on one and stop it on another.
+- **Four more coats**, a slider for the size, and male or female.
+
+Versions 1.1.0 and newer on Windows, and 1.3.0 and newer on a Mac, [update by themselves](#updates) and keep everything you had. If you run a [server](#your-own-server), update that by hand, and first. From then on everybody with a link to it sees each other's cat, subject and study time.
+
+![The Friends page, with who is studying and the leaderboard](docs/friends.png)
 
 ## Install
 
@@ -35,14 +47,17 @@ He looks for a new release on GitHub shortly after he starts and every few hours
 | In the window | What is there |
 | --- | --- |
 | **Timer** | Your subjects, each with today's time. See [Studying](#studying). |
+| **Friends** | Who else on your server is studying, a leaderboard, and treats to send. See [Friends](#friends). |
 | **Stats** | What you studied by day, week or month, and a plan for the week. |
 | **Finds and diary** | The twelve things he can find for you, the golden fish you have earned, and how his days were. |
-| **Looks** | The cat's name, male or female, which cat it is, hat, and a slider for the size. |
-| **Settings** | A basket or a cardboard box, a second cat, sounds, quiet times, clothes for the weather, updates and sync. |
+| **Looks** | The cat's name, male or female, one of five coats or a cat of your own, hat, and a slider for the size. |
+| **Settings** | A basket or a cardboard box, a second cat, sounds, quiet times, clothes for the weather, updates and your server. |
 
 The sounds are of [real cats](src/TaskbarKitty/Cat/sounds/README.txt), with thanks to Joseph Sardin of BigSoundBank and Kerzoven. They are off until you switch them on.
 
 ## Studying
+
+![The Timer page, with a subject running](docs/timer.png)
 
 Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. Say what you want to finish if you like. The cat sleeps meanwhile. Press play next to another subject to go straight on with that one.
 
@@ -56,9 +71,21 @@ Everything from 1 minute on counts for your totals. Time in which the PC was off
 
 **Stats** > **Plan for the week** is for a number of days, not a streak. A day with 15 minutes counts, and the week that goes as planned brings you a find you don't have yet, the rarest first. You never hear about a day you missed.
 
-## Sync between PCs
+## Friends
 
-What you achieve can be the same on all your PCs: study sessions with their subjects and goals, finds, fish and friendship. His looks, name and settings, the reminders and the week's plan stay on each PC. This goes through a small server of your own, at home for instance, and nowhere else. Without one everything stays on the PC.
+With a [server](#your-own-server) you can study together. Paste your link under **Friends**, and you see everybody else who has one:
+
+- who is studying, what subject, and for how long
+- a leaderboard for today and for this week, with a crown for the most time
+- up to four of their cats, asleep on your taskbar near the clock while their people study. Rest the mouse on one to see whose it is. **Settings** > **Friends' cats come over** switches that off.
+
+**Send a treat** and their cat gets it in the next break. **Nudge** somebody who isn't studying, once an hour at most, and their cat meows at them.
+
+They see the same of you: your name on the server, your cat's name and looks, your subject and your study time. What you want to finish is not shown to them. Of a cat you drew yourself, they see the tabby.
+
+## Your own server
+
+It keeps your PCs the same and shows you your friends. One timer runs on all your PCs: start it on one and stop it on another, and it counts once. What you achieve is the same everywhere too: study sessions with their subjects and goals, finds, fish and friendship. His looks, name and settings, the reminders and the week's plan stay on each PC. This goes through a small server of your own, at home for instance, and nowhere else. Without one everything stays on the PC.
 
 You need Docker on the server:
 
@@ -70,13 +97,13 @@ docker compose up -d --build
 docker compose exec kitty dotnet TaskbarKitty.Server.dll add sam
 ```
 
-The last line makes a link for one person. On each PC, paste it in **Settings** > **Sync between your PCs**. The same place then shows when he last synced. He works without the server too, and catches up when it is back.
+The last line makes a link for one person. On each PC, paste it under **Friends**. **Settings** > **Your server** then shows when he last synced. He works without the server too, and catches up when it is back.
 
 - The link works like a password: whoever has it can read and add to your progress. `add sam` again makes a new link and stops the old one, `remove sam` only stops it, and `list` shows who there is.
-- Everyone gets a link and a file of their own, and can't see anybody else's.
+- Everyone with a link sees each other under [Friends](#friends): make one only for people who should. For separate groups, run a server for each. The app shows nobody what somebody else wants to finish, but whoever runs the server can read its files.
 - Plain `http://` is only accepted for a server at home or on Tailscale. To reach it from anywhere else, use Tailscale, or put a reverse proxy with `https://` in front of it. Don't open port 8080 to the internet.
-- Everything is in the volume `kittysync_kitty`: `people.txt` and a text file for each person. Stop the server before you put back a backup. If the volume is lost, the PCs fill a new server again once they have a new link.
-- To update: `git pull`, then `docker compose up -d --build`.
+- Everything is in the volume `kittysync_kitty`: `people.txt` and two small text files for each person. Stop the server before you put back a backup. If the volume is lost, the PCs fill a new server again once they have a new link.
+- To update: `git pull`, then `docker compose up -d --build`. Update the server before the cats: they still sync with an older one, but have no friends and no shared timer until then.
 
 ## What he notices
 

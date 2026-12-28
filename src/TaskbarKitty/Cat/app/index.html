@@ -48,13 +48,14 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red);cursor
 const COLORS = ['#b03a36', '#2f6ea8', '#d99a26', '#6a5599', '#3d8f86', '#85604a', '#c46a8f', '#6f7f35'];
 const ICONS = {
   timer: 'M12 8v5l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', stats: 'M4 20V11M10 20V4M16 20v-7M22 20H2',
+  friends: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6M18 14.500c2.100.8 3.500 2.700 3.500 5.500',
   finds: 'M12 3l2.7 5.8 6.3.7-4.7 4.2 1.3 6.3L12 16.800 6.400 20l1.300-6.300L3 9.500l6.300-.7z', looks: 'M4 10V3l5 4h6l5-4v7c0 6-3 10-8 10S4 16 4 10zM9 12v.01M15 12v.01M12 15.500v.01',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'
 };
-const VIEWS = { timer: 'Timer', stats: 'Stats', finds: 'Finds and diary', looks: 'Looks', settings: 'Settings' };
+const VIEWS = { timer: 'Timer', friends: 'Friends', stats: 'Stats', finds: 'Finds and diary', looks: 'Looks', settings: 'Settings' };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const main = document.querySelector('main'), nav = document.querySelector('nav'), toast = document.getElementById('toast');
-let S = null, sessions = [], pics = {}, things = { finds: [] }, view = 'timer', range = 'Week', back = 0;
+let S = null, sessions = [], pics = {}, things = { finds: [] }, faces = {}, board = 'today', view = 'timer', range = 'Week', back = 0;
 let subject = null, mode = 'up', minutes = 25, drafts = {}, live = [], composing = false, sliding = false, late = false, hush;
 
 const send = (...words) => {
@@ -150,6 +151,35 @@ const views = {
       el('p', { class: 'm' }, 'A new day starts at ' + S.newDay + ':00, so late evenings count for the day before.')));
   },
 
+  friends() {
+    const join = () => { const link = (drafts.server ?? '').trim(); if (!link) return document.getElementById('server')?.focus(); send('server', link); delete drafts.server; };
+    if (!S.room) return el('div', { class: 'g', style: 'align-items:center;min-height:460px' }, el('div', { class: 'c', style: 'gap:16px' }, el('h1', null, 'Study with friends'),
+      el('p', null, Cat() + ' is fine on ' + his() + ' own. With a link to a shared server you see who is studying, and their cats come and nap on your ' + (S.system === 'Mac' ? 'Dock' : 'taskbar') + '.'),
+      el('label', { class: 'l' }, 'Your link', field('server', { maxlength: 300, placeholder: 'https://your-server/#key', onkeydown: (e) => { if (e.key === 'Enter') join(); } })),
+      button('Join', join, { class: 'b p', style: 'align-self:flex-start' }),
+      el('p', { class: 'm' }, 'Everyone on the server sees your name there, your cat, your subject and your study time. What you want to finish stays with you. Your own PCs also share everything you did, and one timer.')),
+      el('div', { style: 'justify-self:center' }, image(pics.sit, 'Your cat', 300)));
+    if (!S.room.open) return el('div', { class: 'c' }, el('h1', null, 'Friends'), el('p', null, S.room.trouble || 'Looking for your friends\u2026'));
+    const busy = (f) => f.studying && Date.now() < f.started + (f.length || S.longest) * 60000, all = S.room.friends, at = all.filter(busy).length;
+    const run = (f) => Math.max(0, Math.floor((Date.now() - f.started) / 1000)), sum = (f) => f[board] + (busy(f) ? Math.floor(run(f) / 60) : 0);
+    const today = day(S.today), monday = stamp(plus(today, -((today.getDay() + 6) % 7)));
+    const mine = () => board === 'today' ? total(S.today, S.today) : total(monday, S.today);
+    const places = [...all.map((f) => [f.name, () => sum(f)]), [S.room.me ? S.room.me + ' (you)' : 'You', mine]].map(([n, m]) => [n, m, m()]).filter((p) => p[2] > 0).sort((a, b) => b[2] - a[2]);
+    return el('div', null, el('h1', null, !all.length ? 'Nobody else is here yet' : at ? at + (at === 1 ? ' friend is' : ' friends are') + ' studying' : 'Nobody is studying right now'),
+      S.room.trouble ? el('p', { class: 'm', style: 'margin-top:6px' }, S.room.trouble) : null,
+      el('div', { class: 'g', style: 'margin-top:20px' },
+        el('div', null, all.length ? all.map((f) => el('div', { class: 'r', style: 'padding:12px 0;border-bottom:1px solid var(--line)' },
+          el('div', { style: 'width:92px;height:84px;flex:none;display:flex;align-items:flex-end;justify-content:center' }, faces[f.face] ? el('img', { src: faces[f.face], alt: '', style: 'max-width:92px;max-height:84px' }) : null),
+          el('div', { class: 'grow' }, el('strong', { style: 'overflow-wrap:anywhere' }, f.name), f.cat ? el('span', { class: 'm' }, ' and ' + f.cat) : null,
+            el('div', { class: 'm', style: 'overflow-wrap:anywhere' }, busy(f) ? 'Studying' + (f.subject ? ' ' + f.subject : '') : f.today ? long(f.today) + ' today' : 'Taking it easy'),
+            busy(f) ? ticking(el('div', { class: 'n', style: 'font-weight:800;font-size:20px;line-height:1.2' }), () => clock(run(f))) : null),
+          el('div', { class: 'c', style: 'gap:6px' }, button(f.treat ? 'Send a treat' : 'Treat sent', () => { send('treat', f.login); say(f.name + (f.cat ? ' and ' + f.cat + ' get' : ' gets') + ' it in the next break.'); }, { disabled: !f.treat, 'aria-label': 'Send ' + f.name + ' a treat' }),
+            busy(f) ? null : button(f.nudge ? 'Nudge' : 'Nudged', () => { send('nudge', f.login); say(f.name + ' will hear a friendly meow.'); }, { disabled: !f.nudge, 'aria-label': 'Nudge ' + f.name })))) : el('p', null, 'Whoever looks after your server can make a link for each person. They show up here once they have used it.')),
+        el('div', { class: 'c', style: 'gap:14px' }, el('div', { class: 'r w', style: 'justify-content:space-between' }, el('h2', null, 'Leaderboard'), el('div', { class: 'r', style: 'gap:6px' }, pick('Today', board === 'today', () => { board = 'today'; draw(); }), pick('This week', board === 'week', () => { board = 'week'; draw(); }))),
+          places.length ? places.map(([n, m, now], i) => el('div', { class: 'c', style: 'gap:5px' }, el('div', { class: 'r', style: 'justify-content:space-between;min-height:28px' }, el('span', { class: 'r', style: 'gap:8px' }, el('strong', { style: 'overflow-wrap:anywhere' }, n), i ? null : image(things.crown, 'Most time', 24)), ticking(el('span', { class: 'n', style: 'font-weight:700' }), () => long(m()))),
+            el('div', { style: 'height:16px;border-radius:5px;background:' + (i ? 'var(--off)' : '#b03a36') + ';width:' + Math.max(3, now / places[0][2] * 100) + '%' }))) : el('p', null, 'The first one to study ' + (board === 'today' ? 'today' : 'this week') + ' gets the crown.'))));
+  },
+
   stats() {
     const today = day(S.today);
     let from, to, title;
@@ -206,6 +236,7 @@ const views = {
         who('name', 'Name', S.name, S.female, 'female'),
         S.on.includes('SecondCat') ? who('name2', 'Name of the second cat', S.name2, S.female2, 'female2') : null,
         el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.cats.map((c, i) => pick(c, S.cat === i, () => send('cat', i))), button('Add your own\u2026', () => send('folder')))),
+        S.on.includes('SecondCat') ? el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Second cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.cats.map((c, i) => pick(c, S.cat2 === i, () => send('cat2', i))))) : null,
         el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Hat'), el('div', { class: 'r w', style: 'gap:8px' }, S.hats.map((h, i) => pick(h, S.hat === i, () => send('hat', i)))), S.hats.length < 9 ? el('p', { class: 'm' }, 'Good friends get a ' + (S.hats.length < 8 ? 'bow, and later a crown.' : 'crown one day.')) : null),
         el('div', { class: 'c', style: 'gap:8px' }, el('div', { class: 'r' }, el('label', { for: 'size', class: 'grow' }, el('h2', null, 'Size')), el('span', { class: 'n', id: 'percent' }, percent(S.size))),
           el('input', { type: 'range', id: 'size', min: S.sizes[0], max: S.sizes[2], value: S.size, 'aria-valuetext': percent(S.size), oninput: (e) => { send('size', e.target.value); document.getElementById('percent').textContent = percent(e.target.value); e.target.setAttribute('aria-valuetext', percent(e.target.value)); } }))));
@@ -220,13 +251,13 @@ const views = {
     const place = () => { send('weather', drafts.place ?? S.place); delete drafts.place; }, server = () => { send('server', drafts.server ?? ''); delete drafts.server; };
     return el('div', null, el('h1', null, 'Settings'), el('div', { class: 'g', style: 'margin-top:22px;gap:32px 40px' },
       group('At ' + his() + ' place', row('Bed', 'Basket', 'For long naps. Drag it where you like'), row('Box', 'Cardboard box', 'Instead of the basket. Also good to sit in'), row('SecondCat', 'Second cat', 'Company, with a name of its own')),
-      group('What ' + he() + ' does', row('StayOnTaskbar', mac ? 'Stay on the Dock' : 'Stay on the taskbar', 'Keeps ' + him() + ' off your windows'), row('Pounce', 'Pounce on the mouse', 'When you rest it near ' + him()), row('Paws', 'Paw along when I type', He() + ' counts keys, never which ones'), row('Sounds', 'Sounds', 'Real meows and purrs')),
+      group('What ' + he() + ' does', row('StayOnTaskbar', mac ? 'Stay on the Dock' : 'Stay on the taskbar', 'Keeps ' + him() + ' off your windows'), row('Pounce', 'Pounce on the mouse', 'When you rest it near ' + him()), row('Paws', 'Paw along when I type', He() + ' counts keys, never which ones'), row('Sounds', 'Sounds', 'Real meows and purrs'), S.room ? row('Visitors', 'Friends\u2019 cats come over', 'They sleep near the ' + (mac ? 'end of the Dock' : 'clock') + ' while their people study') : null),
       group(mac ? 'This Mac' : 'This PC', row('StartUp', mac ? 'Open at login' : 'Start with Windows', 'So that ' + he() + ' is there after a restart'), row('AutoUpdate', 'Update automatically', 'Asks GitHub every few hours'), row('BreakReminder', 'Break reminder', 'After 50 minutes without a pause')),
       group('Quiet times', el('div', { class: 'r w', style: 'padding:12px 0;gap:8px' }, select('quiet0', [[0, 'Off'], [1, 'Make no sound'], [2, 'Hide']], q[0], (v) => quiet(0, v)), q[0] ? ['from', select('quiet1', hours, q[1], (v) => quiet(1, v)), 'until', select('quiet2', hours, q[2], (v) => quiet(2, v))] : null),
         q[0] ? el('label', { class: 'r', style: 'min-height:44px' }, el('input', { type: 'checkbox', id: 'quiet3', checked: q[3], onchange: (e) => quiet(3, e.target.checked) }), 'Only on weekdays') : null),
       group('Dress for the weather', el('div', { class: 'r', style: 'padding:12px 0 8px' }, field('place', { value: drafts.place ?? S.place, maxlength: 60, placeholder: 'Your town', 'aria-label': 'Your town' }), button('Save', place)), el('p', { class: 'm' }, 'An umbrella for rain, a scarf for the cold. The name is sent to open-meteo.com. Leave it empty to stop.')),
-      group('Sync between your PCs', el('div', { class: 'r', style: 'padding:12px 0 8px' }, S.server ? [el('div', { class: 'grow' }, el('strong', { style: 'overflow-wrap:anywhere' }, S.server), el('div', { class: 'm' }, S.sync)), button('Stop', () => { drafts.server = ''; server(); })]
-        : [field('server', { maxlength: 300, placeholder: 'https://your-server/#key', 'aria-label': 'Link' }), button('Connect', server)]), el('p', { class: 'm' }, 'Through a small server of your own. Without one, everything stays here.'))));
+      group('Your server', el('div', { class: 'r', style: 'padding:12px 0 8px' }, S.server ? [el('div', { class: 'grow' }, el('strong', { style: 'overflow-wrap:anywhere' }, S.server), el('div', { class: 'm' }, S.sync)), button('Stop', () => { drafts.server = ''; server(); })]
+        : [field('server', { maxlength: 300, placeholder: 'https://your-server/#key', 'aria-label': 'Link' }), button('Connect', server)]), el('p', { class: 'm' }, 'It keeps your PCs the same and shows you your friends. Without one, everything stays here.'))));
   }
 };
 
@@ -248,13 +279,14 @@ function draw() {
   const again = id && document.getElementById(id);
   if (again) { again.focus({ preventScroll: true }); if (typed != null) again.value = typed; if (from != null) again.setSelectionRange(from, to); }
 }
-function show(v) { if (!views[v]) return; view = v; back = 0; main.scrollTop = 0; draw(); }
+function show(v) { if (!views[v]) return; view = v; send('view', v); back = 0; main.scrollTop = 0; draw(); }
 
 function state(s) { S = s; draw(); }
 function sessionsNow(s) { sessions = s; draw(); }
 function pictures(p) { pics = p; draw(); }
+function face(name, picture) { faces[name] = picture; if (view === 'friends') draw(); }
 function thingsNow(t) { things = t; draw(); }
-window.kitty = { state, sessions: sessionsNow, pictures, things: thingsNow, say, show };
+window.kitty = { state, sessions: sessionsNow, pictures, face, things: thingsNow, say, show };
 
 addEventListener('compositionstart', () => { composing = true; });
 addEventListener('compositionend', () => { composing = false; if (late) { late = false; draw(); } });
@@ -267,6 +299,7 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => e.preventDefault());
 setInterval(() => { if (S && !document.hidden) for (const go of live) go(); }, 250);
 send('ready');
+send('view', view);
 </script>
 </body>
 </html>

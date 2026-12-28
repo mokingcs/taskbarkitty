@@ -16,6 +16,7 @@ namespace TaskbarKitty
         public readonly Study Study;
         public readonly Collection Collection;
         public readonly Sync Sync;
+        public readonly Room Room;
         public readonly TypingPace Typing = new TypingPace();
         readonly Action<string, string> set;
         readonly List<string> toSay = new List<string>();
@@ -43,6 +44,7 @@ namespace TaskbarKitty
             Study = new Study(get, set, Journal);
             Collection = new Collection(Journal, new Random());
             Sync = new Sync(get, set, Journal, post);
+            Room = new Room(get, set, Sync, post);
             Diary = new Diary(get, set, Journal);
             Diary.Female = get("Female") == "1"; secondFemale = get("SecondFemale") == "1";
             Focus = new FocusTimer(get, set);
@@ -95,6 +97,64 @@ namespace TaskbarKitty
             Focus.Start(minutes, utc, Study.Clip(goal, 80), subject);
         }
 
+        // ---- your other PCs, and other people ----
+
+        FocusTimer.Finished dropped;                // stopped on another PC, which should have kept it
+        double droppedFor;
+        int droppedAt;
+
+        /// <summary>Goes along with what your other PCs did.</summary>
+        void Share(TimerState heard, DateTime utc)
+        {
+            var mine = Focus.Shared;
+            var now = TimerState.Merge(mine, heard);
+            if (mine != null && now.Id == mine.Id)
+            {
+                if (now.Ended && Focus.Running) Drop(now, now.Seen);
+                else if (!now.Ended) Focus.SeenAt(now.Seen, utc);
+                return;
+            }
+            if (Focus.Running)
+            {
+                var until = now.Started < Focus.Started ? Focus.Started : now.Started < utc ? now.Started : utc;
+                if (now.Turn > mine.Turn) Drop(now, until < mine.Seen ? until : mine.Seen);     // whoever began that one knew of this one
+                else Finish(until, true);                                                       // both began one while they couldn't reach each other
+            }
+            asking = null; again = false; Present = null; Last = null;
+            Focus.Adopt(now, utc);
+        }
+
+        void Drop(TimerState now, DateTime until)
+        {
+            dropped = new FocusTimer.Finished { Id = Focus.Shared.Id, Goal = Focus.Goal, Subject = Focus.Subject, Started = Focus.Started, Minutes = (int)Math.Max(0, Math.Min(Focus.Length == 0 ? FocusTimer.Longest : Focus.Length, (until - Focus.Started).TotalMinutes + 1e-6)) };
+            droppedFor = 0; droppedAt = Sync.Times;
+            Focus.Drop(now);
+            Last = null;
+            Sync.Hurry(15);
+        }
+
+        void KeepDropped()
+        {
+            var d = dropped; dropped = null;
+            if (d.Minutes >= Study.Shortest && Journal.Get("s/" + d.Id) == null) Study.Log(d.Minutes, d.Goal, d.Started, Study.DayOf(d.Started.ToLocalTime()), d.Subject, d.Id);
+        }
+
+        /// <summary>Hands over what others sent, once you are there and not in the middle of something.</summary>
+        void Unpack(double idle, bool gone, CatBrain cat)
+        {
+            if (Room.Gifts.Count == 0 || idle > 60 || gone) return;
+            var gift = Room.Gifts[0];
+            if (Focus.Running)
+            {
+                foreach (var g in Room.Gifts.Where(g => g.Nudge).ToList()) Room.Accept(g);              // you are at it already
+                return;
+            }
+            if (Present != null) return;
+            Room.Accept(gift);
+            if (gift.Nudge) { cat.Meow(6); toSay.Add(gift.From + " wonders if you feel like studying."); }
+            else { Present = (Toss.Treat, -1); toSay.Add(gift.From + " sent a treat!"); }
+        }
+
         /// <summary>What you studied last, or the first on your list, or empty.</summary>
         public string Usual
         {
@@ -128,8 +188,8 @@ namespace TaskbarKitty
             if (f.Minutes < Study.Shortest) return;
             var day = Study.DayOf(f.Started.ToLocalTime());
             int before = Study.DaysThisWeek(day), fish = Study.FishFor(f.Minutes);
-            string id = Study.Log(f.Minutes, f.Goal, f.Started, day, f.Subject);
-            if (fish > 0) Did(Deed.Studied, now, fish);
+            string id = Study.Log(f.Minutes, f.Goal, f.Started, day, f.Subject, f.Id);
+            if (fish > 0 && !f.Elsewhere) Did(Deed.Studied, now, fish);
             if (f.Goal != "" && !goesOn) { asking = id; askedFor = 0; }
             lastGoal = f.Goal; lastSubject = f.Subject; lastLength = length;
             Last = new Result { Minutes = f.Minutes, Fish = fish, Goal = f.Goal, Subject = f.Subject };
@@ -141,7 +201,7 @@ namespace TaskbarKitty
                 int days = Study.DaysThisWeek(day);
                 bool reached = Study.Target > 0 && days > before && days == Study.Target;
                 if (reached) said.Add("That makes " + days + " days this week, just as you planned!");
-                int find = Collection.Find(day, reached);
+                int find = Collection.Find(day, reached, f.Id);
                 said.Add("I earned " + (fish == 1 ? "a golden fish" : fish + " golden fish") + " and found you " + Collection.Finds[find] + ".");
                 Last.Find = find;
                 Present = (Toss.Gift, find);
@@ -191,9 +251,14 @@ namespace TaskbarKitty
             Diary.Tick(dt, now, !gone && cat.Asleep);
 
             bool open = Focus.Open;
-            var up = Focus.Tick(now.ToUniversalTime());
+            // After a night's sleep another PC may know better how it went on.
+            bool wait = Focus.Missed(now.ToUniversalTime()) && Room.Wait();
+            if (Room.Timer != null) { var t = Room.Timer; Room.Timer = null; Share(t, now.ToUniversalTime()); }
+            if (!wait && !Focus.Missed(now.ToUniversalTime())) Room.Waited();
+            var up = wait ? null : Focus.Tick(now.ToUniversalTime());
             if (up != null)
             {
+                up.Elsewhere = !up.Mine;                // the PC it began on counts it for your friendship
                 Reward(up, open ? 0 : up.Minutes, now);
                 if (!up.Late) { cat.Wake(); friend?.Wake(); }
             }
@@ -205,6 +270,13 @@ namespace TaskbarKitty
             }
             if (Focus.OnBreak && idle < 60 && !gone && (toyIn -= dt) <= 0) { toyIn = Playtime * 2; Present = (Toss.Yarn, 0); }
             if (Question != null && (askedFor += dt) > Patience) { asking = null; again = false; }
+            // Answered on another PC.
+            if (asking != null && Journal.Get(asking)?.Split(',')[3] is string known && known != "0") asking = null;
+            if (dropped != null && (droppedFor += dt) > 180 && Sync.Times > droppedAt) KeepDropped();
+            else if (dropped != null && droppedFor > 170) Sync.Hurry(0);
+            string room = Room.Tick(dt, now, Focus.Shared, idle > 120);
+            if (room != null) toSay.Add(room);
+            Unpack(idle, gone, cat);
             string synced = Sync.Tick(dt, now);
             if (synced != null) toSay.Add(synced);
             string remind = Reminders.Tick(now.ToUniversalTime());

@@ -55,6 +55,7 @@ namespace TaskbarKitty
         public void Tell()
         {
             mind.Watched = loaded && Visible && WindowState != FormWindowState.Minimized;
+            if (!mind.Watched) mind.Room.Watched = false;
             if (mind.Watched) foreach (string call in panel.News(DateTime.Now)) Run("kitty." + call);
         }
 
@@ -66,7 +67,7 @@ namespace TaskbarKitty
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            mind.Watched = false;
+            mind.Watched = mind.Room.Watched = false;
             base.OnFormClosed(e);
         }
     }

@@ -18,7 +18,11 @@ namespace TaskbarKitty
         /// <summary>A stretch that is over.</summary>
         public sealed class Finished
         {
-            public int Minutes; public string Goal, Subject; public DateTime Started;
+            public int Minutes; public string Id, Goal, Subject; public DateTime Started;
+            /// <summary>It began on this PC, and not on another one of yours.</summary>
+            public bool Mine;
+            /// <summary>Another PC counts it for your friendship.</summary>
+            public bool Elsewhere;
             /// <summary>The PC was off when it ended: that was a break already.</summary>
             public bool Late;
         }
@@ -26,11 +30,42 @@ namespace TaskbarKitty
         readonly Action<string, string> set;
         DateTime started, seen, rest;
         int length;                 // 0 counts up
-        bool running;
+        bool running, mine;
+        TimerState shared;          // the last stretch any of your PCs told of, also after it has ended
 
         public FocusTimer(Func<string, string> get, Action<string, string> set)
         {
             this.set = set;
+            Load(get);
+            string turn = get("Turn");
+            shared = turn.Length > 2 ? TimerState.Read(turn.Substring(2)) : null;
+            mine = !turn.StartsWith("0", StringComparison.Ordinal);
+            // An older version, which knows nothing of turns, may have started or ended one meanwhile.
+            if (running && (shared == null || shared.Ended || shared.Started != started)) { mine = true; shared = New(); }
+            else if (!running && shared != null) shared.Ended = true;
+        }
+
+        TimerState New() { return new TimerState { Turn = (shared?.Turn ?? 0) + 1, Id = Journal.NewId(), Started = started, Length = length, Seen = seen, Goal = Goal, Subject = Subject }; }
+
+        /// <summary>For your other PCs. Null when there never was one.</summary>
+        public TimerState Shared { get { return shared; } }
+
+        /// <summary>Another PC stopped it, and keeps what came of it.</summary>
+        public void Drop(TimerState now) { running = false; Goal = Subject = ""; shared = now; Save(); }
+
+        /// <summary>Another PC started this one, or has stopped it already.</summary>
+        public void Adopt(TimerState now, DateTime utc)
+        {
+            shared = now; mine = false; running = !now.Ended;
+            if (running) { rest = default(DateTime); started = now.Started; length = now.Length; seen = now.Seen > utc ? utc : now.Seen; Goal = now.Goal; Subject = now.Subject; }
+            Save();
+        }
+
+        /// <summary>Another PC was awake when this one wasn't.</summary>
+        public void SeenAt(DateTime at, DateTime utc) { if (running && at > seen) { seen = at > utc ? utc : at; Save(); } }
+
+        void Load(Func<string, string> get)
+        {
             var p = get("Focus").Split(',');
             if (p.Length < 2 || !Moment.Read(p[0], out var at) || !int.TryParse(p[1], out int minutes) || minutes < 0 || minutes > Longest) return;
             // Up to version 1.3 it was the end that was kept.
@@ -59,14 +94,22 @@ namespace TaskbarKitty
         public void Start(int minutes, DateTime utc, string goal = "", string subject = "")
         {
             rest = default(DateTime);
-            running = true; length = minutes; started = seen = utc; Goal = goal; Subject = subject;
+            running = true; length = minutes; started = seen = utc; Goal = goal; Subject = subject; mine = true;
+            shared = New();
             Save();
         }
 
         public void Rest(int minutes, DateTime utc) { rest = utc.AddMinutes(minutes); }
         public void EndRest() { rest = default(DateTime); }
 
-        void Save() { set("Focus", running ? Moment.Write(started) + "," + length + "," + Moment.Write(seen) + "," + Uri.EscapeDataString(Goal) + "," + Uri.EscapeDataString(Subject) : ""); }
+        void Save()
+        {
+            if (running && shared != null) shared.Seen = seen;
+            if (shared != null) set("Turn", (mine ? "1," : "0,") + shared);
+            Keep();
+        }
+
+        void Keep() { set("Focus", running ? Moment.Write(started) + "," + length + "," + Moment.Write(seen) + "," + Uri.EscapeDataString(Goal) + "," + Uri.EscapeDataString(Subject) : ""); }
 
         static int Minutes(TimeSpan t) { return Math.Max(0, Math.Min(Longest, (int)Math.Floor(t.TotalMinutes + 1e-6))); }
 
@@ -83,11 +126,15 @@ namespace TaskbarKitty
 
         Finished End(int minutes, bool late)
         {
-            var f = new Finished { Minutes = minutes, Goal = Goal, Subject = Subject, Started = started, Late = late };
+            var f = new Finished { Minutes = minutes, Goal = Goal, Subject = Subject, Started = started, Late = late, Id = shared.Id, Mine = mine };
+            shared.Ended = true; shared.Seen = started.AddMinutes(minutes);
             running = false; Goal = Subject = "";
             Save();
             return f;
         }
+
+        /// <summary>This PC, or the app, was off for a while during this stretch.</summary>
+        public bool Missed(DateTime utc) { return running && utc - seen > Gap; }
 
         /// <returns>What has just ended, else null.</returns>
         public Finished Tick(DateTime utc)

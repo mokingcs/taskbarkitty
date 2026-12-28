@@ -19,6 +19,7 @@ namespace TaskbarKitty
             Directory.CreateDirectory(folder);
         }
 
+        public string Folder => folder;
         List<string[]> All() => File.Exists(file) ? File.ReadAllLines(file).Select(l => l.Split(' ')).Where(p => p.Length == 2).ToList() : new();
         void Save(List<string[]> all) { File.WriteAllLines(file + ".new", all.Select(p => p[0] + " " + p[1])); File.Move(file + ".new", file, true); }
         static string Hash(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
@@ -44,11 +45,14 @@ namespace TaskbarKitty
         }
 
         /// <returns>Null when nobody has this key.</returns>
-        public Store With(string key)
+        public string NameOf(string key)
         {
             string hash = Hash(key);
-            string name = All().FirstOrDefault(p => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(p[1]), Encoding.ASCII.GetBytes(hash)))?[0];
-            if (name == null) return null;
+            return All().FirstOrDefault(p => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(p[1]), Encoding.ASCII.GetBytes(hash)))?[0];
+        }
+
+        public Store StoreOf(string name)
+        {
             lock (stores) return stores.TryGetValue(name, out var store) ? store : stores[name] = new Store(Path.Combine(folder, "people", name + ".txt"));
         }
     }

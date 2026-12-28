@@ -20,7 +20,7 @@ namespace TaskbarKitty
         // Shared by both cats, so the menu of either one changes both.
         static readonly string CatsFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskbarKitty", "cats");
         static readonly string[] badCats = CatArt.FindCats(CatsFolder);         // before Settings.Cat, which looks her up by name
-        static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat;
+        static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat, cat2 = Settings.SecondLook;
         static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
         static readonly DateTime born = Settings.Born;
@@ -43,8 +43,8 @@ namespace TaskbarKitty
         /// <summary>A newer exe is in place: start it once this one has gone.</summary>
         public bool Restart { get; private set; }
 
-        /// <summary>Which cat this one is: the second is the next along.</summary>
-        int Who { get { return first == null ? cat : (cat + 1) % CatArt.Cats.Length; } }
+        /// <summary>Which cat this one is.</summary>
+        int Who { get { return first == null ? cat : cat2; } }
         double lastTick, lastOnTop;
         bool placed, hidden;
         string called;                      // her own name, or empty
@@ -77,6 +77,7 @@ namespace TaskbarKitty
             BuildMenu();
             if (first == null)
             {
+                mind.Room.Card = () => Room.CardOf(called, mind.Female, CatArt.KnownLook(cat), (int)Wear);
                 tray = new NotifyIcon { Icon = Icon, Text = Title, ContextMenuStrip = menu, Visible = true };
                 tray.MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (SentAway) HideUntil(DateTime.MinValue); else Clicked(); };
                 tray.BalloonTipClicked += (s, e) => { if (link != null) Process.Start(link); };
@@ -209,6 +210,8 @@ namespace TaskbarKitty
                 bed.Visible = !SentAway && !used && !FullscreenOn(on.Bounds, windows);
             }
 
+            Welcome(windows);
+
             if (yarn != null)
             {
                 yarn.Update(dt, ledges, scale);
@@ -303,7 +306,7 @@ namespace TaskbarKitty
             {
                 var wrong = CatArt.FindCats(CatsFolder);
                 if (wrong == null) return;
-                cat = Settings.Cat;
+                cat = Settings.Cat; cat2 = Settings.SecondLook;
                 Complain(wrong);
             }
             catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { }
@@ -373,11 +376,12 @@ namespace TaskbarKitty
 
         double ScaleOn(Rectangle on) { return CatArt.Scale(size, Native.Zoom(on)); }
 
+        static Hat Wear { get { return hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1); } }
+
         void Draw(int w, int h)
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
-            Hat wear = hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1);
-            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, scale, Who, mind.Weather.Wear);
+            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, Wear, scale, Who, mind.Weather.Wear);
             if (px == shown && x == shownX && y == shownY) return;      // the same picture in the same place
             shown = px; shownX = x; shownY = y;
 
@@ -466,7 +470,7 @@ namespace TaskbarKitty
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); window?.Dispose(); ball?.Dispose(); dot?.Dispose(); if (first == null) bed?.Dispose(); second?.Dispose(); }
+            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); window?.Dispose(); foreach (var v in visitors) v.Dispose(); ball?.Dispose(); dot?.Dispose(); if (first == null) bed?.Dispose(); second?.Dispose(); }
             base.Dispose(disposing);
         }
     }

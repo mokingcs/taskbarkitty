@@ -72,6 +72,7 @@ namespace TaskbarKitty
             public string Name;
             public Func<Stream> Open;
             public Sprites Sheet;           // only read once somebody wears it: each takes 13 MB
+            public float[] Coat;            // the tabby, dyed: its darkest, middle and lightest hair
         }
 
         const string Extra = "cats.";
@@ -81,12 +82,19 @@ namespace TaskbarKitty
         {
             var own = typeof(Sprites).Assembly;
             var all = new List<Source> { new Source { Name = "Loewie", Open = OpenTabby } };
+            void Dye(string name, params float[] coat) { all.Add(new Source { Name = name, Open = OpenTabby, Coat = coat }); }
+            Dye("Ginger", 66, 24, 8, 204, 118, 48, 255, 226, 178);
+            Dye("Grey", 24, 26, 32, 104, 110, 122, 214, 219, 226);
+            Dye("Black", 8, 8, 11, 46, 46, 54, 138, 138, 150);
+            Dye("Cream", 92, 66, 48, 222, 198, 168, 255, 248, 236);
             foreach (string r in own.GetManifestResourceNames().Where(n => n.StartsWith(Extra, StringComparison.Ordinal)).OrderBy(n => n))
                 all.Add(new Source { Name = Path.GetFileNameWithoutExtension(r.Substring(Extra.Length)), Open = () => own.GetManifestResourceStream(r) });
             return all;
         }
 
         static List<Source> sources = BuiltIn();
+        /// <summary>The cats everybody has. The ones after these are somebody's own.</summary>
+        public static readonly string[] Everybodys = Names();
         static string seen;                 // the folder as it was last time
 
         public static Stream OpenTabby() { return typeof(Sprites).Assembly.GetManifestResourceStream("tabby.png"); }
@@ -108,11 +116,13 @@ namespace TaskbarKitty
             foreach (var f in files)
             {
                 string name = Path.GetFileNameWithoutExtension(f.Name), path = f.FullName;
-                if (found.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))) { wrong.Add(name + ": there is already a cat with that name"); continue; }
+                int coat = found.FindIndex(s => s.Coat != null && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (coat < 0 && found.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))) { wrong.Add(name + ": there is already a cat with that name"); continue; }
                 try
                 {
                     using (var s = File.OpenRead(path)) new Sprites(s);
-                    found.Add(new Source { Name = name, Open = () => File.OpenRead(path) });
+                    var own = new Source { Name = name, Open = () => File.OpenRead(path) };
+                    if (coat < 0) found.Add(own); else found[coat] = own;               // your own Ginger was there before ours
                 }
                 // Somebody's own file can be broken in any way at all. That must cost her a coat, not her life.
                 catch (Exception e) { wrong.Add(name + ": " + (e is InvalidDataException || e is IOException ? e.Message : "this is not a picture I can read")); }
@@ -126,14 +136,14 @@ namespace TaskbarKitty
         {
             var source = sources[cat < 0 || cat >= sources.Count ? 0 : cat];
             if (source.Sheet != null) return source.Sheet;
-            try { using (var s = source.Open()) return source.Sheet = new Sprites(s); }
+            try { using (var s = source.Open()) return source.Sheet = new Sprites(s, true, source.Coat); }
             catch (Exception) when (source != sources[0]) { return source.Sheet = Of(0); }
         }
 
         readonly int w, h;
         readonly float[] px;            // premultiplied r, g, b, a
 
-        Sprites(Stream png, bool cat = true)
+        Sprites(Stream png, bool cat = true, float[] coat = null)
         {
             var file = new MemoryStream();
             png.CopyTo(file);
@@ -173,7 +183,15 @@ namespace TaskbarKitty
                 {
                     int s = start + x * 4, o = (y * w + x) * 4;
                     float a = d[s + 3] / 255f;
-                    px[o] = d[s] / 255f * a; px[o + 1] = d[s + 1] / 255f * a; px[o + 2] = d[s + 2] / 255f * a; px[o + 3] = a;
+                    float r = d[s] / 255f, g = d[s + 1] / 255f, b = d[s + 2] / 255f;
+                    if (coat != null && (y < 820 || y >= Lids.Y && x >= Lids.X && x < Lids.X + Lids.W))
+                    {
+                        // as light as it was, in other colours
+                        float light = Math.Max(0, Math.Min(1, (.3f * r + .59f * g + .11f * b - .08f) / .72f)) * 2;
+                        int from = light < 1 ? 0 : 3; if (light >= 1) light--;
+                        r = (coat[from] + (coat[from + 3] - coat[from]) * light) / 255; g = (coat[from + 1] + (coat[from + 4] - coat[from + 1]) * light) / 255; b = (coat[from + 2] + (coat[from + 5] - coat[from + 2]) * light) / 255;
+                    }
+                    px[o] = r * a; px[o + 1] = g * a; px[o + 2] = b * a; px[o + 3] = a;
                 }
             }
         }

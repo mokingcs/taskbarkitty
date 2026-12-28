@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace TaskbarKitty
+{
+    /// <summary>
+    /// The timer as all your PCs know it. Two versions can be put together in any order: every start gets a higher turn than whatever
+    /// that PC had heard of, a stretch that has ended stays ended, and it was last seen by whoever saw it last.
+    /// </summary>
+    public sealed class TimerState
+    {
+        const int LongestText = 1100;
+        public int Turn, Length;
+        public string Id = "", Goal = "", Subject = "";
+        public DateTime Started, Seen;
+        public bool Ended;
+
+        /// <returns>Null when it is none.</returns>
+        public static TimerState Read(string text)
+        {
+            var p = text.Split(',');
+            if (text.Length > LongestText || p.Length != 8 || p[1].Length < 8 || p[1].Length > 20 || !p[1].All(ch => ch < 128 && char.IsLetterOrDigit(ch))) return null;
+            if (!Records.Number(p[0], out long turn) || turn > 1000000000 || !Moment.Read(p[2], out var started) || !Moment.Read(p[4], out var seen)) return null;
+            if (!Records.Number(p[3], out long length) || length > FocusTimer.Longest || p[5] != "0" && p[5] != "1") return null;
+            return new TimerState { Turn = (int)turn, Id = p[1], Started = started, Length = (int)length, Seen = seen, Ended = p[5] == "1", Goal = Uri.UnescapeDataString(p[6]), Subject = Uri.UnescapeDataString(p[7]) };
+        }
+
+        public override string ToString() { return Text(true); }
+
+        /// <param name="seen">With when it was last seen, which changes all the time.</param>
+        public string Text(bool seen)
+        {
+            return string.Join(",", Turn.ToString(CultureInfo.InvariantCulture), Id, Moment.Write(Started), Length.ToString(CultureInfo.InvariantCulture), seen ? Moment.Write(Seen) : "0", Ended ? "1" : "0", Uri.EscapeDataString(Goal), Uri.EscapeDataString(Subject));
+        }
+
+        public static TimerState Merge(TimerState a, TimerState b)
+        {
+            if (a == null || b == null) return a ?? b;
+            if (a.Id == b.Id)
+            {
+                var stays = a.Ended != b.Ended ? (a.Ended ? a : b) : a.Turn != b.Turn ? (a.Turn > b.Turn ? a : b) : string.CompareOrdinal(a.Text(false), b.Text(false)) >= 0 ? a : b;
+                // Where it ended is where it ended. While it runs, any PC that is awake keeps it going.
+                if (stays.Ended && !(a.Ended && b.Ended)) return stays;
+                var both = Read(stays.ToString()); both.Seen = a.Seen > b.Seen ? a.Seen : b.Seen;
+                return both;
+            }
+            if (a.Turn != b.Turn) return a.Turn > b.Turn ? a : b;
+            if (a.Started != b.Started) return a.Started > b.Started ? a : b;
+            return string.CompareOrdinal(a.Id, b.Id) > 0 ? a : b;
+        }
+    }
+
+    /// <summary>Somebody else on your server.</summary>
+    public sealed class Friend
+    {
+        /// <summary>Their name in the server's list.</summary>
+        public string Login;
+        public string Cat, Look, Subject;
+        public bool Female, Studying, MayTreat, MayNudge;
+        public int Hat, Length, Today, Week;
+        public DateTime Started;
+        public string Name { get { return Login.Length == 0 ? "" : char.ToUpperInvariant(Login[0]) + Login.Substring(1); } }
+
+        /// <summary>One line in the server's answer.</summary>
+        public string Text()
+        {
+            return string.Join(",", Login, Uri.EscapeDataString(Cat), Female ? "1" : "0", Uri.EscapeDataString(Look), N(Hat), Studying ? "1" : "0", Moment.Write(Started), N(Length), Uri.EscapeDataString(Subject), N(Today), N(Week), MayTreat ? "1" : "0", MayNudge ? "1" : "0");
+        }
+
+        static string N(int n) { return n.ToString(CultureInfo.InvariantCulture); }
+
+        /// <returns>Null when it makes no sense.</returns>
+        public static Friend Read(string text)
+        {
+            var p = text.Split(',');
+            if (p.Length < 13 || p[0] == "" || p[0].Length > 30 || !Moment.Read(p[6], out var started)) return null;
+            var n = new long[4]; int at = 0;
+            foreach (int i in new[] { 4, 7, 9, 10 }) if (!Records.Number(p[i], out n[at++]) || n[at - 1] > 1000000) return null;
+            return new Friend
+            {
+                Login = p[0], Cat = Room.Clean(p[1], Room.LongestName), Female = p[2] == "1", Look = Room.Clean(p[3], 60), Hat = n[0] <= Room.LastHat ? (int)n[0] : 0, Studying = p[5] == "1", Started = started,
+                Length = (int)Math.Min(n[1], FocusTimer.Longest), Subject = Room.Clean(p[8], 30), Today = (int)n[2], Week = (int)n[3], MayTreat = p[11] == "1", MayNudge = p[12] == "1",
+            };
+        }
+    }
+
+    /// <summary>Something another person sent.</summary>
+    public sealed class Gift { public string Id, From; public bool Nudge; }
+
+    /// <summary>
+    /// What happens right now: your timer on all your PCs, who else is studying, and what they send you. It is asked of the same server
+    /// as the <see cref="Sync"/>, but apart from it, as none of this is worth keeping. A server from before there were rooms doesn't know it.
+    /// The letter has a first line, then "word=value" on each line.
+    /// </summary>
+    public sealed class Room
+    {
+        public const string Hello = "kittyroom1", NothingThere = "there is nothing at that address";
+        public const int LongestName = 20, LastHat = 7, LongestLetter = 64 << 10;
+        const double Often = 20, Watching = 8, Seldom = 60, Patience = 120;
+
+        readonly Func<string, string> get;
+        readonly Action<string, string> set;
+        readonly Sync sync;
+        readonly Func<string, string, byte[], byte[]> post;
+        readonly List<string> got = new List<string>();                     // to tell the server
+        readonly HashSet<string> had = new HashSet<string>();
+        readonly List<string> gifts = new List<string>();                   // on their way
+        Task<Answer> asking;
+        internal Task Asking { get { return asking; } }                     // for the tests
+        string link = "", sentCard = "", sentTimer = "";
+        double next, waiting = -1;
+        DateTime ticked;
+        bool visitors, tooOld, wasAway, stale;
+
+        sealed class Answer { public string Problem; public string[] Lines; public List<string> Got, Gifts; }
+
+        public Room(Func<string, string> get, Action<string, string> set, Sync sync, Func<string, string, byte[], byte[]> post)
+        {
+            this.get = get; this.set = set; this.sync = sync; this.post = post;
+            visitors = get("Visitors") != "0";
+        }
+
+        /// <summary>How your cat looks to others. See <see cref="CardOf"/>.</summary>
+        public Func<string> Card = () => CardOf("", false, "", 0);
+        public static string CardOf(string name, bool female, string look, int hat) { return string.Join(",", Uri.EscapeDataString(name), female ? "1" : "0", Uri.EscapeDataString(look), hat.ToString(CultureInfo.InvariantCulture)); }
+
+        public bool On { get { return sync.Address != ""; } }
+        /// <summary>Why there are no friends to see, or null.</summary>
+        public string Trouble { get; private set; }
+        /// <summary>The server has answered.</summary>
+        public bool Open { get; private set; }
+        public List<Friend> Friends { get; private set; } = new List<Friend>();
+        /// <summary>Your own name on the server.</summary>
+        public string Me { get; private set; } = "";
+        /// <summary>What the server made of the timer. Set back to null by who looked at it.</summary>
+        public TimerState Timer;
+        public readonly List<Gift> Gifts = new List<Gift>();
+        /// <summary>The page with friends is open.</summary>
+        public bool Watched;
+        /// <summary>Friends' cats come and sleep on your taskbar while they study.</summary>
+        public bool Visitors { get { return visitors; } set { visitors = value; set("Visitors", value ? "1" : "0"); } }
+
+        /// <summary>The cats that are visiting.</summary>
+        public List<Friend> Visiting(DateTime utc) { return visitors && On ? Friends.Where(f => Busy(f, utc)).Take(4).ToList() : new List<Friend>(); }
+        public static bool Busy(Friend f, DateTime utc) { return f.Studying && utc < f.Started.AddMinutes(f.Length == 0 ? FocusTimer.Longest : f.Length); }
+
+        public void Give(string to, bool nudge)
+        {
+            var f = Friends.FirstOrDefault(p => p.Login == to);
+            if (f == null || !(nudge ? f.MayNudge : f.MayTreat)) return;
+            if (nudge) f.MayNudge = false; else f.MayTreat = false;
+            gifts.Add(Journal.NewId() + "," + to + "," + (nudge ? "1" : "0"));
+            next = 0;
+        }
+
+        /// <summary>It has reached you, so the server can forget it.</summary>
+        public void Accept(Gift gift) { Gifts.Remove(gift); got.Add(gift.Id); next = Math.Min(next, 2); }
+
+        /// <summary>This PC was off for a while. Find out first what the others did meanwhile.</summary>
+        /// <returns>True as long as it may still hear.</returns>
+        public bool Wait()
+        {
+            if (!On || tooOld) return false;
+            if (waiting < 0) { waiting = Patience; next = 0; asking = null; }
+            return waiting > 0;
+        }
+        /// <summary>There is nothing to wait for any more.</summary>
+        public void Waited() { waiting = -1; }
+
+        public static string Clean(string escaped, int longest)
+        {
+            string s = new string(Uri.UnescapeDataString(escaped).Where(ch => ch >= ' ').ToArray()).Trim();
+            return Study.Clip(s, longest);
+        }
+
+        /// <param name="mine">Your timer as this PC knows it, or null.</param>
+        /// <param name="away">Nobody is at this PC.</param>
+        /// <returns>Something to say, or null.</returns>
+        public string Tick(double dt, DateTime now, TimerState mine, bool away)
+        {
+            if (waiting > 0) waiting = Math.Max(0, waiting - dt);
+            if (link != sync.Link)
+            {
+                link = sync.Link; asking = null; next = 1; Open = tooOld = false; Trouble = null; Me = ""; Friends = new List<Friend>(); Gifts.Clear(); gifts.Clear(); got.Clear(); sentCard = "";
+            }
+            if (!On) return null;
+            next -= dt;
+            // Gifts wait at the server until you are here: you may be at another PC, and get them there.
+            bool slept = (now - ticked).Duration() > TimeSpan.FromMinutes(1); ticked = now;
+            if (away || slept) { foreach (var g in Gifts) had.Remove(g.Id); Gifts.Clear(); } else if (wasAway) next = Math.Min(next, .5);
+            wasAway = away || slept;
+            stale |= away || slept;                  // what was asked before you came back may have reached you elsewhere since
+            if (asking != null)
+            {
+                if (!asking.IsCompleted) return null;
+                var a = asking.Status == TaskStatus.RanToCompletion ? asking.Result : new Answer { Problem = "something went wrong" };
+                asking = null;
+                if (a.Problem != null)
+                {
+                    bool old = a.Problem == NothingThere;
+                    next = old ? 600 : waiting > 0 ? 5 : Seldom;
+                    Trouble = old ? "Your server is from before there were friends. Whoever looks after it can update it." : "I can't reach the server right now: " + a.Problem + ".";
+                    tooOld = old;
+                    if (old) { Open = false; waiting = -1; }
+                    return null;
+                }
+                foreach (string id in a.Got) got.Remove(id);
+                foreach (string g in a.Gifts) gifts.Remove(g);
+                Read(a.Lines, stale);
+                Open = true; Trouble = null; tooOld = false;
+                next = got.Count + gifts.Count > 0 || stale && !away ? 0 : Watched ? Watching : away && (mine == null || mine.Ended) ? Seldom : Often;
+                if (Friends.Count == 0 || get("RoomTold") == "1") return null;
+                set("RoomTold", "1");
+                return "You share your server with " + Names(Friends) + ". You can now see each other's cat, subject and study time, but never what you typed as a goal. Look under Friends.";
+            }
+            string card = Card(), timer = mine == null ? "" : mine.Text(false);
+            if (card != sentCard || timer != sentTimer) next = Math.Min(next, 1);
+            if (Watched) next = Math.Min(next, Watching);
+            if (next > 0) return null;
+            stale = away;
+            next = Often; sentCard = card; sentTimer = timer;
+            var letter = new StringBuilder(Hello).Append(' ').Append(Records.Day(Study.DayOf(now))).Append("\ncard=").Append(card).Append('\n');
+            if (mine != null) letter.Append("timer=").Append(mine).Append('\n');
+            var told = got.Take(50).ToList(); var given = gifts.Take(20).ToList();
+            foreach (string id in told) letter.Append("got=").Append(id).Append('\n');
+            foreach (string g in given) letter.Append("give=").Append(g).Append('\n');
+            var bytes = Encoding.ASCII.GetBytes(letter.ToString());
+            string to = sync.Address + "/v1/room", key = sync.Key;
+            asking = Task.Run(() =>
+            {
+                try
+                {
+                    var lines = Encoding.ASCII.GetString(post(to, key, bytes)).Split('\n');
+                    return lines[0] == Hello ? new Answer { Lines = lines, Got = told, Gifts = given } : new Answer { Problem = "there is something else at that address" };
+                }
+                catch (IOException e) { return new Answer { Problem = e.Message }; }
+            });
+            return null;
+        }
+
+        static string Names(List<Friend> all)
+        {
+            var n = all.Select(f => f.Name).ToList();
+            return n.Count == 1 ? n[0] : n.Count > 4 ? n.Count + " others" : string.Join(", ", n.Take(n.Count - 1)) + " and " + n.Last();
+        }
+
+        void Read(string[] lines, bool away)
+        {
+            var there = new HashSet<string>();
+            var friends = new List<Friend>();
+            foreach (string line in lines.Skip(1))
+            {
+                int eq = line.IndexOf('=');
+                if (eq < 1) continue;
+                string value = line.Substring(eq + 1);
+                switch (line.Substring(0, eq))
+                {
+                    case "me": Me = value; break;
+                    case "timer": Timer = TimerState.Read(value); break;
+                    case "friend": var f = Friend.Read(value); if (f != null && friends.Count < 200) friends.Add(f); break;
+                    case "gift":
+                        var p = value.Split(',');
+                        there.Add(p[0]);
+                        if (p.Length == 3 && p[1] != "" && !away && had.Add(p[0])) Gifts.Add(new Gift { Id = p[0], From = new Friend { Login = p[1] }.Name, Nudge = p[2] == "1" });
+                        break;
+                }
+            }
+            foreach (string g in gifts)                     // clicked while this was on its way
+            {
+                var p = g.Split(',');
+                var f = friends.FirstOrDefault(x => x.Login == p[1]);
+                if (f != null) { if (p[2] == "1") f.MayNudge = false; else f.MayTreat = false; }
+            }
+            Gifts.RemoveAll(g => !there.Contains(g.Id));              // another PC was first
+            Friends = friends;
+            waiting = waiting > 0 ? 0 : waiting;
+        }
+    }
+}

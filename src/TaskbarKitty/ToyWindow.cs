@@ -40,4 +40,28 @@ namespace TaskbarKitty
             Native.Paint(Handle, px, w, h, x, y);
         }
     }
+
+    /// <summary>A friend's cat, asleep on your taskbar. It tells whose it is.</summary>
+    sealed class VisitorWindow : ToyWindow
+    {
+        readonly ToolTip tip = new ToolTip { ShowAlways = true, InitialDelay = 300 };
+        string says;
+        public event System.Action Clicked;
+
+        public VisitorWindow() { Text = "Taskbar Kitty visitor"; Cursor = Cursors.Hand; }
+
+        protected override int ExtraStyle { get { return 0; } }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = (System.IntPtr)Native.MA_NOACTIVATE; return; }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (e.Button == MouseButtons.Left) Clicked?.Invoke(); }
+
+        public void Say(string text) { if (says == text) return; says = text; tip.SetToolTip(this, text.Replace("&", "&&")); }
+
+        protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
+    }
 }

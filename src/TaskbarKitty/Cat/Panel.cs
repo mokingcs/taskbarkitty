@@ -15,6 +15,7 @@ namespace TaskbarKitty
         /// <summary>"Windows" or "Mac".</summary>
         string System { get; }
         int Cat { get; set; }
+        int SecondLook { get; set; }
         int Hat { get; set; }
         /// <summary>From CatArt.Smallest to CatArt.Largest.</summary>
         int Size { get; set; }
@@ -35,7 +36,7 @@ namespace TaskbarKitty
     /// </summary>
     sealed class Panel
     {
-        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Sounds", "BreakReminder", "AutoUpdate", "StartUp" };
+        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Visitors", "Sounds", "BreakReminder", "AutoUpdate", "StartUp" };
 
         readonly Companion mind;
         readonly IHome home;
@@ -46,6 +47,7 @@ namespace TaskbarKitty
         public bool Ready { get { return ready && state != null; } }
         string state, looks;
         int journal;
+        readonly HashSet<string> faces = new HashSet<string>();
 
         // ---- for the tests: visits every part of the real page, types a subject, and starts it ----
 
@@ -73,7 +75,13 @@ namespace TaskbarKitty
         static Stream Open(string name) { return typeof(Panel).Assembly.GetManifestResourceStream(name); }
 
         /// <summary>The page is loaded anew, and knows nothing yet.</summary>
-        public void Forget() { ready = false; calls.Clear(); }
+        public void Forget() { ready = false; calls.Clear(); faces.Clear(); }
+
+        /// <summary>The window opens again, and the page is still where it was.</summary>
+        public void Refresh() { if (ready) calls.Add("show(view)"); }
+
+        /// <summary>Opens one part of the page, now or as soon as it is there.</summary>
+        public void Show(string view) { calls.Add("show(" + Json(view) + ")"); }
 
         /// <summary>Does what was clicked. Anything it doesn't understand it leaves alone.</summary>
         public void Got(string message, DateTime utc)
@@ -83,7 +91,7 @@ namespace TaskbarKitty
             int n = int.TryParse(a, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : -1;
             switch (p[0])
             {
-                case "ready": ready = true; state = looks = null; journal = -1; home.LookForCats(); break;
+                case "ready": ready = true; state = looks = null; faces.Clear(); journal = -1; home.LookForCats(); break;
                 case "start":
                     if (p.Length == 4 && n >= 0 && n <= FocusTimer.Longest) mind.StartFocus(n, p[3].Trim(), utc, mind.Study.AddSubject(p[2]) ?? "");
                     break;
@@ -97,6 +105,10 @@ namespace TaskbarKitty
                 case "feed": if (mind.Study.Fish > 0) home.Feed(); break;
                 case "find": if (n >= 0 && n < Collection.Finds.Length && mind.Collection.Counts[n] > 0) home.Show(n); break;
                 case "cat": if (n >= 0 && n < CatArt.Cats.Length) home.Cat = n; break;
+                case "cat2": if (n >= 0 && n < CatArt.Cats.Length) home.SecondLook = n; break;
+                case "treat": mind.Room.Give(a, false); break;
+                case "nudge": mind.Room.Give(a, true); break;
+                case "view": mind.Room.Watched = a == "friends"; break;
                 case "hat": if (n >= 0 && n < mind.Hats.Length) home.Hat = n; break;
                 case "size": if (n >= CatArt.Smallest && n <= CatArt.Largest) home.Size = n; break;
                 case "name": home.Name = Study.Clip(a, 20); break;
@@ -107,7 +119,7 @@ namespace TaskbarKitty
                 case "folder": home.OpenCatsFolder(); break;
                 case "switch":
                     if (p.Length != 3 || !Switches.Contains(a)) break;
-                    if (a == "Paws") mind.Paws = p[2] == "1"; else home[a] = p[2] == "1";
+                    if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else home[a] = p[2] == "1";
                     break;
                 case "quiet":
                     if (n >= 0 && n <= 2 && p.Length == 5 && int.TryParse(p[2], out int from) && int.TryParse(p[3], out int until) && from >= 0 && from < 24 && until >= 0 && until < 24)
@@ -134,18 +146,35 @@ namespace TaskbarKitty
                 bool first = looks == null;
                 looks = looksNow;
                 news.Add("pictures(" + Json(Set("sit", Picture(art.Render(Pose.Sit, 1, false, hat, 6, home.Cat, mind.Weather.Wear), 6), "nest", Picture(art.Render(Pose.Nest, 9.5, false, hat, 6, home.Cat), 6))) + ")");
-                if (first) news.Add("things(" + Json(Set("fish", Picture(art.Render(Thing.Fish, 0, 8), 8), "finds", Collection.Finds.Select((f, i) => Picture(art.Render(Thing.Gift, i, 8), 8)))) + ")");
+                if (first) news.Add("things(" + Json(Set("fish", Picture(art.Render(Thing.Fish, 0, 8), 8), "crown", Picture(art.Render(Thing.Crown, 0, 8), 8), "finds", Collection.Finds.Select((f, i) => Picture(art.Render(Thing.Gift, i, 8), 8)))) + ")");
             }
             if (journal != mind.Journal.Version)
             {
                 journal = mind.Journal.Version;
                 news.Add("sessions(" + Json(mind.Study.Sessions.Select(s => new object[] { Records.Day(s.Day), s.Subject, s.Minutes, s.Goal, (int)s.Outcome, s.Utc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) })) + ")");
             }
+            foreach (var f in mind.Room.Friends)
+                foreach (bool asleep in new[] { false, true })
+                    if ((asleep == Room.Busy(f, now.ToUniversalTime())) && faces.Add(Face(f, asleep)))
+                        news.Add("face(" + Json(Face(f, asleep)) + "," + Json(Picture(asleep ? art.Render(f, 0, 0, 3) : art.Render(Pose.Sit, 1, false, (Hat)f.Hat, 3, CatArt.Look(f.Look)), 3)) + ")");
             string stateNow = Json(State(now));
             if (stateNow != state) news.Add("state(" + (state = stateNow) + ")");
             news.AddRange(calls);
             calls.Clear();
             return news;
+        }
+
+        static string Face(Friend f, bool asleep) { return CatArt.KnownLook(CatArt.Look(f.Look)) + "," + f.Hat + (asleep ? ",asleep" : ""); }
+
+        object Friends(DateTime utc)
+        {
+            var room = mind.Room;
+            if (!room.On) return null;
+            return Set("trouble", room.Trouble, "open", room.Open, "me", new Friend { Login = room.Me }.Name, "friends", room.Friends.Select(f =>
+            {
+                bool busy = Room.Busy(f, utc);
+                return Set("login", f.Login, "name", f.Name, "cat", f.Cat, "face", Face(f, busy), "studying", busy, "started", Since1970(f.Started), "length", f.Length, "subject", f.Subject, "today", f.Today, "week", f.Week, "treat", f.MayTreat, "nudge", f.MayNudge && !busy);
+            }));
         }
 
         object State(DateTime now)
@@ -160,10 +189,10 @@ namespace TaskbarKitty
                 "question", mind.Question, "answers", mind.Question == null ? new string[0] : mind.Answers,
                 "subjects", mind.Study.Subjects, "target", mind.Study.Target, "days", mind.Study.DaysThisWeek(Study.DayOf(now)),
                 "fish", mind.Study.Fish, "counts", mind.Collection.Counts, "names", Collection.Finds.Select((n, i) => Collection.Line(i, 1)), "diary", mind.Diary.Lines(now, home.Born),
-                "cats", CatArt.Cats, "cat", home.Cat, "hats", mind.Hats, "hat", home.Hat, "size", home.Size, "sizes", new[] { CatArt.Smallest, CatArt.Normal, CatArt.Largest }, "name", home.Name, "name2", home.SecondName, "female", mind.Female, "female2", mind.SecondFemale,
-                "on", Switches.Where(s => s == "Paws" ? mind.Paws : home[s]),
+                "cats", CatArt.Cats, "cat", home.Cat, "cat2", home.SecondLook, "hats", mind.Hats, "hat", home.Hat, "size", home.Size, "sizes", new[] { CatArt.Smallest, CatArt.Normal, CatArt.Largest }, "name", home.Name, "name2", home.SecondName, "female", mind.Female, "female2", mind.SecondFemale,
+                "on", Switches.Where(s => s == "Paws" ? mind.Paws : s == "Visitors" ? mind.Room.Visitors : home[s]),
                 "quiet", new object[] { (int)mind.Quiet.Mode, mind.Quiet.From, mind.Quiet.Until, mind.Quiet.Weekdays },
-                "place", mind.Weather.Place, "server", mind.Sync.Address, "sync", mind.Sync.Address == "" ? "" : mind.Sync.Status);
+                "room", Friends(now.ToUniversalTime()), "place", mind.Weather.Place, "server", mind.Sync.Address, "sync", mind.Sync.Address == "" ? "" : mind.Sync.Status);
         }
 
         static long Since1970(DateTime utc) { return utc == default(DateTime) ? 0 : (long)(utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }

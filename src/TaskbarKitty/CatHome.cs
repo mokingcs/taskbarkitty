@@ -14,18 +14,44 @@ namespace TaskbarKitty
         double nextNews;
         bool AppOpen { get { return window != null; } }
 
+        // ---- friends' cats, asleep next to the clock while their people study ----
+
+        readonly System.Collections.Generic.List<VisitorWindow> visitors = new System.Collections.Generic.List<VisitorWindow>();
+
+        System.Collections.Generic.List<Friend> pretend;         // for the test
+
+        void Welcome(System.Collections.Generic.List<Box> windows)
+        {
+            var on = Screen.PrimaryScreen;
+            var here = SentAway || FullscreenOn(on.Bounds, windows) ? new System.Collections.Generic.List<Friend>() : pretend ?? mind.Room.Visiting(DateTime.UtcNow);
+            while (visitors.Count < here.Count) { var v = new VisitorWindow(); v.Clicked += () => BeginInvoke((Action)OpenFriends); visitors.Add(v); }
+            double k = CatArt.Scale(CatArt.VisitorSize(size), Native.Zoom(on.Bounds));
+            for (int i = 0; i < visitors.Count; i++)
+            {
+                if (i >= here.Count) { visitors[i].Hide(); continue; }
+                visitors[i].Say(here[i].Name + (here[i].Subject == "" ? " is studying" : " is studying " + here[i].Subject));
+                visitors[i].Draw(art.Render(here[i], i, clock.Elapsed.TotalSeconds, k), k, on.Bounds.Right - (CatArt.W / 2 + i * CatArt.Between) * k, Native.TaskbarTop(on));
+                visitors[i].Visible = true;
+            }
+        }
+
+        async void OpenFriends() { await OpenWindow("friends"); }
+
         async void OpenApp() { await OpenWindow(); }
 
         /// <returns>What went wrong, or null.</returns>
-        async Task<string> OpenWindow()
+        async Task<string> OpenWindow(string view = null)
         {
             if (window != null)
             {
                 if (window.WindowState == FormWindowState.Minimized) window.WindowState = FormWindowState.Normal;
                 window.Activate();
+                if (view != null) window.Panel.Show(view);
                 return null;
             }
-            var opening = window = new AppWindow(new Panel(mind, new Home(this)), mind, Icon);
+            var panel = new Panel(mind, new Home(this));
+            if (view != null) panel.Show(view);
+            var opening = window = new AppWindow(panel, mind, Icon);
             opening.FormClosed += (s, e) => { if (window == opening) window = null; };
             opening.Show();
             opening.Activate();
@@ -59,7 +85,8 @@ namespace TaskbarKitty
             public Home(CatWindow at) { this.at = at; }
 
             public string System { get { return "Windows"; } }
-            public int Cat { get { return cat; } set { Settings.Cat = cat = value; } }
+            public int Cat { get { return cat; } set { Settings.Cat = cat = value; cat2 = Settings.SecondLook; } }
+            public int SecondLook { get { return cat2; } set { Settings.SecondLook = cat2 = value; } }
             public int Hat { get { return hat; } set { Settings.Hat = hat = value; } }
             public int Size { get { return size; } set { Settings.Size = size = value; } }
             public string Name { get { return at.called; } set { Settings.Name = at.called = value; at.tray.Text = at.Title; } }
@@ -130,7 +157,14 @@ namespace TaskbarKitty
             if (!await Until(() => mind.Study.Subjects.Contains("Maths <b>"))) return "the subject didn't arrive";
             await Task.Delay(1000);
             window.Run(Panel.Begin);
-            return await Until(() => mind.Focus.Running && mind.Focus.Subject == "Maths <b>") ? null : "it didn't start: " + window.Panel.Said;
+            if (!await Until(() => mind.Focus.Running && mind.Focus.Subject == "Maths <b>")) return "it didn't start: " + window.Panel.Said;
+            pretend = new System.Collections.Generic.List<Friend>();
+            foreach (string look in new[] { "Ginger", "Grey", "Black", "Cream" }) pretend.Add(new Friend { Login = "sam", Look = look, Hat = pretend.Count, Subject = "Maths" });
+            var bar = Native.TaskbarTop(Screen.PrimaryScreen);
+            if (!await Until(() => visitors.Count == 4 && visitors.TrueForAll(v => v.Visible))) return "nobody came to visit";
+            foreach (var v in visitors) if (v.Bounds.Bottom != bar || v.Bounds.Right > Screen.PrimaryScreen.Bounds.Right) return "a visitor is at " + v.Bounds + ", and the taskbar at " + bar;
+            OpenFriends();
+            return await Until(() => mind.Room.Watched) ? null : "the page with friends didn't open";
         }
     }
 }
