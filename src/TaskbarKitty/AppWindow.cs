@@ -14,6 +14,7 @@ namespace TaskbarKitty
         readonly Panel panel;
         readonly Companion mind;
         readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill };
+        static bool found;                                  // the loader of the web view
         bool loaded;
 
         public Panel Panel { get { return panel; } }
@@ -34,7 +35,8 @@ namespace TaskbarKitty
         /// <summary>Throws when this PC has no web view, or won't start it.</summary>
         public async Task Fill(string folder)
         {
-            CoreWebView2Environment.SetLoaderDllFolderPath(WebParts.Loader(folder));
+            // Once: after the first window has loaded it, saying where it is throws.
+            if (!found) { CoreWebView2Environment.SetLoaderDllFolderPath(WebParts.Loader(folder)); found = true; }
             var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(folder, "web"));
             await web.EnsureCoreWebView2Async(environment);
             var view = web.CoreWebView2;
