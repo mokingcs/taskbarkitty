@@ -66,6 +66,7 @@ namespace TaskbarKitty
         [DllImport(CG)] static extern nint CGWindowListCopyWindowInfo(uint options, uint relativeTo);
         [DllImport(CG)] static extern byte CGRectMakeWithDictionaryRepresentation(nint dict, NSRect* rect);
         [DllImport(CG)] static extern double CGEventSourceSecondsSinceLastEventType(int state, uint type);
+        [DllImport(CG)] static extern uint CGEventSourceCounterForEventType(int state, uint type);
         [DllImport(IOKit)] static extern int IOPSGetBatteryWarningLevel();
         [DllImport(Sys)] static extern uint mach_host_self();
         [DllImport(Sys)] static extern int host_statistics(uint host, int flavor, uint* info, ref uint count);
@@ -297,6 +298,17 @@ namespace TaskbarKitty
 
         public static double IdleSeconds() { return CGEventSourceSecondsSinceLastEventType(0, uint.MaxValue); }
 
+        static uint keys;
+
+        /// <summary>How many keys were pressed since last time. macOS keeps count, and doesn't say which they were.</summary>
+        public static int KeyPresses()
+        {
+            const uint keyDown = 10;
+            uint now = CGEventSourceCounterForEventType(0, keyDown), before = keys;
+            keys = now;
+            return before == 0 || now < before ? 0 : (int)Math.Min(20, now - before);
+        }
+
         public static bool LowBattery() { return IOPSGetBatteryWarningLevel() > 1; }
 
         public static void ProcessorTime(out double idle, out double all)
@@ -387,6 +399,9 @@ namespace TaskbarKitty
                 choices.Add(click);
             }
 
+            /// <summary>A line of text, not something to choose.</summary>
+            public void Note(string text) { New(text, 0); }
+
             public void Line() { Send(menu, Sel("addItem:"), Send(Class("NSMenuItem"), Sel("separatorItem"))); }
 
             public MacMenu Group(string title)
@@ -397,11 +412,11 @@ namespace TaskbarKitty
             }
         }
 
-        /// <returns>The new name, empty for none, or null when nothing should change.</returns>
-        public static string AskName(string now)
+        /// <returns>What was typed, which may be nothing, or null when nothing should change.</returns>
+        public static string Ask(string question, string now, int longest = 20)
         {
             nint alert = Send(Send(Class("NSAlert"), Sel("alloc")), Sel("init"));
-            Send(alert, Sel("setMessageText:"), Text("What is she called?"));
+            Send(alert, Sel("setMessageText:"), Text(question));
             Send(alert, Sel("addButtonWithTitle:"), Text("OK"));
             Send(alert, Sel("addButtonWithTitle:"), Text("Cancel"));
             nint box = SendRect(Send(Class("NSTextField"), Sel("alloc")), Sel("initWithFrame:"), new NSRect { W = 220, H = 24 });
@@ -409,9 +424,9 @@ namespace TaskbarKitty
             Send(alert, Sel("setAccessoryView:"), box);
             SendBool(app, Sel("activateIgnoringOtherApps:"), 1);
             Send(Send(alert, Sel("window")), Sel("setInitialFirstResponder:"), box);
-            string name = Send(alert, Sel("runModal")) == 1000 ? Text(Send(box, Sel("stringValue"))).Trim() : null;
+            string typed = Send(alert, Sel("runModal")) == 1000 ? Text(Send(box, Sel("stringValue"))).Trim() : null;
             Send(box, Sel("release")); Send(alert, Sel("release"));
-            return name != null && name.Length > 20 ? name.Substring(0, 20) : name;
+            return typed != null && typed.Length > longest ? typed.Substring(0, longest) : typed;
         }
     }
 }

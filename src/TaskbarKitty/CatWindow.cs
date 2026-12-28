@@ -24,13 +24,15 @@ namespace TaskbarKitty
         static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
         static readonly DateTime born = Settings.Born;
+        static readonly Companion mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch);
         static DateTime hiddenUntil = Settings.HiddenUntil;
-        static bool SentAway { get { return hiddenUntil > DateTime.Now; } }
+        static bool SentAway { get { return hiddenUntil > DateTime.Now || mind.Quiet.Hides(DateTime.Now); } }
 
         static Yarn yarn;
         static double laserLeft;            // seconds until the laser pointer switches itself off
         ToyWindow ball, dot;
         static BedWindow bed;               // null when it is put away
+        static bool box = Settings.Box;     // a cardboard one
         readonly BreakClock clockOff = new BreakClock();
         double nextUpdateCheck = 30, lastLook;
         static readonly Workload work = new Workload();
@@ -69,6 +71,7 @@ namespace TaskbarKitty
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
             called = first == null ? Settings.Name : Settings.SecondName;
+            brain.Did = mind.Did;
             BuildMenu();
             if (first == null)
             {
@@ -143,7 +146,8 @@ namespace TaskbarKitty
             brain.Hot = work.Hot;
             var other = first ?? second;
             brain.Friend = other?.brain;
-            brain.BedTaken = other != null && other.brain.Pose == Pose.Nest;
+            brain.BedTaken = other != null && other.brain.InBed;
+            brain.BedIsBox = box;
             brain.Toy = yarn;
             brain.LaserX = laserLeft > 0 ? cursor.X : double.NaN;
             brain.Update(dt, ledges, scale);
@@ -151,7 +155,7 @@ namespace TaskbarKitty
             bool hide = SentAway || !dragging && FullscreenOn(screen, windows);
             if (first == null && yarn != null) ball.Visible = !hide && !(yarn.Food && (brain.Pose == Pose.Eat || second != null && second.brain.Pose == Pose.Eat));      // she has it in her paws
             if (first == null && laserLeft > 0) dot.Visible = !hide;
-            Speak(hide);
+            Speak(hide || mind.Quiet.Silent(DateTime.Now));
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }
             if (hidden) return;
 
@@ -182,6 +186,7 @@ namespace TaskbarKitty
         {
             Settings.Bed = at;
             if (at == null) { bed?.Dispose(); bed = null; return; }
+            if (bed != null) { bed.At = at.Value; return; }
             bed = new BedWindow { At = at.Value };
             bed.Moved += () => Settings.Bed = bed.At;
         }
@@ -193,9 +198,9 @@ namespace TaskbarKitty
             {
                 var on = Screen.FromPoint(bed.At);
                 int zoom = ScaleOn(on.Bounds);
-                bed.Settle(art.Render(Thing.Bed, 0, zoom), zoom, on, Native.TaskbarTop(on));
+                bed.Settle(art.Render(box ? Thing.Box : Thing.Bed, 0, zoom), zoom, on, Native.TaskbarTop(on));
                 // While she lies in it, the bed is part of her own picture.
-                bool used = !hidden && brain.Pose == Pose.Nest || second != null && !second.hidden && second.brain.Pose == Pose.Nest;
+                bool used = !hidden && brain.InBed || second != null && !second.hidden && second.brain.InBed;
                 bed.Visible = !SentAway && !used && !FullscreenOn(on.Bounds, windows);
             }
 
@@ -222,6 +227,10 @@ namespace TaskbarKitty
                 if (laserLeft <= 0) dot.Hide(); else PointLaser();
             }
 
+            string said = mind.Tick(dt, DateTime.Now, Native.KeyPresses(), idle, SentAway || hidden, brain, second?.brain);
+            if (said != null) Say(said);
+
+            if (mind.Focus.Running) clockOff.Reset();           // that already ends with a break
             if (clockOff.Tick(dt, idle) && breaks && !SentAway)
             {
                 brain.Meow(6);
@@ -245,12 +254,33 @@ namespace TaskbarKitty
         {
             if (naming) return;
             naming = true;
-            string name = NameDialog.Ask(called, Icon);
+            string name = NameDialog.Ask("Name her", "What is she called?", called, Icon);
             naming = false;
             if (name == null || IsDisposed) return;
             called = name;
             if (first == null) { Settings.Name = name; tray.Text = Title; }
             else Settings.SecondName = name;
+        }
+
+        void AskReminder(int minutes)
+        {
+            string what = Question("Remind me", "What should she remind you of?", "", 100);
+            if (what != null) mind.Reminders.Add(what, DateTime.UtcNow.AddMinutes(minutes));
+        }
+
+        void AskPlace()
+        {
+            string place = Question("Dress for the weather", "Which town are you in? It is sent to open-meteo.com. Leave it empty to stop.", mind.Weather.Place, 60);
+            if (place != null && place != mind.Weather.Place) mind.Weather.Set(place);
+        }
+
+        string Question(string title, string question, string now, int longest)
+        {
+            if (naming) return null;
+            naming = true;
+            string answer = NameDialog.Ask(title, question, now, Icon, longest);
+            naming = false;
+            return IsDisposed ? null : answer;
         }
 
         void Say(string text, string opens = null)
@@ -292,12 +322,17 @@ namespace TaskbarKitty
             catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception) { Say("I couldn't open the cats folder. " + e.Message); }
         }
 
-        static void HideUntil(DateTime when) { Settings.HiddenUntil = hiddenUntil = when; }
+        static void HideUntil(DateTime when)
+        {
+            Settings.HiddenUntil = hiddenUntil = when;
+            if (when <= DateTime.Now) mind.Quiet.Skip(DateTime.Now);        // called back during quiet hours
+        }
 
-        void Throw(bool food)
+        void Throw(Toss what)
         {
             var at = Cursor.Position;
-            yarn = new Yarn(at.X, at.Y - 20 * scale, food ? 0 : (at.X > brain.X ? 1 : -1) * 90 * scale, food);
+            yarn = new Yarn(at.X, at.Y - 20 * scale, what == Toss.Treat ? 0 : (at.X > brain.X ? 1 : -1) * 90 * scale, what);
+            if (what != Toss.Treat) mind.Did(Deed.Played);
             if (ball == null) ball = new ToyWindow();
             DrawToy();
             ball.Show();
@@ -306,6 +341,7 @@ namespace TaskbarKitty
         void StartLaser()
         {
             laserLeft = 30;
+            mind.Did(Deed.Played);
             if (dot == null) dot = new ToyWindow();
             PointLaser();
             dot.Show();
@@ -319,7 +355,7 @@ namespace TaskbarKitty
 
         void DrawToy()
         {
-            ball.Draw(yarn.Food ? art.Render(Thing.Treat, yarn.Bites, scale) : art.Render(Thing.Yarn, (int)(yarn.X / scale / 1.5), scale), scale, yarn.X, yarn.Y);
+            ball.Draw(yarn.Food ? art.Render(Thing.Treat, yarn.Bites, scale) : yarn.Runs ? art.Render(Thing.Mouse, yarn.FaceLeft ? 1 : 0, scale) : art.Render(Thing.Yarn, (int)(yarn.X / scale / 1.5), scale), scale, yarn.X, yarn.Y);
         }
 
         void Invite(bool wanted)
@@ -334,7 +370,7 @@ namespace TaskbarKitty
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
             Hat wear = hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1);
-            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, scale, Who);
+            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, scale, Who, mind.Weather.Wear);
             if (px == shown && x == shownX && y == shownY) return;      // the same picture in the same place
             shown = px; shownX = x; shownY = y;
 
