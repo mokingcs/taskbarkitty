@@ -11,8 +11,8 @@ namespace TaskbarKitty
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "TaskbarKitty";
 
-        /// <summary>0 by season, 1 none, 2 winter, 3 summer, 4 autumn, 5 witch, 6 party.</summary>
-        public static int Hat { get { return Get("Hat", 0, 6); } set { Set("Hat", value); } }
+        /// <summary>0 by season, 1 none, 2 winter, 3 summer, 4 autumn, 5 witch, 6 party, 7 bow, 8 crown.</summary>
+        public static int Hat { get { return Get("Hat", 0, 8); } set { Set("Hat", value); } }
         /// <summary>0 small, 1 normal, 2 big.</summary>
         public static int Size { get { return Get("Size", 1, 2); } set { Set("Size", value); } }
 
@@ -34,6 +34,8 @@ namespace TaskbarKitty
         public static bool Sounds { get { return Get("Sounds", 0, 1) == 1; } set { Set("Sounds", value ? 1 : 0); } }
         public static bool BreakReminder { get { return Get("BreakReminder", 0, 1) == 1; } set { Set("BreakReminder", value ? 1 : 0); } }
         public static bool SecondCat { get { return Get("SecondCat", 0, 1) == 1; } set { Set("SecondCat", value ? 1 : 0); } }
+        /// <summary>Her bed is a cardboard box.</summary>
+        public static bool Box { get { return Get("Box", 0, 1) == 1; } set { Set("Box", value ? 1 : 0); } }
         public static bool AutoUpdate { get { return Get("AutoUpdate", 1, 1) == 1; } set { Set("AutoUpdate", value ? 1 : 0); } }
 
         /// <summary>Where her bed is, or null when it is put away.</summary>
@@ -88,12 +90,12 @@ namespace TaskbarKitty
 
         static string Command { get { return "\"" + Application.ExecutablePath + "\""; } }
 
-        static string Get(string name)
+        public static string Get(string name)
         {
             using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k?.GetValue(name) as string ?? "";
         }
 
-        static void Set(string name, string value)
+        public static void Set(string name, string value)
         {
             using (var k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue(name, value);
         }

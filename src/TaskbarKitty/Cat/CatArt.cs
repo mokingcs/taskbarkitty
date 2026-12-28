@@ -3,12 +3,12 @@ using System.Collections.Generic;
 
 namespace TaskbarKitty
 {
-    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest, Yawn, Pant }
+    public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest, Yawn, Pant, Type, Boxed, BoxNap }
 
     /// <summary>The things around her that have a window of their own.</summary>
-    public enum Thing { Yarn, Treat, Laser, Bed }
+    public enum Thing { Yarn, Treat, Laser, Bed, Mouse, Box }
 
-    public enum Hat { None, Winter, Summer, Autumn, Witch, Party }
+    public enum Hat { None, Winter, Summer, Autumn, Witch, Party, Bow, Crown }
 
     public static class Season
     {
@@ -37,6 +37,7 @@ namespace TaskbarKitty
 
         Canvas c;
         bool guest;                 // somebody else's cat, not the built-in tabby
+        bool scarf;                 // she wears one
 
         /// <summary>The tabby, then every extra sheet built in or found in the cats folder.</summary>
         public static string[] Cats { get; private set; } = Sprites.Names();
@@ -70,18 +71,18 @@ namespace TaskbarKitty
         // Finished pictures, shared by both cats.
         // shortcut: thrown away all at once when full, which Big cats on a 200% screen will reach. Drop the oldest first if that ever stutters.
         const int MostPixels = 12 << 20;        // 48 MB
-        static readonly Dictionary<(Pose, int, bool, Hat, int, int), uint[]> drawn = new Dictionary<(Pose, int, bool, Hat, int, int), uint[]>();
+        static readonly Dictionary<(Pose, int, bool, Hat, int, int, Dress), uint[]> drawn = new Dictionary<(Pose, int, bool, Hat, int, int, Dress), uint[]>();
 
         /// <summary>The picture for this moment. Every movement repeats after a whole number of pictures, so most are drawn only once.</summary>
         /// <param name="t">Seconds spent in this pose.</param>
         /// <param name="scale">Screen pixels per unit.</param>
         /// <returns>ARGB pixels, W * scale wide and H * scale high. Shared: don't change them.</returns>
-        public uint[] Render(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat = 0)
+        public uint[] Render(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat = 0, Dress dress = Dress.None)
         {
             int frame = Frame(pose, (int)(t * Fps + 1e-6));
-            var key = (pose, frame, faceLeft, hat, scale, cat);
+            var key = (pose, frame, faceLeft, hat, scale, cat, dress);
             if (drawn.TryGetValue(key, out var px)) return px;
-            px = Draw(pose, (double)frame / Fps, faceLeft, hat, scale, cat);
+            px = Draw(pose, (double)frame / Fps, faceLeft, hat, scale, cat, dress);
             if ((drawn.Count + 1L) * px.Length > MostPixels) drawn.Clear();
             return drawn[key] = px;
         }
@@ -106,16 +107,20 @@ namespace TaskbarKitty
                 case Pose.Sleep: return f < 42 ? f : (f % 600 > 324 ? 84 : 42) + f % 42;
                 case Pose.Yawn: return Math.Min(f, 30);
                 case Pose.Pant: return f % 6;
-                case Pose.Nest: return f < 42 ? f : 42 + f % 42;        // no room to roll over
+                case Pose.Type: return f % 6;
+                case Pose.Nest: case Pose.BoxNap: return f < 42 ? f : 42 + f % 42;        // no room to roll over
                 default: return f % 48;
             }
         }
 
-        uint[] Draw(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat)
+        uint[] Draw(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat, Dress dress)
         {
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
             c.Sheet = Sprites.Of(cat);
             guest = cat != 0;
+            scarf = dress == Dress.Scarf;
+            var shelter = dress == Dress.Umbrella ? Shelter(pose) : null;
+            if (shelter != null) DrawPole(shelter);
 
             switch (pose)
             {
@@ -134,12 +139,16 @@ namespace TaskbarKitty
                 case Pose.Climb: DrawSide(hat, -90, 25, .95, 0, t * Math.PI * 3, 17); break;
                 case Pose.Eat: DrawGroom(t, hat, Math.Min(3, (int)t)); break;
                 case Pose.Stretch: case Pose.Yawn: DrawSitting(t, hat, 0, Math.Sin(Math.PI * Math.Min(1, t / 2.5))); break;
+                case Pose.Type: DrawTyping(t, hat); break;
+                case Pose.Boxed: DrawBox(false); DrawLow(0, hat, 5); DrawBox(true); break;
+                case Pose.BoxNap: DrawBox(false); DrawSleep(t, hat, 5, .84); DrawBox(true); break;
                 case Pose.Pant: DrawSitting(t, hat, 0, 0, .75 + .25 * Math.Sin(t * Math.PI * 4)); break;
                 default: DrawSitting(t, hat, 0); break;
             }
 
+            if (shelter != null) DrawUmbrella(shelter);
             if (faceLeft) c.Mirror();
-            if (pose == Pose.Sleep || pose == Pose.Nest) DrawZs(t, faceLeft);
+            if (pose == Pose.Sleep || pose == Pose.Nest || pose == Pose.BoxNap) DrawZs(t, faceLeft);
             if (pose == Pose.Happy) DrawHearts(t);
             if (pose == Pose.Meow) DrawMeow(faceLeft, hat);
             return c.ToPixels();
@@ -150,20 +159,34 @@ namespace TaskbarKitty
         /// <param name="swing">Degrees she swings by the scruff of her neck when she is off the ground.</param>
         /// <param name="yawn">How far her mouth is open, 0 to 1.</param>
         /// <param name="pant">How far her tongue is out, 0 to 1.</param>
-        void DrawSitting(double t, Hat hat, double swing, double yawn = 0, double pant = 0)
+        void DrawSitting(double t, Hat hat, double swing, double yawn = 0, double pant = 0, Bend legs = null)
         {
             var p = Sprites.Sitting;
             const double x = 25, neckX = 160, neckY = 115;
             double left = x - p.W / 2.0 / Part.Density, neck = Ground - (p.H - neckY) / Part.Density;
             // look a little further down for the colour, so that the chest rises gently and the paws stay put
             double breath = Math.Sin(t * Math.PI / 2) * .9;
-            Bend breathe = swing != 0 ? (Bend)null : (ref double u, ref double v) => v += breath * Math.Max(0, Math.Min(1, (p.H - v) / (p.H - neckY)));
+            Bend breathe = legs ?? (swing != 0 ? (Bend)null : (ref double u, ref double v) => v += breath * Math.Max(0, Math.Min(1, (p.H - v) / (p.H - neckY))));
             c.Sprite(p, neckX, neckY, left + neckX / Part.Density, neck, swing, 1, 1, breathe);
             // the lids and the hat hang from the same point as the drawing, so everything moves together
             if (yawn > .3 || pant == 0 && t % 4 > 3.8) c.Sprite(Sprites.Lids, neckX - 113, neckY - 57, left + neckX / Part.Density, neck, swing);
             if (yawn > .1) c.Sprite(Sprites.Yawning, 20, 4, left + 152 / Part.Density, neck + (98 - neckY) / Part.Density, 0, .95, yawn);
             if (pant > 0) c.Sprite(Sprites.Tongue, 12, 2, left + 152 / Part.Density, neck + (104 - neckY) / Part.Density, 0, 1, pant);
             Wear(hat, p, neckX, neckY, left + neckX / Part.Density, neck, swing, 163, 40, 0, 1);
+        }
+
+        /// <summary>Her front paws go up and down on a small keyboard, one after the other.</summary>
+        void DrawTyping(double t, Hat hat)
+        {
+            var p = Sprites.Sitting;
+            c.Sprite(Sprites.Keyboard, 58, 24, 25 + (174 - p.W / 2.0) / Part.Density, Ground);
+            DrawSitting(1, hat, 0, 0, 0, (ref double u, ref double v) =>
+            {
+                double low = Math.Max(0, Math.Min(1, (v - 235) / 70));
+                if (low <= 0 || u < 131) return;                    // the tail stays where it is
+                double up = Math.Max(0, Math.Sin(t * Math.PI * 4 + (u < 174 ? 0 : Math.PI)));
+                v += (10 + 15 * up) * low;
+            });
         }
 
         void DrawHappy(double t, Hat hat)
@@ -187,7 +210,7 @@ namespace TaskbarKitty
         }
 
         /// <param name="up">How far above the ground she lies.</param>
-        void DrawSleep(double t, Hat hat, double up)
+        void DrawSleep(double t, Hat hat, double up, double size = 1)
         {
             double breath = 1 + Math.Sin(t * Math.PI * 2 / 3.5) * .012;
             Part p; double hx, hy, turn;
@@ -195,8 +218,8 @@ namespace TaskbarKitty
             else if (t >= 7) { p = Sprites.Stretched; hx = 314; hy = 47; turn = 16; }  // rolls over now and then
             else if (hat == Hat.Winter && !guest) { p = Sprites.CurledHat; hx = hy = turn = 0; }
             else { p = Sprites.Curled; hx = 250; hy = 90; turn = 32; }
-            c.Sprite(p, p.W / 2.0, p.H, 26, Ground - up, 0, 1, breath);
-            if (p != Sprites.CurledHat) Wear(hat, p, p.W / 2.0, p.H, 26, Ground - up, 0, hx, p.H + (hy - p.H) * breath, turn, 1);
+            c.Sprite(p, p.W / 2.0, p.H, 26, Ground - up, 0, size, breath);
+            if (p != Sprites.CurledHat) Wear(hat, p, p.W / 2.0, p.H, 26, Ground - up, 0, hx, p.H + (hy - p.H) * breath, turn, size);
         }
 
         void DrawWalk(double t, Hat hat)
@@ -239,13 +262,14 @@ namespace TaskbarKitty
         }
 
         /// <summary>Low on all fours, ready to jump, with a wiggle at the back when she is after something.</summary>
-        void DrawLow(double t, Hat hat)
+        /// <param name="up">How far above the ground she is.</param>
+        void DrawLow(double t, Hat hat, double up = 0)
         {
             var p = Sprites.Loaf;
             double wiggle = Math.Sin(t * Math.PI * 4) * 6;
-            c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) =>
+            c.Sprite(p, p.W / 2.0, p.H, 26, Ground - up, 0, 1, 1, (ref double u, ref double v) =>
                 u -= wiggle * Math.Max(0, Math.Min(1, (u - 150) / 70)) * Math.Max(0, Math.Min(1, (p.H - v) / 60)));
-            Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, 97, 45, 0, 1);
+            Wear(hat, p, p.W / 2.0, p.H, 26, Ground - up, 0, 97, 45, 0, 1);
         }
 
         /// <summary>Under her parachute she sits in her basket.</summary>
@@ -276,16 +300,18 @@ namespace TaskbarKitty
         public const int LaserY = CatH - 6;
 
         /// <summary>A picture of one of her things, as large as one of her, with the thing in the middle of the bottom edge.</summary>
-        /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten.</param>
+        /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten, or 1 for a mouse that heads left.</param>
         public uint[] Render(Thing what, int step, int scale)
         {
             if (what == Thing.Yarn) step = (step % 24 + 24) % 24;
-            var key = ((Pose)(-1 - (int)what), step, false, Hat.None, scale, 0);
+            var key = ((Pose)(-1 - (int)what), step, false, Hat.None, scale, 0, Dress.None);
             if (drawn.TryGetValue(key, out var px)) return px;
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
             const double x = W / 2.0;
             if (what == Thing.Yarn) DrawYarn(x, step * Math.PI / 12);
             else if (what == Thing.Bed) { DrawBed(false); DrawBed(true); }
+            else if (what == Thing.Box) { DrawBox(false); DrawBox(true); }
+            else if (what == Thing.Mouse) { c.Sprite(Sprites.Mouse, 48, 49, x, Ground, 0, 1.1); if (step == 1) c.Mirror(); }
             else if (what == Thing.Laser)
             {
                 foreach (var (size, alpha) in new[] { (4.5, .12), (3.2, .2), (2.2, .45), (1.5, 1.0) }) c.Line(x, LaserY, x, LaserY, size, 0xFFFF2030, alpha);
@@ -302,6 +328,13 @@ namespace TaskbarKitty
         {
             if (front) c.Sprite(Sprites.BedFront, 196, 76, W / 2.0, Ground);
             else c.Sprite(Sprites.BedBack, 196, 84, W / 2.0, Ground - 3.5);
+        }
+
+        /// <summary>The cardboard box, in two halves as well.</summary>
+        void DrawBox(bool front)
+        {
+            if (front) c.Sprite(Sprites.BoxFront, 170, 103, W / 2.0, Ground);
+            else c.Sprite(Sprites.BoxBack, 170, 96, W / 2.0, Ground - 5);
         }
 
         void DrawYarn(double x, double turn)
@@ -326,14 +359,70 @@ namespace TaskbarKitty
         /// <summary>Puts a hat on the head point (headX, headY) of a drawing that hangs from its joint at (x, y).</summary>
         void Wear(Hat hat, Part p, double jointX, double jointY, double x, double y, double turn, double headX, double headY, double tilt, double size)
         {
+            if (scarf) Wrap(p, jointX, jointY, x, y, turn, size);
             if (hat == Hat.None) return;
-            double a = turn * Math.PI / 180, dx = (headX - jointX) * size / Part.Density, dy = (headY - jointY) * size / Part.Density;
-            double hx = x + dx * Math.Cos(a) - dy * Math.Sin(a), hy = y + dx * Math.Sin(a) + dy * Math.Cos(a);
+            Place(jointX, jointY, x, y, turn, headX, headY, size, out double hx, out double hy);
             if (hat == Hat.Winter) c.Sprite(Sprites.Santa, 103, 57, hx, hy, turn + tilt, size * 1.06);
             else if (hat == Hat.Summer) c.Sprite(Sprites.Straw, 75, 70, hx, hy, turn + tilt - 4, size * .92);
             else if (hat == Hat.Witch) c.Sprite(Sprites.Witch, 75, 106, hx, hy, turn + tilt - 4, size * .92);
             else if (hat == Hat.Party) c.Sprite(Sprites.Party, 48, 117, hx, hy, turn + tilt + 6, size * .62);
+            else if (hat == Hat.Bow) c.Sprite(Sprites.Bow, 52, 44, hx, hy, turn + tilt, size * .72);
+            else if (hat == Hat.Crown) c.Sprite(Sprites.Crown, 50, 66, hx, hy, turn + tilt, size * .8);
             else c.Sprite(Sprites.Pumpkin, 60, 78, hx, hy, turn + tilt - 3, size * .8);
+        }
+
+        /// <summary>Where a point on a drawing ends up, when it hangs from its joint at (x, y).</summary>
+        static void Place(double jointX, double jointY, double x, double y, double turn, double u, double v, double size, out double px, out double py)
+        {
+            double a = turn * Math.PI / 180, dx = (u - jointX) * size / Part.Density, dy = (v - jointY) * size / Part.Density;
+            px = x + dx * Math.Cos(a) - dy * Math.Sin(a); py = y + dx * Math.Sin(a) + dy * Math.Cos(a);
+        }
+
+        /// <summary>Puts the scarf around her neck, in the drawings that show one.</summary>
+        void Wrap(Part p, double jointX, double jointY, double x, double y, double turn, double size)
+        {
+            double u, v, tilt, big;
+            if (p == Sprites.Sitting) { u = 163; v = 138; tilt = 0; big = .92; }
+            else if (p == Sprites.Petted) { u = 138; v = 122; tilt = -4; big = .92; }
+            else if (p == Sprites.Loaf) { u = 95; v = 150; tilt = 0; big = 1; }
+            else if (p == Sprites.Walking) { u = 318; v = 100; tilt = -52; big = .78; }
+            else return;                            // tucked in
+            Place(jointX, jointY, x, y, turn, u, v, size, out double nx, out double ny);
+            c.Sprite(Sprites.Scarf, 70, 36, nx, ny, turn + tilt, size * big);
+        }
+
+        // ---- umbrella ----
+
+        /// <summary>Where it stands: the foot of its pole, and the middle of its edge.</summary>
+        sealed class Stand { public double FootX, FootY, X, Brim; }
+
+        /// <returns>Null where there is no room for one, or she is indoors in her box or bed.</returns>
+        static Stand Shelter(Pose pose)
+        {
+            switch (pose)
+            {
+                case Pose.Sit: case Pose.Groom: case Pose.Happy: case Pose.Meow: case Pose.Eat: case Pose.Yawn: case Pose.Stretch: case Pose.Pant: case Pose.Type:
+                    return new Stand { FootX = 9, FootY = Ground - .6, X = 26, Brim = -3 };
+                case Pose.Walk: return new Stand { FootX = 24, FootY = 30, X = 28, Brim = 12 };
+                case Pose.Sleep: return new Stand { FootX = 7, FootY = Ground - .6, X = 26, Brim = 13 };
+                default: return null;
+            }
+        }
+
+        void DrawPole(Stand s) { c.Line(s.FootX, s.FootY, s.X, s.Brim - 10, .75, 0xFF3A2A26); c.Line(s.FootX, s.FootY, s.X, s.Brim - 10, .4, 0xFF9A7350); }
+
+        void DrawUmbrella(Stand s)
+        {
+            const double rx = 24, ry = 14;
+            c.Line(s.X, s.Brim - ry - 2, s.X, s.Brim - ry + 1, .7, 0xFF3A2A26);
+            c.Paint(s.X - rx, s.Brim - ry, s.X + rx, s.Brim, (x, y) =>
+            {
+                double u = (x - s.X) / rx, v = (y - s.Brim) / ry;
+                if (u * u + v * v > 1 || y > s.Brim - 2 * Math.Abs(Math.Cos(u * Math.PI * 2.5))) return 0;
+                double half = Math.Sqrt(Math.Max(.0001, 1 - v * v)), across = (u / half + 1) * 2.5, fold = across - Math.Floor(across);
+                double shade = .05 + .25 * Math.Max(0, u) + .2 * (1 + v) + .45 * Math.Pow(Math.Abs(fold - .5) * 2, 6);
+                return Canvas.Mix((int)Math.Floor(across) % 2 == 0 ? 0xFF3F7FA8 : 0xFF5B9CC2, 0xFF1C2E44, shade * .8);
+            });
         }
 
         // ---- extras ----

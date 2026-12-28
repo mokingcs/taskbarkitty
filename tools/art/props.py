@@ -1,4 +1,4 @@
-"""Draws src/TaskbarKitty/Cat/props.png: the special-day hats, the treat, the bed and the open mouths.
+"""Draws src/TaskbarKitty/Cat/props.png: the special-day hats, the treat, the toys, the bed, the box and the open mouths.
 Needs Pillow and numpy. Usage: python tools/art/props.py [preview.png]"""
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 Q = 8               # drawn this much larger, then shrunk
 rng = np.random.default_rng(5)
-sheet = Image.new("RGBA", (460, 480))
+sheet = Image.new("RGBA", (460, 790))
 
 
 def mask(w, h, draw):
@@ -169,7 +169,10 @@ def bubble(x, y, tail_left):
     img.paste(paper, mask=mask(w, h, lambda d: shape(d, 0)))
     if not tail_left:
         img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    font = ImageFont.truetype("ARLRDBD.TTF", 62 * Q)
+    try:
+        font = ImageFont.truetype("ARLRDBD.TTF", 62 * Q)
+    except OSError:         # the same letters under the Mac's name for them
+        font = ImageFont.truetype("Arial Rounded Bold.ttf", 62 * Q)
     ImageDraw.Draw(img).text((113 * Q, 50 * Q), "Meow", ink, font, "mm")
     small = img.resize((w, h), Image.BOX)
     sheet.paste(small, (x, y))
@@ -178,9 +181,94 @@ def bubble(x, y, tail_left):
 bubble(0, 342, True)
 bubble(230, 342, False)
 
+# --- cardboard box: the back goes behind her, the front in front of her. 340 x 96 and 340 x 104
+def card(light):
+    return lambda x, y: tint(.76, .57, .37, light + .04 * np.sin(x * .9) - .0008 * np.abs(x - 150))
+
+
+w, h = 340, 96
+back = mask(w, h, lambda d: d.polygon(S([(34, 22), (306, 22), (306, 95), (34, 95)]), fill=255))
+flap = mask(w, h, lambda d: d.polygon(S([(34, 24), (306, 24), (326, 4), (14, 4)]), fill=255))
+place(0, 480, w, h, [layer(w, h, back, lambda x, y: tint(.50, .35, .22, .95 - .004 * y), .05), layer(w, h, flap, card(1.12), .05)], (70, 44, 26))
+w, h = 340, 104
+front = mask(w, h, lambda d: d.polygon(S([(30, 4), (310, 4), (306, 102), (34, 102)]), fill=255))
+sides = mask(w, h, lambda d: (d.polygon(S([(30, 4), (2, 34), (12, 42), (36, 18)]), fill=255), d.polygon(S([(310, 4), (338, 34), (328, 42), (304, 18)]), fill=255)))
+tape = mask(w, h, lambda d: d.rectangle([152 * Q, 4 * Q, 188 * Q, 46 * Q], fill=255))
+fish = mask(w, h, lambda d: (d.ellipse([228 * Q, 56 * Q, 266 * Q, 78 * Q], outline=255, width=4 * Q), d.polygon(S([(264, 67), (282, 56), (282, 78)]), fill=255), d.ellipse([236 * Q, 62 * Q, 241 * Q, 67 * Q], fill=255)))
+place(0, 578, w, h, [
+    layer(w, h, front, card(1), .05), layer(w, h, sides, card(1.16), .05),
+    layer(w, h, tape, lambda x, y: tint(.88, .76, .56, 1.05 + 0 * x), .03),
+    layer(w, h, fish, lambda x, y: tint(.42, .27, .17, 1 + 0 * x), .03),
+], (70, 44, 26))
+
+# --- wind-up mouse, 96 x 52, facing right
+w, h = 96, 52
+tail = mask(w, h, lambda d: d.line(S(smooth([(26, 40), (14, 42), (5, 34), (7, 24), (5, 34), (14, 43)], 8)), fill=255, width=3 * Q, joint="curve"))
+body = mask(w, h, lambda d: d.polygon(S(smooth([(20, 42), (22, 26), (38, 16), (58, 17), (76, 28), (90, 40), (78, 47), (48, 48), (28, 48)])), fill=255))
+ear = mask(w, h, lambda d: d.ellipse([54 * Q, 8 * Q, 74 * Q, 29 * Q], fill=255))
+inner = mask(w, h, lambda d: d.ellipse([58 * Q, 12 * Q, 71 * Q, 26 * Q], fill=255))
+face = mask(w, h, lambda d: (d.ellipse([75 * Q, 30 * Q, 80 * Q, 35 * Q], fill=255), d.ellipse([86 * Q, 37 * Q, 92 * Q, 43 * Q], fill=255)))
+key = mask(w, h, lambda d: (d.rectangle([37 * Q, 8 * Q, 41 * Q, 20 * Q], fill=255), d.ellipse([27 * Q, 1 * Q, 39 * Q, 11 * Q], outline=255, width=3 * Q), d.ellipse([39 * Q, 1 * Q, 51 * Q, 11 * Q], outline=255, width=3 * Q)))
+place(342, 480, w, h, [
+    layer(w, h, tail, lambda x, y: tint(.80, .50, .50, 1 + 0 * x), .03),
+    layer(w, h, key, lambda x, y: tint(.92, .74, .32, 1.1 - .01 * y), .04),
+    layer(w, h, body, lambda x, y: tint(.58, .60, .66, 1.3 - .014 * y), .09),
+    layer(w, h, ear, lambda x, y: tint(.52, .54, .60, 1.2 - .01 * y), .06),
+    layer(w, h, inner, lambda x, y: tint(.90, .62, .62, 1 + 0 * x), .03),
+    layer(w, h, face, lambda x, y: tint(.16, .12, .14, 1 + 0 * x), 0),
+])
+
+# --- small keyboard, 116 x 24
+w, h = 116, 24
+base = mask(w, h, lambda d: d.rounded_rectangle([1 * Q, 4 * Q, 115 * Q, 23 * Q], 4 * Q, fill=255))
+keys = mask(w, h, lambda d: [d.rectangle([(7 + k * 10 + r * 2) * Q, (7 + r * 7) * Q, (13 + k * 10 + r * 2) * Q, (11 + r * 7) * Q], fill=255) for r in range(2) for k in range(10)])
+place(342, 534, w, h, [
+    layer(w, h, base, lambda x, y: tint(.36, .39, .47, 1.15 - .015 * y), .04),
+    layer(w, h, keys, lambda x, y: tint(.88, .89, .92, 1 + 0 * x), .03),
+])
+
+# --- scarf, 140 x 104: around her neck, one end hanging down
+w, h = 140, 104
+loop = mask(w, h, lambda d: d.polygon(S(smooth([(6, 12), (30, 24), (70, 30), (110, 24), (134, 12), (137, 28), (112, 47), (70, 54), (28, 47), (3, 28)])), fill=255))
+end = mask(w, h, lambda d: (d.polygon(S([(82, 40), (110, 36), (120, 88), (92, 93)]), fill=255), *[d.line(S([(94 + k * 6, 90), (95 + k * 6.4, 102)]), fill=255, width=3 * Q) for k in range(5)]))
+knot = mask(w, h, lambda d: d.rounded_rectangle([78 * Q, 26 * Q, 112 * Q, 56 * Q], 10 * Q, fill=255))
+
+
+def knit(along):
+    def f(x, y):
+        band = (np.floor(along(x, y) / 13) % 3 == 0)
+        light = 1.1 + .12 * np.sin(x * 1.1 + y * .5) - .003 * np.abs(x - 60)
+        return tuple(np.where(band, a, b) * light for a, b in ((.95, .22), (.90, .47), (.80, .60)))
+    return f
+
+
+place(0, 684, w, h, [
+    layer(w, h, end, knit(lambda x, y: y), .06), layer(w, h, loop, knit(lambda x, y: x), .06), layer(w, h, knot, lambda x, y: tint(.22, .47, .60, 1.12 - .006 * y), .08),
+], (22, 40, 52))
+
+# --- bow, 104 x 64, and crown, 100 x 72: for friends
+w, h = 104, 64
+wings = mask(w, h, lambda d: (d.polygon(S(smooth([(52, 32), (30, 12), (8, 6), (4, 32), (9, 57), (30, 50)])), fill=255), d.polygon(S(smooth([(52, 32), (74, 12), (96, 6), (100, 32), (95, 57), (74, 50)])), fill=255)))
+folds = mask(w, h, lambda d: [d.line(S([(52, 32), (x, y)]), fill=255, width=3 * Q) for x, y in ((22, 24), (22, 41), (82, 24), (82, 41))])
+middle = mask(w, h, lambda d: d.rounded_rectangle([40 * Q, 20 * Q, 64 * Q, 45 * Q], 8 * Q, fill=255))
+place(150, 684, w, h, [
+    layer(w, h, wings, lambda x, y: tint(.88, .36, .48, 1.2 - .009 * y), .06),
+    layer(w, h, folds, lambda x, y: tint(.62, .20, .32, 1 + 0 * x), .03),
+    layer(w, h, middle, lambda x, y: tint(.94, .46, .56, 1.2 - .01 * y), .05),
+], (84, 26, 42))
+w, h = 100, 72
+gold = mask(w, h, lambda d: (d.polygon(S([(12, 66), (4, 20), (28, 42), (50, 8), (72, 42), (96, 20), (88, 66)]), fill=255), *[d.ellipse([(x - 6) * Q, (y - 6) * Q, (x + 6) * Q, (y + 6) * Q], fill=255) for x, y in ((7, 18), (50, 8), (93, 18))]))
+rim = mask(w, h, lambda d: d.polygon(S([(11, 54), (89, 54), (87, 68), (13, 68)]), fill=255))
+gems = mask(w, h, lambda d: [d.ellipse([(x - 5) * Q, 56 * Q, (x + 5) * Q, 66 * Q], fill=255) for x in (28, 50, 72)])
+place(260, 684, w, h, [
+    layer(w, h, gold, lambda x, y: tint(.96, .76, .28, 1.2 - .5 * np.abs(x - 40) / 60), .06),
+    layer(w, h, rim, lambda x, y: tint(.86, .62, .20, 1.15 - .4 * np.abs(x - 40) / 60), .05),
+    layer(w, h, gems, lambda x, y: tint(.80, .20, .30, 1.2 - .02 * (y - 56)), .03),
+], (92, 58, 16))
+
 root = Path(__file__).resolve().parents[2]
 sheet.save(root / "src/TaskbarKitty/Cat/props.png", optimize=True)
 if len(sys.argv) > 1:
     under = Image.new("RGBA", sheet.size, (127, 178, 224, 255))
     under.alpha_composite(sheet)
-    under.resize((920, 960), Image.NEAREST).save(sys.argv[1])
+    under.resize((920, 1580), Image.NEAREST).save(sys.argv[1])

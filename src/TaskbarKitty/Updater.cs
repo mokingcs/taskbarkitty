@@ -46,6 +46,13 @@ namespace TaskbarKitty
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         }
 
+        /// <summary>Fetches an address, or throws an IOException.</summary>
+        public static byte[] Fetch(string url)
+        {
+            try { using (var web = Client()) return web.DownloadData(url); }
+            catch (WebException e) { throw new IOException(e.Message, e); }
+        }
+
         static WebClient Client()
         {
             var web = new WebClient();

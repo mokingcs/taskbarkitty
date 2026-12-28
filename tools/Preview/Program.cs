@@ -16,7 +16,7 @@ var art = new CatArt();
 void Check(bool ok, string what) { if (!ok) { Console.Error.WriteLine("FAIL: " + what); Environment.Exit(1); } Console.WriteLine("ok: " + what); }
 
 // --- art: her paws must reach the last pixel row, which sits on the taskbar's top edge
-var hats = new[] { Hat.None, Hat.Winter, Hat.Summer, Hat.Autumn, Hat.Witch, Hat.Party };
+var hats = new[] { Hat.None, Hat.Winter, Hat.Summer, Hat.Autumn, Hat.Witch, Hat.Party, Hat.Bow, Hat.Crown };
 foreach (var hat in hats)
     foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy })
         for (double t = 0; t < (pose == Pose.Sleep ? 50 : 5); t += pose == Pose.Sleep ? 0.5 : 0.05)
@@ -201,7 +201,7 @@ foreach (var (at, from, what) in new[] { (900.0, 500, "beside her"), (510.0, 500
 {
     var room = what == "on a window" ? Ledges.Build(screens, new[] { new Box { Id = 30, Left = 1300, Top = 800, Right = 1700, Bottom = 1000 } }) : flat;
     var eater = Fresh(from);
-    var snack = new Yarn(at, 700, 0, true);
+    var snack = new Yarn(at, 700, 0, Toss.Treat);
     eater.Toy = snack; eater.Nap(false, 2);
     bool ate = false;
     for (int i = 0; i < 30 * 40 && !snack.Done; i++) { snack.Update(1 / 30.0, room, 2); eater.Update(1 / 30.0, room, 2); ate |= eater.Pose == Pose.Eat; }
@@ -237,6 +237,10 @@ Check(napper.Pose == Pose.Stretch, "wakes when the bed is pulled out from under 
 napper = Sleepy(false); napper.BedX = double.NaN; Run(napper, .1, flat);
 Check(napper.Pose == Pose.Stretch, "wakes when the bed is put away");
 Check(Sleepy(true).Pose == Pose.Sleep && Sleepy(false, 900).Pose == Pose.Sleep, "sleeps on the spot when the bed is taken or out of reach");
+
+napper = Fresh(); napper.BedY = 1032;         // put away, though where it stood is still known
+napper.Nap(true, 2); Run(napper, 5, flat);
+Check(napper.Pose == Pose.Sleep && napper.X + Half == 500, "sleeps on the spot when there is no bed any more");
 
 HashSet<Pose> Seen(bool sleepy, bool hot)
 {
@@ -295,6 +299,158 @@ clockOff.Tick(1, BreakClock.Pause);
 for (int i = 0; i < 49 * 60; i++) if (clockOff.Tick(1, 0)) due++;
 Check(due == 1, "one break reminder after 50 minutes, and a pause starts the count again");
 
+// --- working, reminders, quiet hours, friendship, the box, the mouse and the weather
+var worker = Fresh();
+worker.BedX = 1200; worker.BedY = 1032; worker.Focus = true;
+Run(worker, 60, flat);
+Check(worker.Pose == Pose.Nest, "goes to bed while you focus");
+worker.Pet(); Run(worker, 1, flat);
+bool purred = worker.Pose == Pose.Happy;
+Run(worker, 30, flat);
+Check(purred && worker.Asleep, "can be petted meanwhile, and goes back to sleep");
+Run(worker, 3000, flat);
+Check(worker.Asleep, "sleeps until the time is up");
+worker.Focus = false; worker.Away = true; worker.Wake();
+Run(worker, 1, flat); bool stretched = worker.Pose == Pose.Stretch;
+Run(worker, 2.5, flat);
+Check(stretched && worker.Pose == Pose.Meow, "then stretches and meows, even when you have just walked off");
+Run(worker, 10, flat);
+Check(worker.Pose == Pose.Sleep, "and sleeps on until you are back");
+worker.Away = false; worker.Focus = true; Run(worker, 60, flat); worker.Focus = false; Run(worker, .1, flat);
+Check(worker.Pose == Pose.Stretch, "wakes when you stop early");
+
+var kept = new Dictionary<string, string>();
+string Get(string n) => kept.TryGetValue(n, out var v) ? v : "";
+void Set(string n, string v) => kept[n] = v;
+var noon = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);       // a Monday
+new FocusTimer(Get, Set).Start(25, noon);
+var again = new FocusTimer(Get, Set);
+Check(again.Running && again.MinutesLeft(noon.AddMinutes(5)) == 20 && again.Tick(noon.AddMinutes(24)) == null && again.Tick(noon.AddMinutes(25)) != null && !again.Running, "a focus timer survives a restart and ends once");
+new FocusTimer(Get, Set).Start(25, noon);
+Check(new FocusTimer(Get, Set).Tick(noon.AddHours(9)) == null && !new FocusTimer(Get, Set).Running, "and says nothing when the PC was off");
+
+const string Awkward = "tea; at 4:00, 50% & \u00e9clairs | x=y";
+var notes = new Reminders(Get, Set);
+notes.Add("later", noon.AddHours(1)); notes.Add(Awkward, noon.AddMinutes(5)); notes.Add("never", noon.AddMinutes(6));
+notes = new Reminders(Get, Set);
+Check(notes.Waiting.Count == 3 && notes.Waiting[0].What == Awkward, "reminders survive a restart, whatever is in them");
+notes.Remove(notes.Waiting[1]);
+Check(notes.Tick(noon) == null && notes.Tick(noon.AddMinutes(5)) == Awkward && notes.Tick(noon.AddMinutes(7)) == null, "each comes once, on time, unless cancelled");
+Check(notes.Tick(noon.AddHours(5))!.StartsWith("later (this was for "), "one that was missed is still said");
+
+var calmly = new QuietTimes(Get, Set) { Mode = QuietTimes.Kind.Hide, From = 22, Until = 8 };
+DateTime At(int day, int hour) => new(2026, 12, day, hour, 30, 0);
+Check(calmly.Hides(At(28, 23)) && calmly.Hides(At(29, 7)) && !calmly.Hides(At(29, 8)) && !calmly.Hides(At(28, 21)), "quiet hours run past midnight");
+calmly.Skip(At(28, 23));
+Check(!calmly.Hides(At(29, 3)) && calmly.Silent(At(29, 3)) && calmly.Hides(At(29, 22)), "calling her back lasts until the next quiet hours, and she stays silent");
+calmly.Weekdays = true;                     // the 26th was a Saturday
+Check(calmly.Hides(At(26, 3)) && !calmly.Hides(At(26, 23)) && !calmly.Hides(At(28, 3)) && calmly.Hides(At(28, 23)), "weekdays only counts from the evening it starts");
+calmly = new QuietTimes(Get, Set) { From = 9, Until = 17, Mode = QuietTimes.Kind.NoSounds };
+Check(calmly.Weekdays && calmly.Silent(At(28, 9)) && !calmly.Silent(At(28, 17)) && !calmly.Hides(At(28, 9)), "or during work, only without sound");
+calmly.Until = 9;
+Check(!calmly.Silent(At(28, 9)), "from nine until nine is never");
+
+kept.Clear();
+var book = new Diary(Get, Set);
+var monday = new DateTime(2026, 12, 28);
+for (int i = 0; i < 14; i++) book.Note(Deed.Petted, monday);
+for (int i = 0; i < 3; i++) book.Note(Deed.Ate, monday);
+for (int i = 0; i < 7300; i++) book.Tick(1, monday, true);
+Check(book.Lines(monday, monday)[0] == "Today: 14 pets, 3 treats, 2 hours asleep", "keeps a diary");
+Check(new Diary(Get, Set).Lines(monday.AddDays(1), monday).Take(2).SequenceEqual(new[] { "Today: a quiet day", "Yesterday: 14 pets, 3 treats, 2 hours asleep" }), "and turns the page at midnight");
+Check(new Diary(Get, Set).Lines(monday.AddDays(5), monday)[1] == "Still getting to know you", "yesterday is only ever the day before");
+book = new Diary(Get, Set);
+var told = new List<string>(); int days = 0;
+for (; days < 100 && book.Bond < 4; days++) for (int i = 0; i < 50; i++) { var said = book.Note(i % 2 == 0 ? Deed.Petted : Deed.Played, monday.AddDays(10 + days)); if (said != null) told.Add(said); }
+Check(days is > 15 and < 25 && told.Count == 4 && told[1].Contains("bow") && told[3].Contains("crown"), $"best friends in {days} days, however often you click");
+Check(new Diary(Get, Set).Bond == 4, "and still friends after a restart");
+
+kept.Clear();
+var pal = Fresh(300);
+pal.MouseX = 1200; pal.MouseY = 600; pal.Fondness = 4;
+Run(pal, .1, flat);
+Check(pal.Greet(), "says good morning");
+Run(pal, 12, flat);
+Check(Math.Abs(pal.X + Half - 1200) < 80, "right next to the mouse");
+int Visits(int fondness)
+{
+    int n = 0; var cat = Fresh(); cat.Fondness = fondness; cat.MouseY = 200;
+    var place = new Random(5); bool near = false;
+    for (int i = 0; i < 30 * 3600; i++)
+    {
+        if (i % 3000 == 0) cat.MouseX = place.Next(200, 1700);
+        cat.Update(1 / 30.0, flat, 2);
+        bool now = cat.Pose == Pose.Sit && Math.Abs(Math.Abs(cat.X + Half - cat.MouseX) - 72) < 1;
+        if (now && !near) n++;
+        near = now;
+    }
+    return n;
+}
+int stranger = Visits(0), friendly = Visits(4);
+Check(stranger < 2 && friendly > 5, $"a friend comes over to you ({friendly} times an hour, a stranger {stranger})");
+
+var boxed = Fresh();
+boxed.BedX = 900; boxed.BedY = 1032; boxed.BedIsBox = true;
+did.Clear();
+for (int i = 0; i < 30 * 1800; i++) { boxed.Update(1 / 30.0, flat, 2); did.Add(boxed.Pose); if (boxed.InBed && boxed.X + Half != 900) Check(false, "sits beside her box"); }
+Check(did.Contains(Pose.Boxed) && !did.Contains(Pose.Nest), "sits in her cardboard box by herself");
+boxed.Nap(true, 2); Run(boxed, 30, flat);
+Check(boxed.Pose == Pose.BoxNap, "and sleeps in it");
+boxed.BedIsBox = false; Run(boxed, .1, flat);
+Check(boxed.Pose == Pose.Stretch, "wakes when it is swapped for the basket");
+
+foreach (var (start, at) in new[] { (500.0, 900.0), (300.0, 10.0), (1600.0, 1850.0) })
+    for (int n = 0; n < 20; n++)
+    {
+        var mouser = Fresh(start); var mouse = new Yarn(at, 900, 0, Toss.Mouse);
+        mouser.Toy = mouse; mouser.Update(1 / 30.0, flat, 2);
+        double far = 0; int i = 0;
+        for (; i < 30 * 60 && !mouse.Done; i++) { mouse.Update(1 / 30.0, flat, 2); mouser.Update(1 / 30.0, flat, 2); far = Math.Max(far, Math.Abs(mouse.X - at)); if (mouse.X < 0 || mouse.X > 1816 + 2 * Half) Check(false, "the mouse left the taskbar"); }
+        if (far < 100 || i < 90 || i >= 30 * 59 || mouser.Pose != Pose.Happy) Check(false, $"the mouse from {at} ran {far:0} and lasted {i / 30} s, ending in {mouser.Pose}");
+    }
+Check(true, "chases the wind-up mouse, which gets away twice and is always caught");
+
+var pace = new TypingPace();
+bool Type(double each, double seconds) { double due = 0; for (double t = 0; t < seconds; t += 1 / 30.0) { due += each / 30; int n = (int)due; due -= n; pace.Measure(n, 1 / 30.0); } return pace.Fast; }
+Check(!Type(1.5, 20) && Type(7, 5) && Type(2.5, 5) && !Type(0, 5), "only fast typing counts, and a short breath in between is fine");
+var typist = Fresh(); typist.Typing = true; did.Clear();
+for (int i = 0; i < 30 * 120; i++) { typist.Update(1 / 30.0, flat, 2); did.Add(typist.Pose); }
+typist.Typing = false; Run(typist, 3, flat);
+Check(did.Contains(Pose.Type) && typist.Pose != Pose.Type, "paws along, and stops when you do");
+
+byte[] Sky(int code, double warm) => Encoding.UTF8.GetBytes($"{{\"current_units\":{{\"temperature_2m\":\"C\"}},\"current\":{{\"time\":\"2026-12-28T12:00\",\"temperature_2m\":{warm.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"weather_code\":{code}}}}}");
+Check(Weather.Read(Sky(61, 2.5)) == Dress.Umbrella && Weather.Read(Sky(73, -1)) == Dress.Scarf && Weather.Read(Sky(3, 4.9)) == Dress.Scarf && Weather.Read(Sky(0, 18)) == Dress.None && Weather.Read(Sky(95, 25)) == Dress.Umbrella, "an umbrella for rain, a scarf for snow and cold");
+kept.Clear();
+var asked = new List<string>(); string answer = ""; bool offline = false;
+var sky = new Weather(Get, Set, url => { lock (asked) asked.Add(url); if (offline) throw new IOException("offline"); return url.Contains("geocoding") ? Encoding.UTF8.GetBytes(answer) : Sky(61, 9); });
+string? Wait(Weather w, double each = .1) { for (int i = 0; i < 100; i++) { var said = w.Tick(each); if (said != null) return said; System.Threading.Thread.Sleep(3); } return null; }
+Check(Wait(sky) == null && asked.Count == 0, "asks nothing about the weather until she is told a place");
+answer = "{\"generationtime_ms\":0.5}"; sky.Set("Nowhere & such");
+Check(Wait(sky)!.Contains("couldn't find") && sky.Place == "" && asked[0].EndsWith("name=Nowhere%20%26%20such"), "says so when a place isn't on the map");
+answer = "{\"results\":[{\"name\":\"Ghent\",\"latitude\":51.05432,\"longitude\":3.71667,\"country\":\"Belgium\"}]}"; sky.Set("ghent");
+Check(Wait(sky) == "I'll dress for the weather in Ghent, Belgium." && Wait(sky) == null && sky.Wear == Dress.Umbrella && asked[^1].Contains("latitude=51.05&longitude=3.72"), "finds a place and looks up the weather there, roughly");
+Check(new Weather(Get, Set, _ => throw new IOException()).Place == "Ghent, Belgium", "remembers the place");
+offline = true;
+for (int i = 0; i < 40; i++) { sky.Tick(300); System.Threading.Thread.Sleep(3); }
+Check(sky.Wear == Dress.None, "puts the umbrella away after hours without news");
+sky.Set(""); asked.Clear(); offline = false; Wait(sky, 3600);
+Check(asked.Count == 0 && kept["Weather"] == "", "asks nothing any more when switched off");
+
+kept.Clear();
+var mind = new Companion(Get, Set, _ => throw new IOException());
+var her = Fresh(); her.Did = mind.Did;
+mind.Reminders.Add("tea", DateTime.UtcNow.AddMinutes(-1));
+Check(mind.Tick(.03, DateTime.Now, 0, 0, false, her, null) == "tea" && her.Pose == Pose.Meow && mind.Hats.Length == 7, "meows with a reminder");
+Run(her, 10, flat); her.Pet();
+Check(mind.Diary.Lines(DateTime.Now, DateTime.Now)[0].StartsWith("Today: 1 pet"), "writes a pet in the diary");
+kept["Friendship"] = "70"; mind = new Companion(Get, Set, _ => throw new IOException());
+Run(her, 5, flat); while (her.Pose != Pose.Sit) Run(her, .1, flat);
+var morning = DateTime.Today.AddHours(9);
+mind.Tick(.03, morning, 0, 0, false, her, null);
+bool hello = her.Pose == Pose.Meow; Run(her, 5, flat); while (her.Pose != Pose.Sit) Run(her, .1, flat);
+mind.Tick(.03, morning.AddHours(1), 0, 0, false, her, null);
+Check(hello && her.Pose == Pose.Sit && mind.Hats.Length == 8, "greets a friend once each morning");
+
 var payload = Encoding.ASCII.GetBytes("abc");
 Release Offer(string tag, string url, string digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") =>
     Release.Newer(new MemoryStream(Encoding.UTF8.GetBytes(
@@ -351,14 +507,14 @@ foreach (var (name, wav, seconds) in new[] { ("meow", Sounds.Meow(), .75), ("pur
 }
 
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
-    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow, Pose.Eat, Pose.Nest, Pose.Yawn, Pose.Pant })
+    foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy, Pose.Crouch, Pose.Stalk, Pose.Stretch, Pose.Meow, Pose.Eat, Pose.Nest, Pose.Yawn, Pose.Pant, Pose.Type, Pose.Boxed, Pose.BoxNap })
         for (double t = 0; t < 2.5; t += 0.1)
             if (!art.Render(pose, t, false, Hat.None, S, cat).Skip((H - 1) * W).Any(p => p >> 24 > 100))
                 Check(false, $"{CatArt.Cats[cat]} {pose} floats at t={t:0.00}");
 Check(true, "every cat keeps its paws on the taskbar");
 
 // the moves, one row per cat, for looking at
-var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Eat, 0.1), (Pose.Eat, 2.1), (Pose.Parachute, 1.0), (Pose.Nest, 1.0), (Pose.Nest, 10.0), (Pose.Yawn, 1.2), (Pose.Pant, .1) };
+var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Eat, 0.1), (Pose.Eat, 2.1), (Pose.Parachute, 1.0), (Pose.Nest, 1.0), (Pose.Nest, 10.0), (Pose.Yawn, 1.2), (Pose.Pant, .1), (Pose.Type, .1), (Pose.Type, .35), (Pose.Boxed, 1.0), (Pose.BoxNap, 10.0) };
 var extra = new uint[tricks.Length * W * CatArt.Cats.Length * H];
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     for (int i = 0; i < tricks.Length; i++)
@@ -370,8 +526,20 @@ for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     }
 File.WriteAllBytes(Path.Combine(outDir, "tricks.png"), Png(extra, tricks.Length * W, CatArt.Cats.Length * H));
 
+// dressed for the weather
+var outside = new[] { (Pose.Sit, 1.0), (Pose.Walk, .15), (Pose.Groom, .2), (Pose.Happy, .6), (Pose.Meow, .5), (Pose.Sleep, 1.0), (Pose.Sleep, 10.0), (Pose.Stalk, .3), (Pose.Leap, .1), (Pose.Climb, .1), (Pose.Held, .3), (Pose.Type, .1), (Pose.Parachute, 1.0), (Pose.Boxed, 1.0) };
+var wardrobe = new[] { (Dress.Umbrella, Hat.None), (Dress.Umbrella, Hat.Witch), (Dress.Scarf, Hat.None), (Dress.Scarf, Hat.Winter) };
+var rail = new uint[outside.Length * W * wardrobe.Length * H];
+for (int row = 0; row < wardrobe.Length; row++)
+    for (int i = 0; i < outside.Length; i++)
+    {
+        var img = art.Render(outside[i].Item1, outside[i].Item2, i == 1 && row % 2 == 1, wardrobe[row].Item2, S, 0, wardrobe[row].Item1);
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) rail[(row * H + y) * outside.Length * W + i * W + x] = OnTop(img[y * W + x], 0xFF7FB2E0);
+    }
+File.WriteAllBytes(Path.Combine(outDir, "weather.png"), Png(rail, outside.Length * W, wardrobe.Length * H));
+
 // her things, larger
-var things = new[] { (Thing.Yarn, 0), (Thing.Yarn, 6), (Thing.Treat, 0), (Thing.Treat, 1), (Thing.Treat, 2), (Thing.Laser, 0), (Thing.Bed, 0) };
+var things = new[] { (Thing.Yarn, 0), (Thing.Yarn, 6), (Thing.Treat, 0), (Thing.Treat, 1), (Thing.Treat, 2), (Thing.Laser, 0), (Thing.Bed, 0), (Thing.Mouse, 0), (Thing.Mouse, 1), (Thing.Box, 0) };
 var shelf = new uint[things.Length * W * 2 * H * 2];
 for (int i = 0; i < things.Length; i++)
 {

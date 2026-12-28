@@ -59,6 +59,18 @@ namespace TaskbarKitty
             finally { Clear(Workshop); }
         }
 
+        /// <summary>Fetches an address, or throws an IOException.</summary>
+        public static byte[] Fetch(string url)
+        {
+            string file = Path.GetTempFileName();
+            try
+            {
+                if (!Tool("/usr/bin/curl", "-fsSL", "--proto", "=https", "--max-time", "30", "-A", "TaskbarKitty", "-o", file, url)) throw new IOException("no answer");
+                return File.ReadAllBytes(file);
+            }
+            finally { File.Delete(file); }
+        }
+
         static bool Install(string zip, Version current)
         {
             string unpacked = Path.Combine(Workshop, "new");

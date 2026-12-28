@@ -22,6 +22,7 @@ namespace TaskbarKitty
         public Cat(bool second)
         {
             Second = second;
+            Brain.Did = KittyApp.Mind.Did;
             Name = Settings.Get(second ? "SecondName" : "Name");
             Window.Down = () => { pressed = true; pressedAt = last = Mac.Mouse(); };
             Window.Up = Release;
@@ -79,6 +80,7 @@ namespace TaskbarKitty
         static readonly BreakClock breakClock = new BreakClock();
         static readonly Workload work = new Workload();
         static DateTime born, hiddenUntil;
+        public static readonly Companion Mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch);
         static int hat, size, look;
         static bool stay, pounce, sounds, breaks, naming, autoUpdate;
         static double nextUpdateCheck = 30;
@@ -89,7 +91,7 @@ namespace TaskbarKitty
         static Yarn toy;
         static Mac.Overlay toyWindow, dot, bed;
         static double laserLeft, bedX, bedY, bedGrip;
-        static bool bedOut, bedHeld, lowBattery;
+        static bool bedOut, bedHeld, lowBattery, box;
 
         static List<Display> displays;
         static List<Box> windows = new List<Box>();
@@ -98,7 +100,7 @@ namespace TaskbarKitty
 
         /// <summary>Points per cat unit. The pictures are drawn sharper than that on a Retina screen.</summary>
         public static int Scale { get { return size + 1; } }
-        static bool SentAway { get { return hiddenUntil > DateTime.Now; } }
+        static bool SentAway { get { return hiddenUntil > DateTime.Now || !Testing && Mind.Quiet.Hides(DateTime.Now); } }
 
         static void Main(string[] args)
         {
@@ -125,8 +127,9 @@ namespace TaskbarKitty
         {
             born = Settings.Born;
             hiddenUntil = long.TryParse(Settings.Get("HiddenUntil"), out long t) && t > 0 && t < DateTime.MaxValue.Ticks ? new DateTime(t) : DateTime.MinValue;
-            hat = Settings.Number("Hat", 0, 6); size = Settings.Number("Size", 1, 2);
+            hat = Settings.Number("Hat", 0, 8); size = Settings.Number("Size", 1, 2);
             look = Math.Max(0, Array.IndexOf(CatArt.Cats, Settings.Get("Cat")));
+            box = Settings.On("Box");
             stay = Settings.On("StayOnTaskbar"); pounce = Settings.On("Pounce", true); sounds = Settings.On("Sounds"); breaks = Settings.On("BreakReminder"); autoUpdate = Settings.On("AutoUpdate", true);
         }
 
@@ -192,18 +195,19 @@ namespace TaskbarKitty
             brain.LaserX = laserLeft > 0 ? mouse.X : double.NaN;
             brain.BedX = bedOut ? bedX : double.NaN; brain.BedY = bedY;
             brain.Friend = friend?.Brain;
-            brain.BedTaken = friend != null && friend.Brain.Pose == Pose.Nest;
+            brain.BedTaken = friend != null && friend.Brain.InBed;
+            brain.BedIsBox = box;
             brain.Sleepy = lowBattery || DateTime.Now.Hour < 5;
             brain.Hot = work.Hot;
             brain.Update(dt, ledges, Scale);
 
             var d = On(cat.Middle, brain.Feet - 1);
             bool hide = SentAway || !cat.Dragging && FullscreenOn(d);
-            cat.Speak(sounds && !hide);
+            cat.Speak(sounds && !hide && !Mind.Quiet.Silent(DateTime.Now));
             if (hide) { cat.Window.Hide(); return; }
             Hat wear = hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1);
             int sharp = Scale * d.Sharpness;
-            Show(cat.Window, art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, sharp, cat.Second ? (look + 1) % CatArt.Cats.Length : look), sharp, cat.Middle, brain.Feet);
+            Show(cat.Window, art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, sharp, cat.Second ? (look + 1) % CatArt.Cats.Length : look, Mind.Weather.Wear), sharp, cat.Middle, brain.Feet);
             if (!cat.Dragging) cat.Window.CatchClicks(mouse);
         }
 
@@ -223,8 +227,8 @@ namespace TaskbarKitty
                 double half = CatArt.W * Scale / 2.0;
                 bedX = Math.Max(d.Left + half, Math.Min(d.Right - half, bedX)); bedY = (int)d.Floor;
                 // While she lies in it, the bed is part of her own picture.
-                if (SentAway || FullscreenOn(d) || cats.Any(c => c.Brain.Pose == Pose.Nest)) bed.Hide();
-                else { Show(bed, art.Render(Thing.Bed, 0, Scale * d.Sharpness), Scale * d.Sharpness, bedX, bedY); if (!bedHeld) bed.CatchClicks(mouse); }
+                if (SentAway || FullscreenOn(d) || cats.Any(c => c.Brain.InBed)) bed.Hide();
+                else { Show(bed, art.Render(box ? Thing.Box : Thing.Bed, 0, Scale * d.Sharpness), Scale * d.Sharpness, bedX, bedY); if (!bedHeld) bed.CatchClicks(mouse); }
             }
 
             if (toy != null)
@@ -233,7 +237,7 @@ namespace TaskbarKitty
                 var d = On(toy.X, toy.Y - 1);
                 if (toy.Done) { toy = null; toyWindow.Hide(); }
                 else if (SentAway || FullscreenOn(d) || toy.Food && cats.Any(c => c.Brain.Pose == Pose.Eat)) toyWindow.Hide();
-                else Show(toyWindow, toy.Food ? art.Render(Thing.Treat, toy.Bites, Scale * d.Sharpness) : art.Render(Thing.Yarn, (int)(toy.X / Scale / 1.5), Scale * d.Sharpness), Scale * d.Sharpness, toy.X, toy.Y);
+                else Show(toyWindow, toy.Food ? art.Render(Thing.Treat, toy.Bites, Scale * d.Sharpness) : toy.Runs ? art.Render(Thing.Mouse, toy.FaceLeft ? 1 : 0, Scale * d.Sharpness) : art.Render(Thing.Yarn, (int)(toy.X / Scale / 1.5), Scale * d.Sharpness), Scale * d.Sharpness, toy.X, toy.Y);
             }
 
             if (laserLeft > 0)
@@ -245,6 +249,10 @@ namespace TaskbarKitty
                 else Show(dot, art.Render(Thing.Laser, 0, sharp), sharp, mouse.X, mouse.Y + (CatArt.CatH - CatArt.LaserY) * Scale);
             }
 
+            string said = Mind.Tick(dt, DateTime.Now, Testing ? 0 : Mac.KeyPresses(), Testing ? 99 : idle, SentAway || !cats[0].Window.Visible, cats[0].Brain, cats.Count > 1 ? cats[1].Brain : null);
+            if (said != null) Say(said);
+
+            if (Mind.Focus.Running) breakClock.Reset();             // that already ends with a break
             if (breakClock.Tick(dt, idle) && breaks && !SentAway)
             {
                 cats[0].Brain.Meow(6);
@@ -290,16 +298,18 @@ namespace TaskbarKitty
             Updater.StartAgain();
         }
 
-        static void Throw(bool food)
+        static void Throw(Toss what)
         {
             var at = Mac.Mouse();
-            toy = new Yarn(at.X, at.Y - 20 * Scale, food ? 0 : (at.X > cats[0].Brain.X ? 1 : -1) * 90 * Scale, food);
+            toy = new Yarn(at.X, at.Y - 20 * Scale, what == Toss.Treat ? 0 : (at.X > cats[0].Brain.X ? 1 : -1) * 90 * Scale, what);
+            if (what != Toss.Treat) Mind.Did(Deed.Played);
             if (toyWindow == null) toyWindow = new Mac.Overlay(false);
         }
 
         static void StartLaser()
         {
             laserLeft = 30;
+            Mind.Did(Deed.Played);
             if (dot == null) dot = new Mac.Overlay(false);
         }
 
@@ -315,9 +325,20 @@ namespace TaskbarKitty
             Settings.Set("Bed", (int)x + "," + (int)y);
         }
 
+        static void Furnish(bool cardboard, Cat cat)
+        {
+            bool same = bedOut && box == cardboard;
+            box = cardboard; Settings.Set("Box", box);
+            if (same) TakeBed(); else if (!bedOut) PutBed(cat.Middle, cat.Brain.Feet);
+        }
+
         static void TakeBed() { bedOut = false; bed.Hide(); Settings.Set("Bed", ""); }
 
-        static void HideUntil(DateTime when) { hiddenUntil = when; Settings.Set("HiddenUntil", when.Ticks.ToString()); }
+        static void HideUntil(DateTime when)
+        {
+            hiddenUntil = when; Settings.Set("HiddenUntil", when.Ticks.ToString());
+            if (when <= DateTime.Now) Mind.Quiet.Skip(DateTime.Now);        // called back during quiet hours
+        }
 
         static void Say(string text)
         {
@@ -350,13 +371,31 @@ namespace TaskbarKitty
 
         static void Rename(Cat cat)
         {
-            if (naming) return;
-            naming = true;
-            string name = Mac.AskName(cat.Name);
-            naming = false;
+            string name = Question("What is she called?", cat.Name, 20);
             if (name == null) return;
             cat.Name = name;
             Settings.Set(cat.Second ? "SecondName" : "Name", name);
+        }
+
+        static string Question(string question, string now, int longest)
+        {
+            if (naming) return null;
+            naming = true;
+            string answer = Mac.Ask(question, now, longest);
+            naming = false;
+            return answer;
+        }
+
+        static void AskReminder(int minutes)
+        {
+            string what = Question("What should she remind you of?", "", 100);
+            if (what != null) Mind.Reminders.Add(what, DateTime.UtcNow.AddMinutes(minutes));
+        }
+
+        static void AskPlace()
+        {
+            string place = Question("Which town are you in? It is sent to open-meteo.com. Leave it empty to stop.", Mind.Weather.Place, 60);
+            if (place != null && place != Mind.Weather.Place) Mind.Weather.Set(place);
         }
 
         // ---- menu: the same as on Windows ----
@@ -366,9 +405,10 @@ namespace TaskbarKitty
             LookForCats();
             var brain = cat.Brain;
             menu.Add("Pet " + (cat.Name == "" ? "her" : cat.Name), brain.Pet);
-            menu.Add("Give a treat", () => Throw(true));
+            menu.Add("Give a treat", () => Throw(Toss.Treat));
             var play = menu.Group("Play");
-            play.Add("Throw yarn", () => Throw(false));
+            play.Add("Throw yarn", () => Throw(Toss.Yarn));
+            play.Add("Wind-up mouse", () => Throw(Toss.Mouse));
             play.Add("Laser pointer", StartLaser);
             play.Add("Go for a walk", () =>
             {
@@ -379,6 +419,13 @@ namespace TaskbarKitty
             var nap = menu.Group("Nap");
             nap.Add("Short nap", () => brain.Nap(false, Scale));
             nap.Add("Long nap", () => brain.Nap(true, Scale));
+            var focus = menu.Group("Focus");
+            foreach (int m in new[] { 25, 50 }) focus.Add(m + " minutes", () => Mind.Focus.Start(m, DateTime.UtcNow));
+            if (Mind.Focus.Running) focus.Add("Stop (" + Mind.Focus.MinutesLeft(DateTime.UtcNow) + " min left)", Mind.Focus.Stop);
+            var remind = menu.Group("Remind me");
+            foreach (int m in new[] { 5, 10, 20, 30, 60, 120 }) remind.Add(m < 60 ? "In " + m + " minutes…" : m == 60 ? "In an hour…" : "In " + m / 60 + " hours…", () => AskReminder(m));
+            if (Mind.Reminders.Waiting.Count > 0) remind.Line();
+            foreach (var item in Mind.Reminders.Waiting) remind.Add(Companion.Title(item), () => Mind.Reminders.Remove(item));
             menu.Line();
 
             var looks = menu.Group("Looks");
@@ -386,10 +433,13 @@ namespace TaskbarKitty
             for (int i = 0; i < CatArt.Cats.Length; i++) { int n = i; which.Add(CatArt.Cats[i], () => { look = n; Settings.Set("Cat", CatArt.Cats[n]); }, i == look); }
             which.Line();
             which.Add("Open cats folder", OpenCatsFolder);
-            Choices(looks.Group("Hat"), new[] { "By season", "No hat", "Winter", "Summer", "Autumn", "Witch", "Party" }, hat, i => { hat = i; Settings.Set("Hat", i.ToString()); });
+            Choices(looks.Group("Hat"), Mind.Hats, hat, i => { hat = i; Settings.Set("Hat", i.ToString()); });
             Choices(looks.Group("Size"), new[] { "Small", "Normal", "Big" }, size, i => { size = i; Settings.Set("Size", i.ToString()); });
             looks.Line();
+            looks.Add(Mind.Weather.Place == "" ? "Dress for the weather…" : "Weather in " + Mind.Weather.Place + "…", AskPlace);
             looks.Add("Name her…", () => Rename(cat));
+            var diary = menu.Group("Diary");
+            foreach (string line in Mind.Diary.Lines(DateTime.Now, born)) diary.Note(line);
 
             var set = menu.Group("Settings");
             set.Add("Second cat", () =>
@@ -397,12 +447,21 @@ namespace TaskbarKitty
                 Settings.Set("SecondCat", cats.Count == 1);
                 if (cats.Count == 1) Invite(); else { cats[1].Window.Close(); cats.RemoveAt(1); }
             }, cats.Count > 1);
-            set.Add("Bed", () => { if (bedOut) TakeBed(); else PutBed(cat.Middle, brain.Feet); }, bedOut);
+            set.Add("Bed", () => Furnish(false, cat), bedOut && !box);
+            set.Add("Cardboard box", () => Furnish(true, cat), bedOut && box);
             set.Line();
             Toggle(set, "Stay on the Dock", "StayOnTaskbar", stay, on => stay = on);
             Toggle(set, "Pounce on the mouse", "Pounce", pounce, on => pounce = on);
+            set.Add("Paw along when I type", () => Mind.Paws = !Mind.Paws, Mind.Paws);
             Toggle(set, "Sounds", "Sounds", sounds, on => sounds = on);
             Toggle(set, "Break reminder", "BreakReminder", breaks, on => breaks = on);
+            var quiet = set.Group("Quiet times");
+            Choices(quiet, new[] { "Off", "Make no sound", "Hide" }, (int)Mind.Quiet.Mode, i => Mind.Quiet.Mode = (QuietTimes.Kind)i);
+            quiet.Line();
+            var hours = Enumerable.Range(0, 24).Select(h => h.ToString("00") + ":00").ToArray();
+            Choices(quiet.Group("From"), hours, Mind.Quiet.From, i => Mind.Quiet.From = i);
+            Choices(quiet.Group("Until"), hours, Mind.Quiet.Until, i => Mind.Quiet.Until = i);
+            quiet.Add("Only on weekdays", () => Mind.Quiet.Weekdays = !Mind.Quiet.Weekdays, Mind.Quiet.Weekdays);
             set.Line();
             Toggle(set, "Update automatically", "AutoUpdate", autoUpdate, on => autoUpdate = on);
             set.Add("Open at login", () =>
@@ -450,7 +509,7 @@ namespace TaskbarKitty
             Mac.ProcessorTime(out _, out double ran);
             Check(ran > 0 && Mac.IdleSeconds() >= 0, "reads the processor and idle time");
 
-            toy = new Yarn(cats[0].Middle - 200, brain.Feet - 200, 0, true); toyWindow = new Mac.Overlay(false);
+            toy = new Yarn(cats[0].Middle - 200, brain.Feet - 200, 0, Toss.Treat); toyWindow = new Mac.Overlay(false);
             foreach (int i in Until(40, () => brain.Pose == Pose.Eat)) yield return i;
             Check(brain.Pose == Pose.Eat, "eats a treat");
             foreach (int i in Until(6, () => brain.Pose == Pose.Happy && toy == null)) yield return i;
@@ -474,7 +533,24 @@ namespace TaskbarKitty
             cats[1].Brain.Meow(8);
             foreach (int i in Until(4, () => false)) yield return i;            // time for a picture of the screen
             Check(cats[1].Window.Visible, "has a friend");
+            foreach (var c in cats) c.Brain.Pet();
+            box = true; brain.Nap(true, Scale);
+            foreach (int i in Until(20, () => brain.Pose == Pose.BoxNap)) yield return i;
+            Check(brain.Pose == Pose.BoxNap, "sleeps in a cardboard box");
             TakeBed();
+            box = false;
+
+            toy = new Yarn(cats[0].Middle - 150, brain.Feet - 100, 0, Toss.Mouse);
+            bool ran2 = false;
+            foreach (int i in Until(60, () => toy == null)) { ran2 |= toyWindow.Visible; yield return i; }
+            Check(ran2 && toy == null, "chases the wind-up mouse");
+
+            Mind.Focus.Start(25, DateTime.UtcNow);
+            foreach (int i in Until(15, () => brain.Asleep)) yield return i;
+            Check(brain.Asleep, "sleeps while you focus");
+            Mind.Focus.Stop();
+            foreach (int i in Until(2, () => !brain.Asleep)) yield return i;
+            Check(!brain.Asleep, "wakes when you stop");
 
             Mac.Play(Sounds.Meow());
             Mac.TestMenu(m => FillMenu(m, cats[0]));

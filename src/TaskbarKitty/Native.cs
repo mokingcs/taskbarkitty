@@ -69,6 +69,26 @@ namespace TaskbarKitty
             return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Tick) / 1000.0 : 0;
         }
 
+        static uint lastInput;
+        static Point lastMouse;
+        static bool halfway;
+
+        /// <summary>
+        /// How many keys were pressed since last time, more or less. Windows only tells when something last happened, so this counts the
+        /// times that wasn't the mouse moving or clicking, and never learns which key it was. Turning the wheel counts too.
+        /// </summary>
+        public static int KeyPresses()
+        {
+            var info = new LASTINPUT { Size = Marshal.SizeOf(typeof(LASTINPUT)) };
+            var mouse = Cursor.Position;
+            if (!GetLastInputInfo(ref info)) return 0;
+            bool key = info.Tick != lastInput && mouse == lastMouse && Control.MouseButtons == MouseButtons.None;
+            lastInput = info.Tick; lastMouse = mouse;
+            if (!key) return 0;
+            halfway = !halfway;                 // a key goes down and comes up again
+            return halfway ? 0 : 1;
+        }
+
         [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
         /// <summary>How long the processors have been idle, and how long they have been running at all.</summary>
