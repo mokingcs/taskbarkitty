@@ -111,9 +111,11 @@ namespace TaskbarKitty
         readonly HashSet<string> had = new HashSet<string>();
         readonly List<string> gifts = new List<string>();                   // on their way
         Task<Answer> asking;
+        internal Task Asking { get { return asking; } }                     // for the tests
         string link = "", sentCard = "", sentTimer = "";
         double next, waiting = -1;
-        bool visitors, tooOld, wasAway;
+        DateTime ticked;
+        bool visitors, tooOld, wasAway, stale;
 
         sealed class Answer { public string Problem; public string[] Lines; public List<string> Got, Gifts; }
 
@@ -189,8 +191,10 @@ namespace TaskbarKitty
             if (!On) return null;
             next -= dt;
             // Gifts wait at the server until you are here: you may be at another PC, and get them there.
-            if (away) { foreach (var g in Gifts) had.Remove(g.Id); Gifts.Clear(); } else if (wasAway) next = Math.Min(next, .5);
-            wasAway = away;
+            bool slept = (now - ticked).Duration() > TimeSpan.FromMinutes(1); ticked = now;
+            if (away || slept) { foreach (var g in Gifts) had.Remove(g.Id); Gifts.Clear(); } else if (wasAway) next = Math.Min(next, .5);
+            wasAway = away || slept;
+            stale |= away || slept;                  // what was asked before you came back may have reached you elsewhere since
             if (asking != null)
             {
                 if (!asking.IsCompleted) return null;
@@ -207,9 +211,9 @@ namespace TaskbarKitty
                 }
                 foreach (string id in a.Got) got.Remove(id);
                 foreach (string g in a.Gifts) gifts.Remove(g);
-                Read(a.Lines, away);
+                Read(a.Lines, stale);
                 Open = true; Trouble = null; tooOld = false;
-                next = got.Count + gifts.Count > 0 ? 0 : Watched ? Watching : away && (mine == null || mine.Ended) ? Seldom : Often;
+                next = got.Count + gifts.Count > 0 || stale && !away ? 0 : Watched ? Watching : away && (mine == null || mine.Ended) ? Seldom : Often;
                 if (Friends.Count == 0 || get("RoomTold") == "1") return null;
                 set("RoomTold", "1");
                 return "You share your server with " + Names(Friends) + ". You can now see each other's cat, subject and study time, but never what you typed as a goal. Look under Friends.";
@@ -218,6 +222,7 @@ namespace TaskbarKitty
             if (card != sentCard || timer != sentTimer) next = Math.Min(next, 1);
             if (Watched) next = Math.Min(next, Watching);
             if (next > 0) return null;
+            stale = away;
             next = Often; sentCard = card; sentTimer = timer;
             var letter = new StringBuilder(Hello).Append(' ').Append(Records.Day(Study.DayOf(now))).Append("\ncard=").Append(card).Append('\n');
             if (mine != null) letter.Append("timer=").Append(mine).Append('\n');

@@ -524,7 +524,7 @@ byte[] Post(string url, string key, byte[] letter)
     return mood == "login" ? Encoding.ASCII.GetBytes("<html>") : answer;
 }
 string link = "https://cat.example.com/#" + new string('k', 40);
-string? Synced(Companion who) { string? said = null; for (int i = 0; i < 100; i++) { var s = who.Sync.Tick(10, local); if (s != null) said = s; System.Threading.Thread.Sleep(1); } return said; }
+string? Synced(Companion who) { string? said = null; for (int i = 0; i < 100; i++) { var s = who.Sync.Tick(10, local); if (s != null) said = s; who.Sync.Asking?.Wait(); } return said; }
 me = Person(mine, Path.Combine(folder, "a.txt"), Post);
 Check(me.Study.Fish == 2 && me.Collection.Counts.Sum() == 2, "the journal survives a restart");
 Synced(me);
@@ -581,6 +581,7 @@ Directory.Delete(folder, true);
     var people = new People(house);
     var rooms = new Rooms(house, people);
     string sam = people.Add("sam"), alex = people.Add("alex");
+    var gate = new System.Threading.ManualResetEventSlim(true);        // closed: answers from the room are held up
     var unplugged = new HashSet<string>(); bool ancient = false;
     Func<string, string, byte[], byte[]> Line(string pc) => (url, key, letter) =>
     {
@@ -588,7 +589,8 @@ Directory.Delete(folder, true);
         string who = people.NameOf(key) ?? throw new IOException("it doesn't know this link");
         if (url.EndsWith("/v1/sync")) return people.StoreOf(who).Answer(letter);
         if (ancient) throw new IOException(Room.NothingThere);
-        return rooms.Answer(who, letter, local.ToUniversalTime());
+        var answer = rooms.Answer(who, letter, local.ToUniversalTime());
+        gate.Wait(); return answer;
     };
     var memory = new Dictionary<string, Dictionary<string, string>>();
     var heard = new Dictionary<Companion, List<string>>();
@@ -607,8 +609,11 @@ Directory.Delete(folder, true);
         for (int i = 0; i < minutes * 12; i++)
         {
             local = local.AddSeconds(5);
-            foreach (var c in on) { var said = c.Tick(5, local, 0, sitting, false, idler, null); if (said != null) heard[c].Add(said); }
-            System.Threading.Thread.Sleep(2);
+            foreach (var c in on)
+            {
+                var said = c.Tick(5, local, 0, sitting, false, idler, null); if (said != null) heard[c].Add(said);
+                if (gate.IsSet) { c.Room.Asking?.Wait(); c.Sync.Asking?.Wait(); }           // however slow this machine is
+            }
         }
     }
     DateTime Utc() => local.ToUniversalTime();
@@ -671,6 +676,14 @@ Directory.Delete(folder, true);
     Check(heard[a].Count(s => s.Contains("Alex sent a treat!")) == 1, "then your cat gets it");
     b.Present = null; heard[b].Clear(); Live(2, a, b, friend);
     Check(!heard[b].Any(s => s.Contains("treat")), "only once");
+    Live(11, a, b, friend); friend.Room.Give("sam", false); Live(1, friend);
+    heard[a].Clear(); heard[b].Clear(); a.Present = b.Present = null;
+    sitting = 300; Live(1, b); gate.Reset(); Live(2, b); System.Threading.Thread.Sleep(300);      // b has asked, and nobody is there
+    var held = b.Room.Asking; Check(held != null && !held.IsCompleted, "an answer is held up");
+    sitting = 0; local = local.AddSeconds(5); gate.Set(); Live(2, a); held.Wait();
+    b.Present = null; Live(3, b, a);
+    Check(heard[a].Count(s => s.Contains("treat")) == 1 && !heard[b].Any(s => s.Contains("treat")), "and an old answer brings nothing you had already");
+    a.Present = null;
     friend.Room.Give("sam", true); Live(1, a, friend);
     Check(heard[a].Any(s => s.Contains("Alex wonders if you feel like studying.")) && idler.Pose == Pose.Meow, "a nudge is a meow");
     heard[a].Clear(); friend.Room.Give("sam", true); Live(30, a, friend); friend.Room.Give("sam", true); Live(1, a, friend);
@@ -784,7 +797,8 @@ Check(new Weather(Get, Set, _ => throw new IOException()).Place == "Ghent, Belgi
 offline = true;
 for (int i = 0; i < 40; i++) { sky.Tick(300); System.Threading.Thread.Sleep(3); }
 Check(sky.Wear == Dress.None, "puts the umbrella away after hours without news");
-sky.Set(""); asked.Clear(); offline = false; Wait(sky, 3600);
+sky.Set(""); offline = false; Wait(sky); lock (asked) asked.Clear();          // one may still have been on its way
+Wait(sky, 3600);
 Check(asked.Count == 0 && kept["Weather"] == "", "asks nothing any more when switched off");
 
 kept.Clear();

@@ -52,6 +52,7 @@ namespace TaskbarKitty
         int seen;
         bool greet;
         Task<Answer> asking;
+        internal Task Asking { get { return asking; } }         // for the tests
         Dictionary<string, string> sent;
 
         sealed class Answer { public string Store, Problem; public long Revision; public List<KeyValuePair<string, string>> News; }

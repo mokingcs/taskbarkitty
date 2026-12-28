@@ -1,8 +1,20 @@
 # Taskbar Kitty
 
-A little tabby cat that lives on your Windows 11 taskbar, climbs on your windows and studies with you.
+A little tabby cat that lives on your Windows 11 taskbar or your Mac's Dock, climbs on your windows and studies with you, and with your friends.
 
 ![Every pose with every hat](docs/poses.png)
+
+## New in 1.5.0
+
+- **A window of his own.** Right-click him and choose **Open Taskbar Kitty** for timers, stats, finds, looks and settings. The menu is short now.
+- **Subjects**, each with a stopwatch or a countdown, and what you studied by day, week and month.
+- **[Friends](#friends).** See who is studying, share a leaderboard, and send treats and nudges. Their cats come to sleep on your taskbar.
+- **One timer on all your PCs.** Start it on one and stop it on another.
+- **Four more coats**, a slider for the size, and male or female.
+
+Versions 1.1.0 and newer on Windows, and 1.3.0 and newer on a Mac, [update by themselves](#updates) and keep everything you had. If you run a [server](#your-own-server), update that by hand, and first. From then on everybody with a link to it sees each other's cat, subject and study time.
+
+![The Friends page, with who is studying and the leaderboard](docs/friends.png)
 
 ## Install
 
@@ -45,6 +57,8 @@ The sounds are of [real cats](src/TaskbarKitty/Cat/sounds/README.txt), with than
 
 ## Studying
 
+![The Timer page, with a subject running](docs/timer.png)
+
 Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. Say what you want to finish if you like. The cat sleeps meanwhile. Press play next to another subject to go straight on with that one.
 
 When you stop, or the time is up:
@@ -67,7 +81,7 @@ With a [server](#your-own-server) you can study together. Paste your link under 
 
 **Send a treat** and their cat gets it in the next break. **Nudge** somebody who isn't studying, once an hour at most, and their cat meows at them.
 
-They see the same of you: your name on the server, your cat's name and looks, your subject and your study time. What you want to finish is never shown to anybody. Of a cat you drew yourself, they see the tabby.
+They see the same of you: your name on the server, your cat's name and looks, your subject and your study time. What you want to finish is not shown to them. Of a cat you drew yourself, they see the tabby.
 
 ## Your own server
 
@@ -86,7 +100,7 @@ docker compose exec kitty dotnet TaskbarKitty.Server.dll add sam
 The last line makes a link for one person. On each PC, paste it under **Friends**. **Settings** > **Your server** then shows when he last synced. He works without the server too, and catches up when it is back.
 
 - The link works like a password: whoever has it can read and add to your progress. `add sam` again makes a new link and stops the old one, `remove sam` only stops it, and `list` shows who there is.
-- Everyone with a link sees each other under [Friends](#friends): make one only for people who should. For separate groups, run a server for each. Nobody can see what anybody else wants to finish.
+- Everyone with a link sees each other under [Friends](#friends): make one only for people who should. For separate groups, run a server for each. The app shows nobody what somebody else wants to finish, but whoever runs the server can read its files.
 - Plain `http://` is only accepted for a server at home or on Tailscale. To reach it from anywhere else, use Tailscale, or put a reverse proxy with `https://` in front of it. Don't open port 8080 to the internet.
 - Everything is in the volume `kittysync_kitty`: `people.txt` and two small text files for each person. Stop the server before you put back a backup. If the volume is lost, the PCs fill a new server again once they have a new link.
 - To update: `git pull`, then `docker compose up -d --build`. Update the server before the cats: they still sync with an older one, but have no friends and no shared timer until then.
