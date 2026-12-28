@@ -151,6 +151,11 @@ namespace TaskbarKitty
             string wrong = await OpenWindow();
             if (wrong != null) return wrong;
             if (!await Until(() => window.Panel.Ready)) return "the page never got ready";
+            window.Close();
+            if (AppOpen) return "the window didn't close";
+            wrong = await OpenWindow();
+            if (wrong != null) return "it didn't open again: " + wrong;
+            if (!await Until(() => window != null && window.Panel.Ready)) return "the page never got ready again";
             window.Run(Panel.Visit);
             if (!await Until(() => window.Panel.Said != null)) return "the page doesn't answer";
             if (window.Panel.Said != "visited") return window.Panel.Said;
