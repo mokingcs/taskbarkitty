@@ -14,7 +14,7 @@ There is nothing else to install. She doesn't need admin rights.
 
 ## On a Mac
 
-The Mac version is new and has only been tested on GitHub's Macs. It needs macOS 12 or later, on an Apple or Intel processor.
+It needs macOS 12 or later, on an Apple or Intel processor.
 
 1. Unzip `TaskbarKitty-mac.zip` and move **Taskbar Kitty** to Applications.
 2. Open it. macOS stops it the first time because the app isn't signed: go to **System Settings** > **Privacy & Security** and choose **Open Anyway**.
