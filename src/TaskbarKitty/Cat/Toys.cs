@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace TaskbarKitty
 {
     /// <summary>What was thrown for her.</summary>
-    public enum Toss { Yarn, Treat, Mouse }
+    public enum Toss { Yarn, Treat, Mouse, Fish, Gift }
 
     /// <summary>A ball of yarn, a treat or a wind-up mouse: falls, bounces, rolls to a stop, and is put away after a while.</summary>
     public sealed class Yarn
@@ -15,6 +15,10 @@ namespace TaskbarKitty
         public readonly bool Food;
         /// <summary>A wind-up mouse, which runs from her.</summary>
         public readonly bool Runs;
+        /// <summary>A golden fish, earned by studying.</summary>
+        public readonly bool Golden;
+        /// <summary>Something she found for you, which she leaves alone: its number in the <see cref="Collection"/>, else -1.</summary>
+        public readonly int Find;
         /// <summary>It is heading left.</summary>
         public bool FaceLeft { get; private set; }
         /// <summary>How much of it is gone: at three there is nothing left.</summary>
@@ -24,9 +28,9 @@ namespace TaskbarKitty
         bool caught;
         static readonly Random rng = new Random();
 
-        public Yarn(double x, double y, double speed = 0, Toss what = Toss.Yarn) { X = x; Y = y; vx = speed; Food = what == Toss.Treat; Runs = what == Toss.Mouse; FaceLeft = speed < 0; }
+        public Yarn(double x, double y, double speed = 0, Toss what = Toss.Yarn, int find = 0) { X = x; Y = y; vx = speed; Golden = what == Toss.Fish; Food = what == Toss.Treat || Golden; Find = what == Toss.Gift ? find : -1; Runs = what == Toss.Mouse; FaceLeft = speed < 0; }
 
-        public bool Done { get { return caught || age > (Food ? 90 : Runs ? 60 : 25) || Bites >= 3; } }
+        public bool Done { get { return caught || age > (Food ? 90 : Runs || Find >= 0 ? 60 : 25) || Bites >= 3; } }
 
         public void Bat(double x, double y) { vx = x; vy = y; }
 

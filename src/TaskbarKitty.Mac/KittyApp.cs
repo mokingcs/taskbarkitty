@@ -15,6 +15,7 @@ namespace TaskbarKitty
         public readonly bool Second;
         public string Name;
         Pose heard;
+        static readonly Random chance = new Random();
         bool pressed, dragging;
         NSPoint pressedAt, last;
         double throwX, throwY;
@@ -34,7 +35,7 @@ namespace TaskbarKitty
 
         void Release()
         {
-            if (dragging) Brain.Drop(throwX, throwY, KittyApp.Scale); else if (pressed) Brain.Pet();
+            if (dragging) Brain.Drop(throwX, throwY, KittyApp.Scale); else if (pressed) { Brain.Pet(); KittyApp.Clicked(); }
             pressed = dragging = false;
         }
 
@@ -66,21 +67,22 @@ namespace TaskbarKitty
             if (heard == Pose.Happy) Mac.Hush();
             heard = Brain.Pose;
             if (!allowed) return;
-            if (heard == Pose.Meow) Mac.Play(Sounds.Meow()); else if (heard == Pose.Happy) Mac.Play(Sounds.Purr());
+            if (heard == Pose.Meow) Mac.Play(Sounds.Meow(chance)); else if (heard == Pose.Happy) Mac.Play(Sounds.Purr(chance));
         }
     }
 
     /// <summary>The Mac app around the cat. What she does and how she looks is the same code as on Windows.</summary>
     static class KittyApp
     {
-        public static bool Testing;
+        /// <summary>Known before anything else: a test neither reads nor writes what is yours.</summary>
+        public static readonly bool Testing = Environment.GetCommandLineArgs().Contains("--selftest");
         static readonly string CatsFolder = Path.Combine(Settings.Folder, "cats");
         static readonly CatArt art = new CatArt();
         static readonly Stopwatch clock = Stopwatch.StartNew();
         static readonly BreakClock breakClock = new BreakClock();
         static readonly Workload work = new Workload();
         static DateTime born, hiddenUntil;
-        public static readonly Companion Mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch);
+        public static readonly Companion Mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch, Updater.Post, Testing ? null : Path.Combine(Settings.Folder, "journal.txt"));
         static int hat, size, look;
         static bool stay, pounce, sounds, breaks, naming, autoUpdate;
         static double nextUpdateCheck = 30;
@@ -105,7 +107,6 @@ namespace TaskbarKitty
         static void Main(string[] args)
         {
             if (args.Contains("--test-update")) { TestUpdate(); return; }
-            Testing = args.Contains("--selftest");
             if (Testing) steps = SelfTest().GetEnumerator();
             bool updated = Updater.CleanUp();
             var wrong = CatArt.FindCats(CatsFolder);                // before her looks, which are remembered by name
@@ -237,7 +238,7 @@ namespace TaskbarKitty
                 var d = On(toy.X, toy.Y - 1);
                 if (toy.Done) { toy = null; toyWindow.Hide(); }
                 else if (SentAway || FullscreenOn(d) || toy.Food && cats.Any(c => c.Brain.Pose == Pose.Eat)) toyWindow.Hide();
-                else Show(toyWindow, toy.Food ? art.Render(Thing.Treat, toy.Bites, Scale * d.Sharpness) : toy.Runs ? art.Render(Thing.Mouse, toy.FaceLeft ? 1 : 0, Scale * d.Sharpness) : art.Render(Thing.Yarn, (int)(toy.X / Scale / 1.5), Scale * d.Sharpness), Scale * d.Sharpness, toy.X, toy.Y);
+                else Show(toyWindow, art.Render(toy, Scale * d.Sharpness, Scale), Scale * d.Sharpness, toy.X, toy.Y);
             }
 
             if (laserLeft > 0)
@@ -251,8 +252,15 @@ namespace TaskbarKitty
 
             string said = Mind.Tick(dt, DateTime.Now, Testing ? 0 : Mac.KeyPresses(), Testing ? 99 : idle, SentAway || !cats[0].Window.Visible, cats[0].Brain, cats.Count > 1 ? cats[1].Brain : null);
             if (said != null) Say(said);
+            if (Mind.Present != null && toy == null)
+            {
+                var p = Mind.Present.Value;
+                Mind.Present = null;
+                PutDown(p.What, p.Find);
+            }
+            if (reply && !Mac.MenuOpen) { reply = false; Reply(); }
 
-            if (Mind.Focus.Running) breakClock.Reset();             // that already ends with a break
+            if (Mind.Focus.Running || Mind.Focus.OnBreak) breakClock.Reset();             // that already ends with a break
             if (breakClock.Tick(dt, idle) && breaks && !SentAway)
             {
                 cats[0].Brain.Meow(6);
@@ -301,9 +309,35 @@ namespace TaskbarKitty
         static void Throw(Toss what)
         {
             var at = Mac.Mouse();
-            toy = new Yarn(at.X, at.Y - 20 * Scale, what == Toss.Treat ? 0 : (at.X > cats[0].Brain.X ? 1 : -1) * 90 * Scale, what);
-            if (what != Toss.Treat) Mind.Did(Deed.Played);
+            toy = new Yarn(at.X, at.Y - 20 * Scale, what == Toss.Treat || what == Toss.Fish ? 0 : (at.X > cats[0].Brain.X ? 1 : -1) * 90 * Scale, what);
+            if (what != Toss.Treat && what != Toss.Fish) Mind.Did(Deed.Played);
             if (toyWindow == null) toyWindow = new Mac.Overlay(false);
+        }
+
+        /// <summary>She puts something down next to her: a find, or her yarn when she wants to play.</summary>
+        static void PutDown(Toss what, int find)
+        {
+            var d = On(cats[0].Middle, cats[0].Brain.Feet - 1);
+            double middle = cats[0].Middle, side = middle > (d.Left + d.Right) / 2 ? -1 : 1;
+            toy = new Yarn(middle + side * 32 * Scale, cats[0].Brain.Feet - 14 * Scale, what == Toss.Yarn ? side * 60 * Scale : 0, what, find);
+            if (toyWindow == null) toyWindow = new Mac.Overlay(false);
+        }
+
+        static bool reply;
+
+        /// <summary>A click on her also answers what she asked, on the next tick: the question can't open from inside the click.</summary>
+        public static void Clicked() { if (Mind.Question != null) reply = true; }
+
+        static void Reply()
+        {
+            while (Mind.Question != null && !naming)
+            {
+                naming = true;
+                int choice = Mac.Choose(Mind.Question, Mind.Answers);
+                naming = false;
+                Mind.Answer(choice, DateTime.UtcNow);
+                if (choice < 0) return;
+            }
         }
 
         static void StartLaser()
@@ -392,6 +426,27 @@ namespace TaskbarKitty
             if (what != null) Mind.Reminders.Add(what, DateTime.UtcNow.AddMinutes(minutes));
         }
 
+        /// <param name="minutes">0 goes on until you stop, and below 0 asks how long.</param>
+        static void AskFocus(int minutes)
+        {
+            if (minutes < 0)
+            {
+                string typed = Question("How many minutes? From 5 to " + FocusTimer.Longest + ".", "", 3);
+                if (typed == null) return;
+                if (!int.TryParse(typed, out minutes) || minutes < Study.Shortest || minutes > FocusTimer.Longest) { Say("Give me a number of minutes, from 5 to " + FocusTimer.Longest + "."); return; }
+            }
+            string goal = Question("What do you want to finish? You can leave it empty.", "", 80);
+            if (goal != null) Mind.StartFocus(minutes, goal, DateTime.UtcNow);
+        }
+
+        static void AskServer()
+        {
+            string link = Question("Paste the link from your own server. Leave it empty to stop.", Mind.Sync.Address, 300);
+            if (link == null || link == Mind.Sync.Address) return;
+            string wrong = Mind.Sync.Use(link);
+            if (wrong != null) Say(wrong);
+        }
+
         static void AskPlace()
         {
             string place = Question("Which town are you in? It is sent to open-meteo.com. Leave it empty to stop.", Mind.Weather.Place, 60);
@@ -405,7 +460,9 @@ namespace TaskbarKitty
             LookForCats();
             var brain = cat.Brain;
             menu.Add("Pet " + (cat.Name == "" ? "her" : cat.Name), brain.Pet);
+            if (Mind.Question != null) menu.Add(Mind.Question, () => reply = true);
             menu.Add("Give a treat", () => Throw(Toss.Treat));
+            if (Mind.Study.Fish > 0) menu.Add("Give a golden fish (" + Mind.Study.Fish + ")", () => Throw(Toss.Fish));
             var play = menu.Group("Play");
             play.Add("Throw yarn", () => Throw(Toss.Yarn));
             play.Add("Wind-up mouse", () => Throw(Toss.Mouse));
@@ -420,8 +477,22 @@ namespace TaskbarKitty
             nap.Add("Short nap", () => brain.Nap(false, Scale));
             nap.Add("Long nap", () => brain.Nap(true, Scale));
             var focus = menu.Group("Focus");
-            foreach (int m in new[] { 25, 50 }) focus.Add(m + " minutes", () => Mind.Focus.Start(m, DateTime.UtcNow));
-            if (Mind.Focus.Running) focus.Add("Stop (" + Mind.Focus.MinutesLeft(DateTime.UtcNow) + " min left)", Mind.Focus.Stop);
+            var now = DateTime.UtcNow;
+            if (Mind.Focus.Running)
+            {
+                if (Mind.Focus.Goal != "") focus.Note(Study.Short(Mind.Focus.Goal));
+                focus.Add("Stop (" + (Mind.Focus.Open ? Mind.Focus.MinutesDone(now) + " min so far)" : Mind.Focus.MinutesLeft(now) + " min left)"), () => Mind.StopFocus(DateTime.UtcNow));
+            }
+            else
+            {
+                if (Mind.Focus.OnBreak) focus.Add("End the break (" + Mind.Focus.MinutesLeft(now) + " min left)", Mind.Focus.EndRest);
+                foreach (int m in new[] { 25, 50 }) focus.Add(m + " minutes…", () => AskFocus(m));
+                focus.Add("Another time…", () => AskFocus(-1));
+                focus.Add("Until I stop…", () => AskFocus(0));
+            }
+            focus.Line();
+            var week = focus.Group("Plan for the week");
+            foreach (int d in new[] { 0, 2, 3, 4, 5, 6, 7 }) week.Add(d == 0 ? "No plan" : "Study on " + d + " days", () => Mind.Study.Target = d, d == Mind.Study.Target);
             var remind = menu.Group("Remind me");
             foreach (int m in new[] { 5, 10, 20, 30, 60, 120 }) remind.Add(m < 60 ? "In " + m + " minutes…" : m == 60 ? "In an hour…" : "In " + m / 60 + " hours…", () => AskReminder(m));
             if (Mind.Reminders.Waiting.Count > 0) remind.Line();
@@ -440,6 +511,18 @@ namespace TaskbarKitty
             looks.Add("Name her…", () => Rename(cat));
             var diary = menu.Group("Diary");
             foreach (string line in Mind.Diary.Lines(DateTime.Now, born)) diary.Note(line);
+            var studied = Mind.Study.Lines(DateTime.Now);
+            if (studied.Length > 0) diary.Line();
+            foreach (string line in studied) diary.Note(line);
+            var finds = menu.Group("Her finds");
+            var counts = Mind.Collection.Counts;
+            finds.Note(counts.Count(n => n > 0) + " of " + counts.Length + (counts.Sum() == 0 ? ". She looks for them while you focus." : ""));
+            finds.Line();
+            for (int i = 0; i < counts.Length; i++)
+            {
+                int n = i;
+                if (counts[i] == 0) finds.Note("???"); else finds.Add(Collection.Line(i, counts[i]), () => PutDown(Toss.Gift, n));
+            }
 
             var set = menu.Group("Settings");
             set.Add("Second cat", () =>
@@ -463,6 +546,7 @@ namespace TaskbarKitty
             Choices(quiet.Group("Until"), hours, Mind.Quiet.Until, i => Mind.Quiet.Until = i);
             quiet.Add("Only on weekdays", () => Mind.Quiet.Weekdays = !Mind.Quiet.Weekdays, Mind.Quiet.Weekdays);
             set.Line();
+            set.Add(Mind.Sync.Address == "" ? "Sync between PCs…" : Mind.Sync.Status + "…", AskServer);
             Toggle(set, "Update automatically", "AutoUpdate", autoUpdate, on => autoUpdate = on);
             set.Add("Open at login", () =>
             {
@@ -545,14 +629,18 @@ namespace TaskbarKitty
             foreach (int i in Until(60, () => toy == null)) { ran2 |= toyWindow.Visible; yield return i; }
             Check(ran2 && toy == null, "chases the wind-up mouse");
 
-            Mind.Focus.Start(25, DateTime.UtcNow);
+            Mind.StartFocus(25, "", DateTime.UtcNow);
             foreach (int i in Until(15, () => brain.Asleep)) yield return i;
             Check(brain.Asleep, "sleeps while you focus");
-            Mind.Focus.Stop();
+            Mind.StopFocus(DateTime.UtcNow);
             foreach (int i in Until(2, () => !brain.Asleep)) yield return i;
             Check(!brain.Asleep, "wakes when you stop");
+            PutDown(Toss.Gift, 11);
+            foreach (int i in Until(1, () => false)) yield return i;
+            Check(toyWindow.Visible && toy != null, "puts down something she found");
+            toy = null; toyWindow.Hide();
 
-            Mac.Play(Sounds.Meow());
+            Mac.Play(Sounds.Meow(new Random(1)));
             Mac.TestMenu(m => FillMenu(m, cats[0]));
             HideUntil(DateTime.Now.AddSeconds(2));
             foreach (int i in Until(1, () => false)) yield return i;

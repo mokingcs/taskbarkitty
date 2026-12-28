@@ -21,5 +21,6 @@
     <EmbeddedResource Include="Cat/props.png" LogicalName="props.png" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <EmbeddedResource Include="Cat/cats/*.png" LogicalName="cats.%(Filename).png" />
+    <EmbeddedResource Include="Cat/sounds/*.wav" LogicalName="%(Filename).wav" />
   </ItemGroup>
 </Project>

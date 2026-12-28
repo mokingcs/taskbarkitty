@@ -6,7 +6,7 @@ namespace TaskbarKitty
     public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest, Yawn, Pant, Type, Boxed, BoxNap }
 
     /// <summary>The things around her that have a window of their own.</summary>
-    public enum Thing { Yarn, Treat, Laser, Bed, Mouse, Box }
+    public enum Thing { Yarn, Treat, Laser, Bed, Mouse, Box, Fish, Gift }
 
     public enum Hat { None, Winter, Summer, Autumn, Witch, Party, Bow, Crown }
 
@@ -300,7 +300,7 @@ namespace TaskbarKitty
         public const int LaserY = CatH - 6;
 
         /// <summary>A picture of one of her things, as large as one of her, with the thing in the middle of the bottom edge.</summary>
-        /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten, or 1 for a mouse that heads left.</param>
+        /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten, or 1 for a mouse that heads left, or which find it is.</param>
         public uint[] Render(Thing what, int step, int scale)
         {
             if (what == Thing.Yarn) step = (step % 24 + 24) % 24;
@@ -317,10 +317,20 @@ namespace TaskbarKitty
                 foreach (var (size, alpha) in new[] { (4.5, .12), (3.2, .2), (2.2, .45), (1.5, 1.0) }) c.Line(x, LaserY, x, LaserY, size, 0xFFFF2030, alpha);
                 c.Line(x, LaserY, x, LaserY, .7, 0xFFFFD8D8);
             }
-            else c.Sprite(Sprites.Biscuit, 32 + step * 6, 38, x, Ground, 0, .8 * (1 - step * .22));
+            else if (what == Thing.Gift) { var p = Sprites.Finds[step]; c.Sprite(p, p.W / 2.0, p.H - 2, x, Ground, 0, .95); }
+            else c.Sprite(what == Thing.Fish ? Sprites.GoldenFish : Sprites.Biscuit, 32 + step * 6, 38, x, Ground, 0, .8 * (1 - step * .22));
             px = c.ToPixels();
             if ((drawn.Count + 1L) * px.Length > MostPixels) drawn.Clear();
             return drawn[key] = px;
+        }
+
+        /// <summary>The picture of what was thrown for her, or of what she found.</summary>
+        /// <param name="pixels">What the yarn's place is measured in, for one cat unit.</param>
+        public uint[] Render(Yarn toy, int scale, double pixels)
+        {
+            if (toy.Find >= 0) return Render(Thing.Gift, toy.Find, scale);
+            if (toy.Food) return Render(toy.Golden ? Thing.Fish : Thing.Treat, toy.Bites, scale);
+            return toy.Runs ? Render(Thing.Mouse, toy.FaceLeft ? 1 : 0, scale) : Render(Thing.Yarn, (int)(toy.X / pixels / 1.5), scale);
         }
 
         /// <summary>The bed in two halves, so that she can lie between them.</summary>

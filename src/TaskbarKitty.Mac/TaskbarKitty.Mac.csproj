@@ -19,5 +19,6 @@
     <EmbeddedResource Include="../TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/props.png" LogicalName="props.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/cats/*.png" LogicalName="cats.%(Filename).png" />
+    <EmbeddedResource Include="../TaskbarKitty/Cat/sounds/*.wav" LogicalName="%(Filename).wav" />
   </ItemGroup>
 </Project>

@@ -16,6 +16,7 @@ jobs:
         run: grep -qF "<Version>${GITHUB_REF_NAME#v}</Version>" src/TaskbarKitty/TaskbarKitty.csproj
       - run: dotnet run --project tools/Preview -- preview
       - run: dotnet build src/TaskbarKitty -c Release -o dist
+      - run: dotnet build src/TaskbarKitty.Server -c Release
       - name: Start the cat and check she sits on the taskbar
         shell: powershell
         run: |

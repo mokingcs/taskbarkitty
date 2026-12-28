@@ -1,0 +1,20 @@
+name: kittysync
+services:
+  kitty:
+    build:
+      context: ..
+      dockerfile: TaskbarKitty.Server/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # How your PCs reach the server. Only used to write out the links.
+      KITTY_URL: ${KITTY_URL:-http://your-server:8080}
+    volumes:
+      - kitty:/data
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  kitty:

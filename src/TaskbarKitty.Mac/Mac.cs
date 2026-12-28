@@ -412,6 +412,19 @@ namespace TaskbarKitty
             }
         }
 
+        /// <summary>A question with a button for each answer.</summary>
+        /// <returns>Which one.</returns>
+        public static int Choose(string question, string[] answers)
+        {
+            nint alert = Send(Send(Class("NSAlert"), Sel("alloc")), Sel("init"));
+            Send(alert, Sel("setMessageText:"), Text(question));
+            foreach (string a in answers) Send(alert, Sel("addButtonWithTitle:"), Text(a));
+            SendBool(app, Sel("activateIgnoringOtherApps:"), 1);
+            int chosen = (int)Send(alert, Sel("runModal")) - 1000;
+            Send(alert, Sel("release"));
+            return chosen >= 0 && chosen < answers.Length ? chosen : -1;
+        }
+
         /// <returns>What was typed, which may be nothing, or null when nothing should change.</returns>
         public static string Ask(string question, string now, int longest = 20)
         {

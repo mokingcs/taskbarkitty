@@ -51,7 +51,10 @@ namespace TaskbarKitty
             Keyboard = new Part(342, 534, 116, 24, true),
             Scarf = new Part(0, 684, 140, 104, true),
             Bow = new Part(150, 684, 104, 64, true),
-            Crown = new Part(260, 684, 100, 72, true);
+            Crown = new Part(260, 684, 100, 72, true),
+            GoldenFish = new Part(0, 792, 64, 40, true);
+        /// <summary>In the order of the <see cref="Collection"/>.</summary>
+        public static readonly Part[] Finds = Enumerable.Range(0, 12).Select(i => new Part(66 + i % 6 * 62, 792 + i / 6 * 62, 60, 60, true)).ToArray();
 
         static Sprites props;
         public static Sprites Props

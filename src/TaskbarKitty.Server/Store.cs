@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+namespace TaskbarKitty
+{
+    /// <summary>
+    /// One person's records on the server, in one file with "revision key=value" for every change.
+    /// Each change gets the next revision, so a PC only has to ask for what came after the last one it saw.
+    /// </summary>
+    public sealed class Store
+    {
+        /// <summary>Many years of studying. It keeps a broken PC from filling the disk.</summary>
+        public const int Most = 200_000;
+
+        readonly string file;
+        readonly Dictionary<string, (string Value, long Revision)> all = new();
+        // New at every start. The file may be an older one from a backup, with revisions the PCs have seen for something else,
+        // so after a start they each go through everything once.
+        readonly string id = Journal.NewId();
+        long revision;
+
+        public Store(string file)
+        {
+            this.file = file;
+            if (File.Exists(file))
+                foreach (string line in File.ReadLines(file))
+                {
+                    int space = line.IndexOf(' '), eq = line.IndexOf('=');
+                    if (space < 1 || eq < space || !Records.Number(line[..space], out long at)) continue;       // half a line, from when the power went out
+                    string key = line[(space + 1)..eq], value = line[(eq + 1)..];
+                    if (!Records.Valid(key, value)) continue;
+                    all[key] = (Records.Merge(key, all.TryGetValue(key, out var old) ? old.Value : null, value), at);
+                    revision = Math.Max(revision, at);
+                }
+            // Always starts from a tidy file, so half a line at the end never gets something added to it.
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllLines(file + ".new", all.OrderBy(p => p.Value.Revision).Select(p => Line(p.Key)));
+            File.Move(file + ".new", file, true);
+        }
+
+        string Line(string key) => all[key].Revision.ToString(CultureInfo.InvariantCulture) + " " + key + "=" + all[key].Value;
+
+        /// <summary>Takes a letter from a PC and writes the answer. Throws a FormatException when it makes no sense.</summary>
+        public byte[] Answer(byte[] letter)
+        {
+            var records = Letter.Read(letter, out string store, out long since);
+            if (records.Any(r => !Records.Valid(r.Key, r.Value))) throw new FormatException("not a record");
+            lock (all)
+            {
+                if (store != id) since = 0;             // it last spoke to another server, or to this one before a restart: tell it everything
+                var changed = new Dictionary<string, (string, long)>();
+                foreach (var r in records)
+                {
+                    string old = changed.TryGetValue(r.Key, out var c) ? c.Item1 : all.TryGetValue(r.Key, out var a) ? a.Value : null;
+                    string now = Records.Merge(r.Key, old, r.Value);
+                    if (now != old) changed[r.Key] = (now, revision + 1);
+                }
+                if (changed.Count > 0)
+                {
+                    if (all.Count + changed.Count > Most) throw new FormatException("too many records");
+                    // On disk before it is in memory, or in the answer.
+                    File.AppendAllLines(file, changed.Select(p => (revision + 1).ToString(CultureInfo.InvariantCulture) + " " + p.Key + "=" + p.Value.Item1));
+                    revision++;
+                    foreach (var p in changed) all[p.Key] = p.Value;
+                }
+                return Letter.Write(id, revision, all.Where(p => p.Value.Revision > since).Select(p => KeyValuePair.Create(p.Key, p.Value.Value)));
+            }
+        }
+    }
+}

@@ -14,6 +14,7 @@ namespace TaskbarKitty
 
         static Dictionary<string, string> Read()
         {
+            if (KittyApp.Testing) return new Dictionary<string, string>();
             try
             {
                 return File.ReadAllLines(file).Select(l => l.Split('=', 2)).Where(p => p.Length == 2)

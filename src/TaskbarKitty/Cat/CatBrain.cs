@@ -59,7 +59,8 @@ namespace TaskbarKitty
         /// <summary>Every window's whole top, also where another window is in front of it. May be null.</summary>
         public IReadOnlyList<Ledge> Covered;
         /// <summary>A ball of yarn to chase or a treat to eat, or null.</summary>
-        public Yarn Toy;
+        public Yarn Toy { get { return toy; } set { toy = value != null && value.Find >= 0 ? null : value; } }       // her finds are for you
+        Yarn toy;
 
         public CatBrain(Random rng) { this.rng = rng; }
 
@@ -311,7 +312,7 @@ namespace TaskbarKitty
             if (Pose == Pose.Eat)
             {
                 Toy.Bites = (int)Time;
-                if (Toy.Bites >= 3) { Enter(Pose.Happy, 3); Did?.Invoke(Deed.Ate); }
+                if (Toy.Bites >= 3) { Enter(Pose.Happy, 3); Did?.Invoke(Toy.Golden ? Deed.Feasted : Deed.Ate); }
                 return true;
             }
             if (Pose == Pose.Stretch || Toy.Bites > 0) return false;       // the other cat got there first

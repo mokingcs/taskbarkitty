@@ -24,7 +24,8 @@ namespace TaskbarKitty
         static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
         static readonly DateTime born = Settings.Born;
-        static readonly Companion mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch);
+        static readonly Companion mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch, Updater.Post,
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskbarKitty", "journal.txt"));
         static DateTime hiddenUntil = Settings.HiddenUntil;
         static bool SentAway { get { return hiddenUntil > DateTime.Now || mind.Quiet.Hides(DateTime.Now); } }
 
@@ -50,6 +51,7 @@ namespace TaskbarKitty
         static bool naming;
         Pose heard;                         // the pose she last made a sound for
         static System.Media.SoundPlayer voice;
+        static readonly Random chance = new Random();
 
         Rectangle screen;
         int scale = 2;
@@ -76,7 +78,7 @@ namespace TaskbarKitty
             if (first == null)
             {
                 tray = new NotifyIcon { Icon = Icon, Text = Title, ContextMenuStrip = menu, Visible = true };
-                tray.MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (SentAway) HideUntil(DateTime.MinValue); else brain.Pet(); };
+                tray.MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (SentAway) HideUntil(DateTime.MinValue); else Clicked(); };
                 tray.BalloonTipClicked += (s, e) => { if (link != null) Process.Start(link); };
                 if (Settings.Bed != null) PutBed(Settings.Bed);
                 if (badCats != null) Complain(badCats);
@@ -172,7 +174,7 @@ namespace TaskbarKitty
             if (purred) voice?.Stop();
             if (!sounds || quiet || heard != Pose.Meow && heard != Pose.Happy) return;
             voice?.Dispose();
-            voice = new System.Media.SoundPlayer(new System.IO.MemoryStream(heard == Pose.Meow ? Sounds.Meow() : Sounds.Purr()));
+            voice = new System.Media.SoundPlayer(new System.IO.MemoryStream(heard == Pose.Meow ? Sounds.Meow(chance) : Sounds.Purr(chance)));
             voice.Play();
         }
 
@@ -229,8 +231,14 @@ namespace TaskbarKitty
 
             string said = mind.Tick(dt, DateTime.Now, Native.KeyPresses(), idle, SentAway || hidden, brain, second?.brain);
             if (said != null) Say(said);
+            if (mind.Present != null && yarn == null)
+            {
+                var p = mind.Present.Value;
+                mind.Present = null;
+                PutDown(p.What, p.Find);
+            }
 
-            if (mind.Focus.Running) clockOff.Reset();           // that already ends with a break
+            if (mind.Focus.Running || mind.Focus.OnBreak) clockOff.Reset();           // that already ends with a break
             if (clockOff.Tick(dt, idle) && breaks && !SentAway)
             {
                 brain.Meow(6);
@@ -266,6 +274,27 @@ namespace TaskbarKitty
         {
             string what = Question("Remind me", "What should she remind you of?", "", 100);
             if (what != null) mind.Reminders.Add(what, DateTime.UtcNow.AddMinutes(minutes));
+        }
+
+        /// <param name="minutes">0 goes on until you stop, and below 0 asks how long.</param>
+        void AskFocus(int minutes)
+        {
+            if (minutes < 0)
+            {
+                string typed = Question("Focus", "How many minutes? From 5 to " + FocusTimer.Longest + ".", "", 3);
+                if (typed == null) return;
+                if (!int.TryParse(typed, out minutes) || minutes < Study.Shortest || minutes > FocusTimer.Longest) { Say("Give me a number of minutes, from 5 to " + FocusTimer.Longest + "."); return; }
+            }
+            string goal = Question("Focus", "What do you want to finish? You can leave it empty.", "", 80);
+            if (goal != null) mind.StartFocus(minutes, goal, DateTime.UtcNow);
+        }
+
+        void AskServer()
+        {
+            string link = Question("Sync between PCs", "Paste the link from your own server. Leave it empty to stop.", mind.Sync.Address, 300);
+            if (link == null || link == mind.Sync.Address) return;
+            string wrong = mind.Sync.Use(link);
+            if (wrong != null) Say(wrong);
         }
 
         void AskPlace()
@@ -331,8 +360,22 @@ namespace TaskbarKitty
         void Throw(Toss what)
         {
             var at = Cursor.Position;
-            yarn = new Yarn(at.X, at.Y - 20 * scale, what == Toss.Treat ? 0 : (at.X > brain.X ? 1 : -1) * 90 * scale, what);
-            if (what != Toss.Treat) mind.Did(Deed.Played);
+            yarn = new Yarn(at.X, at.Y - 20 * scale, what == Toss.Treat || what == Toss.Fish ? 0 : (at.X > brain.X ? 1 : -1) * 90 * scale, what);
+            if (what != Toss.Treat && what != Toss.Fish) mind.Did(Deed.Played);
+            ShowToy();
+        }
+
+        /// <summary>She puts something down next to her: a find, or her yarn when she wants to play.</summary>
+        void PutDown(Toss what, int find)
+        {
+            var on = Screen.FromPoint(new Point((int)brain.X, (int)brain.Feet - 1)).Bounds;
+            double middle = brain.X + CatArt.W * scale / 2.0, side = middle > on.Left + on.Width / 2 ? -1 : 1;
+            yarn = new Yarn(middle + side * 32 * scale, brain.Feet - 14 * scale, what == Toss.Yarn ? side * 60 * scale : 0, what, find);
+            ShowToy();
+        }
+
+        void ShowToy()
+        {
             if (ball == null) ball = new ToyWindow();
             DrawToy();
             ball.Show();
@@ -355,7 +398,7 @@ namespace TaskbarKitty
 
         void DrawToy()
         {
-            ball.Draw(yarn.Food ? art.Render(Thing.Treat, yarn.Bites, scale) : yarn.Runs ? art.Render(Thing.Mouse, yarn.FaceLeft ? 1 : 0, scale) : art.Render(Thing.Yarn, (int)(yarn.X / scale / 1.5), scale), scale, yarn.X, yarn.Y);
+            ball.Draw(art.Render(yarn, scale, scale), scale, yarn.X, yarn.Y);
         }
 
         void Invite(bool wanted)
@@ -416,10 +459,31 @@ namespace TaskbarKitty
             if (!Capture) Release(false);
         }
 
+        /// <summary>A click pets her, or answers what she asked.</summary>
+        void Clicked()
+        {
+            brain.Pet();
+            // Not from inside the click: the window with the question would keep her pressed.
+            if (mind.Question != null) BeginInvoke((Action)(first ?? this).Reply);
+        }
+
+        void Reply()
+        {
+            while (mind.Question != null && !naming)
+            {
+                naming = true;
+                int choice = NameDialog.Choose(Title, mind.Question, mind.Answers, Icon);
+                naming = false;
+                if (IsDisposed) return;
+                mind.Answer(choice, DateTime.UtcNow);
+                if (choice < 0) return;
+            }
+        }
+
         void Release(bool clicked)
         {
             if (dragging) brain.Drop(throwX, throwY, scale);
-            else if (pressed && clicked) brain.Pet();
+            else if (pressed && clicked) Clicked();
             pressed = dragging = false;
         }
 
