@@ -12,23 +12,73 @@ namespace TaskbarKitty
     public sealed class Study
     {
         /// <summary>Shorter than Shortest was no session. From Worth minutes on it earns a fish and counts for the week.</summary>
-        public const int Shortest = 5, Worth = 15;
+        public const int Shortest = 1, Worth = 15;
+        /// <summary>A night of studying belongs to the evening it began on: a new day starts at this hour.</summary>
+        public const int NewDay = 5;
+        const int LongestSubject = 30;
 
-        public sealed class Session { public string Id, Goal; public DateTime Utc, Day; public int Minutes; public Outcome Outcome; }
+        public sealed class Session { public string Id, Goal, Subject; public DateTime Utc, Day; public int Minutes; public Outcome Outcome; }
 
         readonly Action<string, string> set;
         readonly Journal journal;
         List<Session> sessions;
         int read = -1, target;
+        readonly List<string> subjects = new List<string>(), gone = new List<string>();     // in your order, and the ones you took off the list
 
         public Study(Func<string, string> get, Action<string, string> set, Journal journal)
         {
             this.set = set; this.journal = journal;
             if (int.TryParse(get("WeekTarget"), out int t) && t >= 2 && t <= 7) target = t;
+            subjects.AddRange(Names(get("Subjects"))); gone.AddRange(Names(get("SubjectsGone")));
         }
 
         /// <summary>On how many days a week you want to study, or 0.</summary>
         public int Target { get { return target; } set { target = value; set("WeekTarget", value.ToString(CultureInfo.InvariantCulture)); } }
+
+        /// <summary>Which day of studying a moment belongs to.</summary>
+        public static DateTime DayOf(DateTime local) { return local.AddHours(-NewDay).Date; }
+
+        static IEnumerable<string> Names(string kept) { return kept.Split(',').Where(n => n != "").Select(Uri.UnescapeDataString); }
+
+        /// <summary>What you study: your own list, and whatever your other PCs have sessions of.</summary>
+        public List<string> Subjects { get { return subjects.Concat(All.Select(s => s.Subject).Where(n => n != "" && !gone.Contains(n))).Distinct().ToList(); } }
+
+        /// <returns>The name as it is kept, or null when there was none.</returns>
+        public string AddSubject(string name)
+        {
+            name = Clip(name.Trim(), LongestSubject);
+            if (name == "") return null;
+            var all = Subjects;
+            string same = all.FirstOrDefault(n => string.Equals(n, name, StringComparison.CurrentCultureIgnoreCase));
+            if (same != null) return same;
+            gone.Remove(name); subjects.Clear(); subjects.AddRange(all); subjects.Add(name);
+            Keep();
+            return name;
+        }
+
+        /// <summary>Takes it off the list. What you did for it stays.</summary>
+        public void RemoveSubject(string name)
+        {
+            subjects.Remove(name);
+            if (!gone.Contains(name)) gone.Add(name);
+            Keep();
+        }
+
+        void Keep()
+        {
+            set("Subjects", string.Join(",", subjects.Select(Uri.EscapeDataString)));
+            set("SubjectsGone", string.Join(",", gone.Select(Uri.EscapeDataString)));
+        }
+
+        /// <summary>Cuts a text, though never through the middle of an emoji.</summary>
+        public static string Clip(string text, int longest)
+        {
+            if (text.Length <= longest) return text;
+            return text.Substring(0, char.IsHighSurrogate(text[longest - 1]) ? longest - 1 : longest);
+        }
+
+        /// <summary>All sessions, oldest first.</summary>
+        public IReadOnlyList<Session> Sessions { get { return All; } }
 
         List<Session> All
         {
@@ -41,7 +91,8 @@ namespace TaskbarKitty
                 {
                     var v = r.Value.Split(',');
                     Records.Number(v[0], out long ticks); Records.Number(v[1], out long minutes); Records.Day(v[2], out var day); Records.Number(v[3], out long outcome);
-                    sessions.Add(new Session { Id = r.Key, Utc = new DateTime(ticks, DateTimeKind.Utc), Minutes = (int)minutes, Day = day, Outcome = (Outcome)outcome, Goal = Uri.UnescapeDataString(v[4]) });
+                    var words = v[4].Split('/');
+                    sessions.Add(new Session { Id = r.Key, Utc = new DateTime(ticks, DateTimeKind.Utc), Minutes = (int)minutes, Day = day, Outcome = (Outcome)outcome, Goal = Uri.UnescapeDataString(words[0]), Subject = words.Length > 1 ? Uri.UnescapeDataString(words[1]) : "" });
                 }
                 sessions.Sort((a, b) => a.Utc.CompareTo(b.Utc));
                 return sessions;
@@ -57,10 +108,15 @@ namespace TaskbarKitty
         public void Feed() { if (Fish > 0) journal.Add("fed", 1); }
 
         /// <returns>The name of the session.</returns>
-        public string Log(int minutes, string goal, DateTime utc, DateTime day)
+        public string Log(int minutes, string goal, DateTime utc, DateTime day, string subject = "")
         {
+            // The subject comes after the goal and a slash, which an escaped text never has. Servers and cats from before there were subjects take it too.
+            string start = string.Join(",", utc.Ticks.ToString(CultureInfo.InvariantCulture), minutes.ToString(CultureInfo.InvariantCulture), Records.Day(day), "0,");
+            string end = subject == "" ? "" : "/" + Uri.EscapeDataString(subject), words;
+            // Escaped, a letter can take nine times the room, and a server refuses a record that is too long.
+            while (start.Length + (words = Uri.EscapeDataString(goal)).Length + end.Length > Records.LongestValue) goal = Clip(goal, goal.Length - 1);
             string id = "s/" + Journal.NewId();
-            journal.Set(id, string.Join(",", utc.Ticks.ToString(CultureInfo.InvariantCulture), minutes.ToString(CultureInfo.InvariantCulture), Records.Day(day), "0", Uri.EscapeDataString(goal)));
+            journal.Set(id, start + words + end);
             return id;
         }
 

@@ -7,7 +7,7 @@ namespace TaskbarKitty
     /// <summary>Remembers her choices in the current user's registry. Nothing needs admin rights.</summary>
     static class Settings
     {
-        const string Key = @"Software\TaskbarKitty";
+        static readonly string Key = Program.Testing ? @"Software\TaskbarKitty.Test" : @"Software\TaskbarKitty";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "TaskbarKitty";
 

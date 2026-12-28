@@ -62,7 +62,7 @@ namespace TaskbarKitty
                 "1. Copy Template/Loewie.png into this folder and give it the cat's name, such as Luna.png.",
                 "2. Replace each drawing with the new cat's. Keep the picture the same size, and every drawing in the same place, the same size and facing the same way.",
                 "3. Save it as an ordinary 8-bit PNG with a see-through background.",
-                "4. Right-click the cat and choose her under Cat. There is no need to restart.", ""));
+                "4. Right-click the cat, open Taskbar Kitty and choose the new one under Looks. There is no need to restart.", ""));
         }
 
         /// <summary>Pictures a second. Enough for a cat, and it keeps the app close to idle.</summary>

@@ -18,7 +18,7 @@ namespace TaskbarKitty
         /// <summary>A stretch that is over.</summary>
         public sealed class Finished
         {
-            public int Minutes; public string Goal; public DateTime Started;
+            public int Minutes; public string Goal, Subject; public DateTime Started;
             /// <summary>The PC was off when it ended: that was a break already.</summary>
             public bool Late;
         }
@@ -36,9 +36,10 @@ namespace TaskbarKitty
             // Up to version 1.3 it was the end that was kept.
             started = seen = p.Length == 2 ? at.AddMinutes(-minutes) : at;
             length = minutes; running = true;
-            if (p.Length != 4) return;
+            if (p.Length < 4) return;
             if (Moment.Read(p[2], out var last)) seen = last;
             Goal = Uri.UnescapeDataString(p[3]);
+            if (p.Length > 4) Subject = Uri.UnescapeDataString(p[4]);
         }
 
         public bool Running { get { return running; } }
@@ -47,19 +48,25 @@ namespace TaskbarKitty
         public bool OnBreak { get { return rest != default(DateTime); } }
         /// <summary>What you are working on, or empty.</summary>
         public string Goal { get; private set; } = "";
+        public string Subject { get; private set; } = "";
+        /// <summary>When this stretch began, and how long it should take, or 0.</summary>
+        public DateTime Started { get { return started; } }
+        public int Length { get { return length; } }
+        /// <summary>When the break is over.</summary>
+        public DateTime RestEnds { get { return rest; } }
 
         /// <param name="minutes">0 counts up until you stop.</param>
-        public void Start(int minutes, DateTime utc, string goal = "")
+        public void Start(int minutes, DateTime utc, string goal = "", string subject = "")
         {
             rest = default(DateTime);
-            running = true; length = minutes; started = seen = utc; Goal = goal;
+            running = true; length = minutes; started = seen = utc; Goal = goal; Subject = subject;
             Save();
         }
 
         public void Rest(int minutes, DateTime utc) { rest = utc.AddMinutes(minutes); }
         public void EndRest() { rest = default(DateTime); }
 
-        void Save() { set("Focus", running ? Moment.Write(started) + "," + length + "," + Moment.Write(seen) + "," + Uri.EscapeDataString(Goal) : ""); }
+        void Save() { set("Focus", running ? Moment.Write(started) + "," + length + "," + Moment.Write(seen) + "," + Uri.EscapeDataString(Goal) + "," + Uri.EscapeDataString(Subject) : ""); }
 
         static int Minutes(TimeSpan t) { return Math.Max(0, Math.Min(Longest, (int)Math.Floor(t.TotalMinutes + 1e-6))); }
 
@@ -76,8 +83,8 @@ namespace TaskbarKitty
 
         Finished End(int minutes, bool late)
         {
-            var f = new Finished { Minutes = minutes, Goal = Goal, Started = started, Late = late };
-            running = false; Goal = "";
+            var f = new Finished { Minutes = minutes, Goal = Goal, Subject = Subject, Started = started, Late = late };
+            running = false; Goal = Subject = "";
             Save();
             return f;
         }

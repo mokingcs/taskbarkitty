@@ -18,6 +18,8 @@
     <Compile Include="../TaskbarKitty/Cat/*.cs" LinkBase="Cat" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/props.png" LogicalName="props.png" />
+    <EmbeddedResource Include="../TaskbarKitty/Cat/app/index.html" LogicalName="app.html" />
+    <EmbeddedResource Include="../TaskbarKitty/Cat/app/nunito.woff2" LogicalName="nunito.woff2" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/cats/*.png" LogicalName="cats.%(Filename).png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/sounds/*.wav" LogicalName="%(Filename).wav" />
   </ItemGroup>

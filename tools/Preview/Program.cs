@@ -10,6 +10,7 @@ using System.Text;
 using TaskbarKitty;
 
 const int S = 3, W = CatArt.W * S, H = CatArt.H * S;      // S: screen pixels per cat unit in the pictures
+if (args.Length > 1 && args[0].StartsWith("--sync")) return RealServer.Test(args);        // see tools/test-server.sh
 string outDir = args.Length > 0 ? args[0] : "preview";
 Directory.CreateDirectory(outDir);
 var art = new CatArt();
@@ -404,15 +405,75 @@ Check(said1.Count == 2 && me.Question == "Ready for another round?" && !me.Focus
 me.Answer(0, local.ToUniversalTime());
 Check(me.Focus.Running && me.Focus.Goal == "finish chapter 3" && me.Focus.MinutesLeft(local.ToUniversalTime()) == 25, "with the same goal when it wasn't done");
 Pass(me, 3); me.StopFocus(local.ToUniversalTime());
-Check(me.Study.Fish == 1 && me.Collection.Counts.Sum() == 1 && me.Question == null && !me.Focus.OnBreak, "three minutes is no session");
+Check(me.Study.Fish == 1 && me.Collection.Counts.Sum() == 1 && me.Study.Sessions.Count == 2 && me.Question != null && !me.Focus.OnBreak, "three minutes count, though they earn nothing");
+me.Answer(2, local.ToUniversalTime());
 me.Did(Deed.Feasted); me.Did(Deed.Feasted);
 Check(me.Study.Fish == 0, "a fish can be eaten once");
-local = local.AddDays(1); said1.Clear();
+Pass(me, .2); local = local.AddDays(1); said1.Clear();
 me.StartFocus(0, "", local.ToUniversalTime()); Pass(me, 52); me.StopFocus(local.ToUniversalTime()); Pass(me, .2);
 // the bell, when luck had already brought her the star
 Check(said1.Count == 1 && said1[0].Contains("2 days this week") && said1[0].Contains("2 golden fish") && (said1[0].Contains("a fallen star") || said1[0].Contains("a golden bell")) && me.Question == null, "the week's plan brings something rare");
 Check(Study.FishFor(14) == 0 && Study.FishFor(15) == 1 && Study.FishFor(49) == 1 && Study.FishFor(180) == 7, "a fish for every 25 minutes, and one for 15");
 Check(me.Study.DaysThisWeek(local.AddDays(5)) == 2 && me.Study.DaysThisWeek(local.AddDays(6)) == 0, "a week starts on Monday");
+
+// subjects
+var plain = new Dictionary<string, string>();
+var pupil = Person(plain, null);
+Check(pupil.Study.AddSubject("  Maths ") == "Maths" && pupil.Study.AddSubject("maths") == "Maths" && pupil.Study.AddSubject(" ") == null && pupil.Study.AddSubject("Fran\u00e7ais, a/b") != null && pupil.Study.Subjects.Count == 2, "keeps a list of subjects");
+Check(Person(plain, null).Study.Subjects.SequenceEqual(pupil.Study.Subjects), "also after a restart");
+var late = new DateTime(2026, 12, 29, 1, 30, 0, DateTimeKind.Local);
+pupil.StartFocus(0, "a/b, 100%", late.ToUniversalTime(), "Fran\u00e7ais, a/b");
+var halfway = Person(plain, null).Focus;
+Check(halfway.Subject == "Fran\u00e7ais, a/b" && halfway.Goal == "a/b, 100%" && halfway.Open, "a restart keeps the subject you are working on");
+pupil.StartFocus(25, "", late.AddMinutes(40).ToUniversalTime(), "Maths");
+Check(pupil.Focus.Subject == "Maths" && pupil.Question == null && !pupil.Focus.OnBreak && pupil.Study.Sessions.Single() is { Minutes: 40, Subject: "Fran\u00e7ais, a/b", Goal: "a/b, 100%" }, "goes from one subject straight to the next");
+Check(pupil.Study.Sessions[0].Day == new DateTime(2026, 12, 28) && Study.DayOf(new DateTime(2026, 12, 29, 5, 0, 0)) == new DateTime(2026, 12, 29), "half past one still belongs to the evening before");
+pupil.StopFocus(late.AddMinutes(50).ToUniversalTime());
+Check(pupil.Last is { Minutes: 10, Subject: "Maths", Fish: 0 }, "remembers what came of it");
+pupil.Study.RemoveSubject("Maths");
+Check(pupil.Study.Subjects.Count == 1 && pupil.Study.Sessions.Count == 2 && Person(plain, null).Study.Subjects.Count == 1, "a subject can go, and what you did for it stays");
+pupil.Journal.Set("s/old", late.Ticks + ",30,2026-12-01,3,read%20a%2Fb");
+Check(pupil.Study.Sessions.Single(s => s.Goal == "read a/b") is { Subject: "", Outcome: Outcome.Done }, "sessions from before there were subjects still read");
+
+var wordy = Person(new Dictionary<string, string>(), null);
+string farthest = string.Concat(Enumerable.Repeat("\u732b", 80)), widest = wordy.Study.AddSubject(string.Concat(Enumerable.Repeat("\u5b66", 40)));
+wordy.StartFocus(0, farthest, late.ToUniversalTime(), widest); wordy.StopFocus(late.AddMinutes(30).ToUniversalTime());
+Check(widest.Length == 30 && wordy.Study.Sessions.Single() is var w1 && w1.Goal.Length > 70 && farthest.StartsWith(w1.Goal) && w1.Subject == widest, "the longest goal and subject fit in the journal, in any script");
+
+// her window
+var place = new Home();
+var panel = new Panel(pupil, place);
+Check(Panel.Page().Contains("font/woff2;base64,d09G") && panel.News(late).Count == 0, "the page has its lettering, and is told nothing before it is ready");
+panel.Got("ready", late);
+var news = panel.News(late);
+Check(news.Count == 4 && news[0].StartsWith("pictures(") && news[0].Contains("data:image/png;base64,iVBOR") && news.All(n => n.All(ch => ch is >= ' ' and <= '~')) && panel.News(late).Count == 0, "then it gets everything once");
+panel.Got("start\n25\n</script>\u2028\"\\\nx", late.ToUniversalTime());
+news = panel.News(late);
+Check(pupil.Focus.Running && pupil.Focus.Length == 25 && news.Any(n => n.StartsWith("state(")) && !string.Concat(news).Contains("</"), "a subject with markup in it does no harm");
+foreach (string odd in new[] { "", "start", "start\n-5\na\nb", "start\n9999\na\nb", "answer\n7", "find\n99", "cat\n50", "hat\n8", "switch\nNothing\n1", "quiet\n1\n30\n8\n0", "target\n1", "size\n3", "???\n1" }) panel.Got(odd, late.ToUniversalTime());
+Check(pupil.Focus.Length == 25 && place.Hat == 0 && place.Cat == 0 && pupil.Study.Target == 0 && place.On.Count == 0 && panel.News(late).Count == 0, "and nonsense is left alone");
+panel.Got("switch\nBox\n1", late); panel.Got("switch\nPaws\n0", late); panel.Got("quiet\n2\n23\n7\n1", late); panel.Got("stop", late.AddMinutes(20).ToUniversalTime());
+Check(place.On.Contains("Box") && !pupil.Paws && pupil.Quiet is { Mode: QuietTimes.Kind.Hide, From: 23, Until: 7, Weekdays: true } && pupil.Last.Fish == 1, "does what is clicked");
+
+// the page with a few weeks of studying in it, to look at in any browser: app.html, and app.html#stats, #finds, #looks or #settings
+{
+    var sample = Person(new Dictionary<string, string>(), null);
+    var fate = new Random(5);
+    var today = Study.DayOf(DateTime.Now);
+    foreach (string name in new[] { "Maths", "Biology", "French", "History" }) sample.Study.AddSubject(name);
+    for (int back = 40; back >= 0; back--)
+        for (int i = back == 0 ? 3 : fate.Next(5); i > 0; i--)
+        {
+            string name = sample.Study.Subjects[fate.Next(4)];
+            sample.Study.Tell(sample.Study.Log(15 + fate.Next(60), "Chapter " + fate.Next(1, 9), today.AddDays(-back).AddHours(8 + i * 2).ToUniversalTime(), today.AddDays(-back), name), (Outcome)fate.Next(4));
+            sample.Collection.Find(today, false);
+        }
+    sample.StartFocus(0, "Past exam 2024", DateTime.UtcNow.AddMinutes(-42), "Maths");
+    var show = new Panel(sample, new Home { Name = "Loewie" });
+    show.Got("ready", DateTime.UtcNow);
+    File.WriteAllText(Path.Combine(outDir, "app.html"), Panel.Page() + "<script>" + string.Concat(show.News(DateTime.Now).Select(n => "kitty." + n + ";")) + "if (location.hash) kitty.show(location.hash.slice(1));</script>");
+}
+
 var luck = new Collection(new Journal(null, "x"), new Random(3));
 for (int i = 0; i < 1000; i++) luck.Find(local, false);
 Check(luck.Counts.Take(6).Min() > 70 && luck.Counts.Skip(10).Max() < 60 && luck.Counts.Min() > 10, "some finds are rarer than others, and all can be found");
@@ -724,6 +785,8 @@ if (args.Length > 1)
     foreach (var (_, data) in pngs) w.Write(data);
 }
 
+return 0;
+
 static uint OnTop(uint c, uint under)
 {
     uint a = c >> 24, o = 0xFF000000;
@@ -760,4 +823,63 @@ static byte[] Png(uint[] argb, int w, int h)
         BinaryPrimitives.WriteUInt32BigEndian(n, ~crc); ms.Write(n);
     }
     return ms.ToArray();
+}
+
+/// <summary>Two PCs of one person and one of somebody else, against a server that is really there.</summary>
+static class RealServer
+{
+    static byte[] Post(string url, string key, byte[] letter)
+    {
+        using var web = new System.Net.Http.HttpClient();
+        using var ask = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, url) { Content = new System.Net.Http.ByteArrayContent(letter) };
+        ask.Headers.Authorization = new("Bearer", key);
+        try { using var answer = web.Send(ask); return answer.IsSuccessStatusCode ? answer.Content.ReadAsByteArrayAsync().Result : throw new IOException("status " + (int)answer.StatusCode); }
+        catch (System.Net.Http.HttpRequestException e) { throw new IOException(e.Message, e); }
+    }
+
+    static (Study Study, Sync Sync) Pc(string link)
+    {
+        var settings = new Dictionary<string, string>();
+        var journal = new Journal(null, "pc" + Guid.NewGuid().ToString("N")[..8]);
+        var sync = new Sync(n => settings.TryGetValue(n, out var v) ? v : "", (n, v) => settings[n] = v, journal, Post);
+        if (sync.Use(link) is { } wrong) throw new Exception(wrong);
+        return (new Study(_ => "", (_, _) => { }, journal), sync);
+    }
+
+    static void Go(Sync sync)
+    {
+        for (int i = 0; i < 400; i++) { sync.Tick(i == 0 ? 1000 : .01, DateTime.Now); System.Threading.Thread.Sleep(25); if (i > 5 && sync.Status != "Not synced yet") break; }
+        if (!sync.Status.StartsWith("Synced")) throw new Exception(sync.Status);
+    }
+
+    public static int Test(string[] args)
+    {
+        bool Check(bool ok, string what) { Console.WriteLine((ok ? "ok: " : "FAIL: ") + what); return ok; }
+        const string goal = "Hoofdstuk 3, a/b & 100%", subject = "Fran\u00e7ais/\u732b";
+        bool Has(Study study) => study.Sessions.Count == 1 && study.Sessions[0].Goal == goal && study.Sessions[0].Subject == subject && study.Subjects.Contains(subject) && study.Fish == 2;
+        var home = Pc(args[1]);
+        if (args[0] == "--synced") { Go(home.Sync); return Check(Has(home.Study), "the server still knows everything after a restart") ? 0 : 1; }
+        home.Study.Log(50, goal, DateTime.UtcNow.AddHours(-1), Study.DayOf(DateTime.Now), subject);
+        Go(home.Sync);
+        var work = Pc(args[1]); Go(work.Sync);
+        var other = Pc(args[2]); Go(other.Sync);
+        return Check(Has(work.Study), "another PC gets the session, its subject and its fish") & Check(other.Study.Sessions.Count == 0, "and somebody else doesn't") ? 0 : 1;
+    }
+}
+
+sealed class Home : IHome
+{
+    public readonly HashSet<string> On = new();
+    public string System => "Windows";
+    public int Cat { get; set; }
+    public int Hat { get; set; }
+    public int Size { get; set; }
+    public string Name { get; set; } = "";
+    public string SecondName { get; set; } = "";
+    public DateTime Born => new(2026, 1, 1);
+    public bool this[string name] { get => On.Contains(name); set { if (value) On.Add(name); else On.Remove(name); } }
+    public void LookForCats() { }
+    public void OpenCatsFolder() { }
+    public void Feed() { }
+    public void Show(int find) { }
 }

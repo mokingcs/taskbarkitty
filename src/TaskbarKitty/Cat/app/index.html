@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<meta name="viewport" content="width=device-width">
+<title>Taskbar Kitty</title>
+<style>
+@font-face{font-family:Nunito;font-weight:500 900;src:url(data:font/woff2;base64,NUNITO)}
+:root{color-scheme:light dark;--bg:#fff;--soft:#f3f2f4;--ink:#221d24;--mut:#5f5963;--line:#dedbe0;--red:#b03a36;--rail:#a33430;--sky:#7fb1e0;--lab:#16283b;--off:#8b8490}
+@media(prefers-color-scheme:dark){:root{--bg:#211d25;--soft:#2e2933;--ink:#f6f2f6;--mut:#b9b1bd;--line:#443d4a;--red:#ef8f86;--rail:#6f2624;--sky:#27405c;--lab:#e6f0fa;--off:#6d6673}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{display:flex;background:var(--bg);color:var(--ink);font:500 16px/1.45 Nunito,"Segoe UI",system-ui,sans-serif;cursor:default;-webkit-user-select:none;user-select:none}
+h1,h2,p{margin:0}h1{font-size:32px;line-height:1.1;font-weight:900}h2{font-size:18px;font-weight:800}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid #2f6ea8;outline-offset:2px}
+input{-webkit-user-select:text;user-select:text}
+nav{width:206px;flex:none;display:flex;flex-direction:column;gap:6px;padding:16px 12px;background:var(--rail)}
+nav button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:0;border-radius:12px;background:none;color:#fff;font-weight:700;text-align:start}
+nav button:hover{background:#ffffff1f}nav button[aria-current]{background:#fff;color:#8c2a27}
+main{flex:1;overflow:auto;padding:28px 32px 32px}
+.b{min-height:44px;padding:8px 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700;flex-shrink:0}.b.grow{flex-shrink:1;overflow-wrap:anywhere}.b:hover{background:var(--soft)}.b:disabled{opacity:.6;cursor:default}
+.b.p{background:#b03a36;border-color:#b03a36;color:#fff}.b.p:hover{background:#94302d}.b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.f{min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);width:100%}
+.m{color:var(--mut);font-size:14px}.n{font-variant-numeric:tabular-nums}
+.r{display:flex;align-items:center;gap:12px}.w{flex-wrap:wrap}.c{display:flex;flex-direction:column;gap:12px}
+.g{display:grid;gap:36px;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));align-items:start}
+.grow{flex:1}.row{min-height:60px;border-bottom:1px solid var(--line)}.l{display:flex;flex-direction:column;gap:6px;font-weight:700}
+.dot{width:14px;height:14px;border-radius:7px;flex:none}
+.round{width:44px;padding:0;border-radius:22px;flex:none}.x{border:0;background:none;color:var(--mut);width:32px;height:32px;border-radius:16px;flex:none}.x:hover{background:var(--soft);color:var(--ink)}
+.big{font-size:84px;font-weight:900;line-height:1;letter-spacing:-2px}
+.sw{width:48px;height:28px;border-radius:14px;border:0;padding:3px;background:var(--off);flex:none}.sw i{display:block;width:22px;height:22px;border-radius:11px;background:#fff}.sw[aria-checked=true]{background:#b03a36}.sw[aria-checked=true] i{margin-inline-start:20px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:14px}.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;max-width:640px}
+.day{height:62px;border-radius:8px;padding:6px 8px;font-size:13px;line-height:1.3;background:var(--soft);color:var(--mut)}
+.d1{background:#f8dcd9;color:#221d24}.d2{background:#e9a29c;color:#221d24}.d3{background:#94302d;color:#fff}
+.finds{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px 10px}.finds button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-height:96px;border:0;border-radius:12px;background:none;padding:6px}.finds button:enabled:hover{background:var(--soft)}.finds img{height:52px}.finds button:disabled img{filter:brightness(0);opacity:.2}
+@media(prefers-color-scheme:dark){.finds button:disabled img{filter:brightness(0) invert(1)}}
+#toast{position:fixed;right:20px;bottom:20px;max-width:340px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 18px;font-weight:700}
+@media(max-width:760px){body{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:6px}nav button{flex:none}main{padding:20px 16px}.big{font-size:64px}}
+</style>
+</head>
+<body>
+<nav aria-label="Main"></nav>
+<main></main>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const COLORS = ['#b03a36', '#2f6ea8', '#d99a26', '#6a5599', '#3d8f86', '#85604a', '#c46a8f', '#6f7f35'];
+const ICONS = {
+  timer: 'M12 8v5l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', stats: 'M4 20V11M10 20V4M16 20v-7M22 20H2',
+  finds: 'M12 3l2.7 5.8 6.3.7-4.7 4.2 1.3 6.3L12 16.800 6.400 20l1.300-6.300L3 9.500l6.300-.7z', looks: 'M4 10V3l5 4h6l5-4v7c0 6-3 10-8 10S4 16 4 10zM9 12v.01M15 12v.01M12 15.500v.01',
+  settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'
+};
+const VIEWS = { timer: 'Timer', stats: 'Stats', finds: 'Finds and diary', looks: 'Looks', settings: 'Settings' };
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const main = document.querySelector('main'), nav = document.querySelector('nav'), toast = document.getElementById('toast');
+let S = null, sessions = [], pics = {}, things = { finds: [] }, view = 'timer', range = 'Week', back = 0;
+let subject = null, mode = 'up', minutes = 25, drafts = {}, live = [], composing = false, late = false, hush;
+
+const send = (...words) => {
+  const text = words.map((w) => String(w).replace(/\n/g, ' ')).join('\n');
+  if (window.chrome && chrome.webview) chrome.webview.postMessage(text);
+  else if (window.webkit && webkit.messageHandlers && webkit.messageHandlers.kitty) webkit.messageHandlers.kitty.postMessage(text);
+  else if (window.sent) window.sent(text);
+};
+/* Everything typed by somebody goes in as text, never as markup. */
+const el = (tag, set, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(set || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v; else if (k === 'value') e.value = v; else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter((k) => k != null && k !== false));
+  return e;
+};
+const icon = (d, fill) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  const set = fill ? { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'currentColor' } : { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+  for (const k in set) s.setAttribute(k, set[k]);
+  s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p);
+  return s;
+};
+const button = (text, click, more) => el('button', { class: 'b', ...more, onclick: click }, text);
+const pick = (text, on, click) => button(text, click, { 'aria-pressed': String(on) });
+const pad = (n) => String(n).padStart(2, '0');
+const long = (m) => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+const short = (m) => Math.floor(m / 60) + ':' + pad(m % 60);
+const clock = (s) => Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
+const color = (name) => { const i = S.subjects.indexOf(name); return i < 0 ? '#77707c' : COLORS[i % COLORS.length]; };
+const day = (text) => { const [y, m, d] = text.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const stamp = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
+const seconds = () => S.running ? Math.max(0, Math.min((S.length || S.longest) * 60, Math.floor((Date.now() - S.started) / 1000))) : 0;
+const now = () => Math.floor(seconds() / 60);
+/* The day that the stretch you are in belongs to. */
+const startDay = () => { const d = new Date(S.started); d.setHours(d.getHours() - S.newDay); return stamp(d); };
+const total = (from, to, name) => sessions.reduce((n, s) => n + (s[0] >= from && s[0] <= to && (name == null || s[1] === name) ? s[2] : 0), 0)
+  + (S.running && startDay() >= from && startDay() <= to && (name == null || S.subject === name) ? now() : 0);
+/* A piece of text that keeps up with the clock without drawing the page again. */
+const ticking = (e, text) => { const go = () => { const t = text(); if (e.textContent !== t) e.textContent = t; }; go(); live.push(go); return e; };
+const field = (id, set) => el('input', { class: 'f', id, autocomplete: 'off', value: drafts[id] ?? '', oninput: (e) => { drafts[id] = e.target.value; }, ...set });
+const say = (text) => { toast.textContent = text; toast.hidden = false; clearTimeout(hush); hush = setTimeout(() => { toast.hidden = true; }, 6000); };
+const he = () => S.female ? 'she' : 'he', He = () => S.female ? 'She' : 'He', him = () => S.female ? 'her' : 'him', his = () => S.female ? 'her' : 'his', His = () => S.female ? 'Her' : 'His', Cat = () => S.name || He();
+const image = (src, what, height) => src ? el('img', { src, alt: what, style: 'display:block;height:' + height + 'px', draggable: 'false' }) : null;
+
+const views = {
+  timer() {
+    const names = S.subjects;
+    if (subject == null || !names.includes(subject)) subject = names.includes(S.subject) ? S.subject : names[0] ?? '';
+    const start = (name) => { send('start', mode === 'down' ? minutes : 0, name, drafts.goal ?? ''); drafts.goal = ''; };
+    const add = () => { const name = (drafts.subject ?? '').trim(); if (!name) return document.getElementById('subject')?.focus(); send('subject', name); drafts.subject = ''; subject = name; };
+    let left;
+    if (S.running) {
+      left = el('div', { class: 'c', style: 'gap:18px' },
+        el('div', { class: 'c', style: 'gap:4px' }, S.subject && el('h2', { style: 'color:var(--red);font-size:22px' }, S.subject),
+          ticking(el('div', { class: 'big n', role: 'timer' }), () => clock(S.length ? Math.max(0, S.length * 60 - seconds()) : seconds())),
+          el('p', { class: 'm' }, (S.goal ? S.goal + '. ' : '') + (S.length ? S.length + ' minutes, then a break.' : 'Counting up until you stop, for 3 hours at most.'))),
+        el('div', { style: 'align-self:center' }, image(pics.nest, 'Asleep in the basket', 250)),
+        button('Stop', () => send('stop'), { class: 'b p', style: 'min-height:52px;font-size:18px' }));
+    } else if (S.last) {
+      const l = S.last, asks = S.question && S.answers.length === 3;
+      left = el('div', { class: 'c', style: 'gap:18px' },
+        el('h1', null, long(l.minutes) + (l.subject ? ' of ' + l.subject : '')),
+        el('p', null, l.fish ? 'I earned ' + (l.fish === 1 ? 'a golden fish' : l.fish + ' golden fish') + (l.find >= 0 ? ' and found you something: ' + S.names[l.find].toLowerCase() + '.' : '.') : 'It counts for today. From 15 minutes on I earn a golden fish.'),
+        el('div', { class: 'r', style: 'gap:20px;align-items:flex-end' }, image(pics.sit, 'Your cat', 170), l.fish ? image(things.fish, 'A golden fish', 36) : null, l.find >= 0 ? image(things.finds[l.find], S.names[l.find], 52) : null),
+        asks ? [el('h2', null, S.question), el('div', { class: 'r w' }, S.answers.map((a, i) => button(a, () => send('answer', i), i ? null : { class: 'b p' })))]
+          : el('div', { class: 'r w' }, button('Another round', () => { mode = S.last.length ? 'down' : mode; drafts.goal = l.goal; start(l.subject); }, { class: 'b p' }), button('Pick something else', () => send('done'))),
+        S.rest ? el('div', { class: 'r w' }, ticking(el('p', { class: 'grow' }), () => 'Break: ' + clock(Math.max(0, Math.floor((S.rest - Date.now()) / 1000))) + ' left.'), button('End the break', () => send('endbreak'))) : null);
+    } else {
+      left = el('div', { class: 'c', style: 'gap:18px' },
+        el('h1', null, 'What are we studying?'),
+        el('div', { class: 'r', role: 'group', 'aria-label': 'Kind of timer' }, pick('Stopwatch', mode === 'up', () => { mode = 'up'; draw(); }), pick('Countdown', mode === 'down', () => { mode = 'down'; draw(); })),
+        mode === 'down' ? el('div', { class: 'r w', role: 'group', 'aria-label': 'Minutes' }, [15, 25, 50, 90].map((m) => pick(m + ' min', minutes === m, () => { minutes = m; draw(); })),
+          el('input', { class: 'f n', id: 'minutes', type: 'number', min: 1, max: S.longest, value: minutes, 'aria-label': 'Minutes', style: 'width:92px', onchange: (e) => { minutes = Math.max(1, Math.min(S.longest, Math.round(Number(e.target.value)) || 25)); draw(); } })) : null,
+        el('label', { class: 'l' }, 'What do you want to finish?', field('goal', { maxlength: 80, placeholder: 'Optional', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) start(subject); } })),
+        el('div', { class: 'r', style: 'align-items:flex-end' }, image(pics.sit, 'Your cat', 150), button(subject ? 'Start ' + subject : 'Start', () => start(subject), { class: 'b p grow', style: 'min-height:60px;font-size:20px' })));
+    }
+    const today = S.today, bar = names.filter((n) => total(today, today, n) > 0);
+    return el('div', { class: 'g' }, left, el('div', { class: 'c', style: 'gap:16px' },
+      el('div', null, el('p', { class: 'm' }, 'Studied today'), ticking(el('p', { class: 'n', style: 'font-size:40px;font-weight:900;line-height:1.1' }), () => long(total(today, today)))),
+      bar.length ? el('div', { style: 'display:flex;gap:3px;height:14px', 'aria-hidden': 'true' }, bar.map((n) => el('div', { style: 'border-radius:4px;background:' + color(n) + ';flex:' + total(today, today, n) + ' 1 0px' }))) : null,
+      el('div', null, names.map((n) => {
+        const on = S.running && S.subject === n;
+        return el('div', { class: 'r row' }, el('span', { class: 'dot', style: 'background:' + color(n) }),
+          el('strong', { class: 'grow', style: 'overflow-wrap:anywhere' }, n), ticking(el('span', { class: 'n' }), () => { const m = total(today, today, n); return m ? long(m) : on ? 'Just started' : 'Not yet'; }),
+          on ? null : el('button', { class: 'x', title: 'Take off the list', 'aria-label': 'Take ' + n + ' off the list', onclick: () => { send('forget', n); say(n + ' is off the list. Your time for it stays; add it again to have it back.'); } }, '\u00d7'),
+          el('button', { class: 'b round', 'aria-label': (on ? 'Stop ' : 'Start ') + n, onclick: () => { if (on) send('stop'); else { subject = n; start(n); } } }, icon(on ? 'M3 3h10v10H3z' : 'M4 2l10 6-10 6z', true)));
+      })),
+      el('div', { class: 'r' }, field('subject', { maxlength: 30, placeholder: names.length ? 'New subject' : 'Your first subject, such as Maths', 'aria-label': 'New subject', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) add(); } }), button('Add', add)),
+      el('p', { class: 'm' }, 'A new day starts at ' + S.newDay + ':00, so late evenings count for the day before.')));
+  },
+
+  stats() {
+    const today = day(S.today);
+    let from, to, title;
+    if (range === 'Day') { from = to = plus(today, back); title = back === 0 ? 'today' : back === -1 ? 'yesterday' : 'on ' + from.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' }); }
+    else if (range === 'Week') { from = plus(today, -((today.getDay() + 6) % 7) + back * 7); to = plus(from, 6); title = back === 0 ? 'this week' : back === -1 ? 'last week' : 'in the week of ' + from.toLocaleDateString('en', { day: 'numeric', month: 'long' }); }
+    else { from = new Date(today.getFullYear(), today.getMonth() + back, 1, 12); to = new Date(from.getFullYear(), from.getMonth() + 1, 0, 12); title = 'in ' + from.toLocaleDateString('en', { month: 'long', year: from.getFullYear() === today.getFullYear() ? undefined : 'numeric' }); }
+    const a = stamp(from), b = stamp(to), all = [...new Set([...S.subjects, ...sessions.map((s) => s[1])])].filter((n) => total(a, b, n) > 0);
+    const legend = el('div', { class: 'r w', style: 'gap:20px;margin-top:20px' }, all.map((n) => el('span', { class: 'r', style: 'gap:8px' }, el('span', { class: 'dot', style: 'border-radius:4px;background:' + color(n) }), (n || 'Without a subject') + ' ' + long(total(a, b, n)))));
+    let body;
+    if (range === 'Day') {
+      const list = sessions.filter((s) => s[0] === a).map((s) => [s[5], s[1], s[2], s[3] + (s[3] && s[4] === 3 ? ', done' : s[3] && s[4] === 2 ? ', partly done' : '')]);
+      if (S.running && startDay() === a) list.push([new Date(S.started).toTimeString().slice(0, 5), S.subject, now(), (S.goal ? S.goal + ', ' : '') + 'still going']);
+      body = el('div', { style: 'margin-top:20px' }, list.map(([at, name, m, goal]) => el('div', { class: 'r row w' }, el('span', { class: 'n', style: 'width:92px' }, 'From ' + at), el('span', { style: 'height:30px;border-radius:6px;background:' + color(name) + ';width:' + Math.max(6, m * 1.8) + 'px' }),
+        el('strong', null, (name ? name + ', ' : '') + m + ' min'), el('span', { class: 'm', style: 'flex:1 1 160px;text-align:end' }, goal))));
+    } else if (range === 'Week') {
+      const days = DAYS.map((n, i) => stamp(plus(from, i))), most = Math.max(120, ...days.map((d) => total(d, d)));
+      body = el('div', null, el('div', { class: 'week', style: 'margin-top:24px' }, days.map((d, i) => el('div', { style: 'text-align:center' },
+        el('div', { style: 'height:270px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;padding-bottom:4px' }, total(d, d) ? el('span', { class: 'n', style: 'font-weight:700;font-size:14px' }, short(total(d, d))) : null,
+          all.filter((n) => total(d, d, n)).map((n) => el('div', { style: 'border-radius:4px;background:' + color(n) + ';height:' + total(d, d, n) * 225 / most + 'px' }))),
+        el('strong', { style: 'display:block;border-top:2px solid var(--ink);padding-top:6px' }, DAYS[i])))), legend);
+    } else {
+      const cells = [];
+      for (let i = 0; i < (from.getDay() + 6) % 7; i++) cells.push(el('div'));
+      for (let d = from; d <= to; d = plus(d, 1)) { const m = total(stamp(d), stamp(d)); cells.push(el('div', { class: 'day' + (m >= 120 ? ' d3' : m >= 60 ? ' d2' : m ? ' d1' : '') }, el('strong', null, String(d.getDate())), el('div', { class: 'n' }, m ? short(m) : ''))); }
+      body = el('div', null, el('div', { class: 'month', style: 'margin-top:22px' }, DAYS.map((d) => el('strong', { class: 'm' }, d)), cells), legend);
+    }
+    const step = (n) => () => { back += n; draw(); };
+    return el('div', null,
+      el('div', { class: 'r w', style: 'justify-content:space-between' }, el('h1', null, (total(a, b) ? long(total(a, b)) + ' ' + title : 'Nothing ' + title + (back ? '' : ' yet'))),
+        el('div', { class: 'r', style: 'gap:6px' }, el('button', { class: 'b round', 'aria-label': 'Earlier', onclick: step(-1) }, '\u2039'), el('button', { class: 'b round', 'aria-label': 'Later', disabled: back >= 0, onclick: step(1) }, '\u203a'), ['Day', 'Week', 'Month'].map((r) => pick(r, range === r, () => { range = r; back = 0; draw(); })))),
+      body,
+      el('div', { class: 'r w', style: 'margin-top:24px;padding-top:18px;border-top:1px solid var(--line)' }, el('label', { for: 'plan', style: 'font-weight:700' }, 'Plan for the week'),
+        select('plan', [0, 2, 3, 4, 5, 6, 7].map((n) => [n, n ? 'Study on ' + n + ' days' : 'No plan']), S.target, (v) => send('target', v)),
+        S.target ? el('span', null, S.days + ' of ' + S.target + ' days so far' + (S.days >= S.target ? '. You did it!' : '. From 15 minutes on, a day counts.')) : null));
+  },
+
+  finds() {
+    const found = S.counts.filter(Boolean).length;
+    return el('div', null, el('h1', null, found ? Cat() + ' found ' + found + ' of ' + S.counts.length + ' things' : 'Nothing found yet'),
+      el('p', { class: 'm', style: 'margin-top:6px' }, found ? 'Click one, and ' + he() + ' puts it down next to ' + him() + '.' : He() + ' looks for them while you study, 15 minutes or more.'),
+      el('div', { class: 'finds', style: 'margin-top:20px' }, S.counts.map((n, i) => el('button', { disabled: !n, onclick: () => send('find', i) }, el('img', { src: things.finds[i], alt: '' }), n ? S.names[i] + (n > 1 ? ' \u00d7 ' + n : '') : '???'))),
+      el('div', { class: 'g', style: 'margin-top:26px;padding-top:22px;border-top:1px solid var(--line)' },
+        el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Diary'), S.diary.map((l) => el('p', null, l + '.'))),
+        el('div', { class: 'c' }, el('h2', null, 'Golden fish'), el('div', { class: 'r' }, image(things.fish, '', 32), el('span', { class: 'grow' }, S.fish ? S.fish + ' saved up' : 'None left. Every 25 minutes earn one.'), button('Give one', () => send('feed'), { disabled: !S.fish })))));
+  },
+
+  looks() {
+    const who = (id, title, name, female, word) => el('div', { class: 'r w', style: 'align-items:flex-end' }, el('label', { class: 'l', style: 'flex:1 1 170px' }, title, el('input', { class: 'f', id, maxlength: 20, value: name, onchange: (e) => send(id, e.target.value) })),
+      el('div', { class: 'r', style: 'gap:8px', role: 'group', 'aria-label': title + ', male or female' }, pick('Male', !female, () => send(word, 0)), pick('Female', female, () => send(word, 1))));
+    return el('div', { class: 'g' },
+      el('div', { class: 'c', style: 'align-items:center;justify-content:flex-end;background:var(--sky);color:var(--lab);border-radius:14px;padding:24px 20px 0;min-height:440px' }, el('strong', { style: 'font-size:24px;margin-bottom:auto' }, S.name), image(pics.sit, 'Your cat', 320)),
+      el('div', { class: 'c', style: 'gap:22px' }, el('h1', null, His() + ' looks'),
+        who('name', 'Name', S.name, S.female, 'female'),
+        S.on.includes('SecondCat') ? who('name2', 'Name of the second cat', S.name2, S.female2, 'female2') : null,
+        el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.cats.map((c, i) => pick(c, S.cat === i, () => send('cat', i))), button('Add your own\u2026', () => send('folder')))),
+        el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Hat'), el('div', { class: 'r w', style: 'gap:8px' }, S.hats.map((h, i) => pick(h, S.hat === i, () => send('hat', i)))), S.hats.length < 9 ? el('p', { class: 'm' }, 'Good friends get a ' + (S.hats.length < 8 ? 'bow, and later a crown.' : 'crown one day.')) : null),
+        el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Size'), el('div', { class: 'r w', style: 'gap:8px' }, ['Small', 'Normal', 'Big'].map((s, i) => pick(s, S.size === i, () => send('size', i)))))));
+  },
+
+  settings() {
+    const mac = S.system === 'Mac';
+    const row = (key, title, note) => { const on = S.on.includes(key); return el('div', { class: 'r row', style: 'padding:6px 0' }, el('div', { class: 'grow' }, el('strong', null, title), el('div', { class: 'm' }, note)), el('button', { class: 'sw', id: 'sw' + key, role: 'switch', 'aria-checked': String(on), 'aria-label': title, onclick: () => send('switch', key, on ? 0 : 1) }, el('i'))); };
+    const group = (title, ...rows) => el('section', null, el('h2', { style: 'padding-bottom:8px;border-bottom:2px solid var(--ink)' }, title), rows);
+    const q = S.quiet, quiet = (i, v) => { const n = q.slice(); n[i] = v; send('quiet', n[0], n[1], n[2], n[3] ? 1 : 0); };
+    const hours = Array.from({ length: 24 }, (_, h) => [h, pad(h) + ':00']);
+    const place = () => { send('weather', drafts.place ?? S.place); delete drafts.place; }, server = () => { send('server', drafts.server ?? ''); delete drafts.server; };
+    return el('div', null, el('h1', null, 'Settings'), el('div', { class: 'g', style: 'margin-top:22px;gap:32px 40px' },
+      group('At ' + his() + ' place', row('Bed', 'Basket', 'For long naps. Drag it where you like'), row('Box', 'Cardboard box', 'Instead of the basket. Also good to sit in'), row('SecondCat', 'Second cat', 'Company, with a name of its own')),
+      group('What ' + he() + ' does', row('StayOnTaskbar', mac ? 'Stay on the Dock' : 'Stay on the taskbar', 'Keeps ' + him() + ' off your windows'), row('Pounce', 'Pounce on the mouse', 'When you rest it near ' + him()), row('Paws', 'Paw along when I type', He() + ' counts keys, never which ones'), row('Sounds', 'Sounds', 'Real meows and purrs')),
+      group(mac ? 'This Mac' : 'This PC', row('StartUp', mac ? 'Open at login' : 'Start with Windows', 'So that ' + he() + ' is there after a restart'), row('AutoUpdate', 'Update automatically', 'Asks GitHub every few hours'), row('BreakReminder', 'Break reminder', 'After 50 minutes without a pause')),
+      group('Quiet times', el('div', { class: 'r w', style: 'padding:12px 0;gap:8px' }, select('quiet0', [[0, 'Off'], [1, 'Make no sound'], [2, 'Hide']], q[0], (v) => quiet(0, v)), q[0] ? ['from', select('quiet1', hours, q[1], (v) => quiet(1, v)), 'until', select('quiet2', hours, q[2], (v) => quiet(2, v))] : null),
+        q[0] ? el('label', { class: 'r', style: 'min-height:44px' }, el('input', { type: 'checkbox', id: 'quiet3', checked: q[3], onchange: (e) => quiet(3, e.target.checked) }), 'Only on weekdays') : null),
+      group('Dress for the weather', el('div', { class: 'r', style: 'padding:12px 0 8px' }, field('place', { value: drafts.place ?? S.place, maxlength: 60, placeholder: 'Your town', 'aria-label': 'Your town' }), button('Save', place)), el('p', { class: 'm' }, 'An umbrella for rain, a scarf for the cold. The name is sent to open-meteo.com. Leave it empty to stop.')),
+      group('Sync between your PCs', el('div', { class: 'r', style: 'padding:12px 0 8px' }, S.server ? [el('div', { class: 'grow' }, el('strong', { style: 'overflow-wrap:anywhere' }, S.server), el('div', { class: 'm' }, S.sync)), button('Stop', () => { drafts.server = ''; server(); })]
+        : [field('server', { maxlength: 300, placeholder: 'https://your-server/#key', 'aria-label': 'Link' }), button('Connect', server)]), el('p', { class: 'm' }, 'Through a small server of your own. Without one, everything stays here.'))));
+  }
+};
+
+function select(id, options, value, change) {
+  const s = el('select', { class: 'f', id, style: 'width:auto', onchange: (e) => change(Number(e.target.value)) }, options.map(([v, t]) => el('option', { value: v }, t)));
+  s.value = value;
+  return s;
+}
+
+/* Draws the page anew, with the cursor where it was. */
+function draw() {
+  if (!S) return;
+  if (composing) { late = true; return; }
+  const at = document.activeElement, id = at && at.id, from = at && at.type === 'text' ? at.selectionStart : null, to = from == null ? null : at.selectionEnd, typed = at && (id === 'name' || id === 'name2') ? at.value : null, y = main.scrollTop;
+  live = [];
+  nav.replaceChildren(...Object.keys(VIEWS).map((v) => el('button', { id: 'nav' + v, 'aria-current': v === view ? 'page' : null, onclick: () => show(v) }, icon(ICONS[v]), VIEWS[v])));
+  main.replaceChildren(views[view]());
+  main.scrollTop = y;
+  const again = id && document.getElementById(id);
+  if (again) { again.focus({ preventScroll: true }); if (typed != null) again.value = typed; if (from != null) again.setSelectionRange(from, to); }
+}
+function show(v) { if (!views[v]) return; view = v; back = 0; main.scrollTop = 0; draw(); }
+
+function state(s) { S = s; draw(); }
+function sessionsNow(s) { sessions = s; draw(); }
+function pictures(p) { pics = p; draw(); }
+function thingsNow(t) { things = t; draw(); }
+window.kitty = { state, sessions: sessionsNow, pictures, things: thingsNow, say, show };
+
+addEventListener('compositionstart', () => { composing = true; });
+addEventListener('compositionend', () => { composing = false; if (late) { late = false; draw(); } });
+addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => e.preventDefault());
+setInterval(() => { if (S && !document.hidden) for (const go of live) go(); }, 250);
+send('ready');
+</script>
+</body>
+</html>

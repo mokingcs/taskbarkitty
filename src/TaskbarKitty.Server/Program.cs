@@ -23,7 +23,7 @@ if (args.Length > 0)
     }
     else if (args[0] == "add")
     {
-        Console.WriteLine($"The link for {name}. Paste it in Settings > Sync between PCs on every PC. It is shown only once, and works like a password:");
+        Console.WriteLine($"The link for {name}. Paste it on every PC in Taskbar Kitty, under Settings > Sync between your PCs. It is shown only once, and works like a password:");
         Console.WriteLine($"{address}#{people.Add(name)}");
     }
     else if (people.Remove(name)) Console.WriteLine($"{name}'s link no longer works.");

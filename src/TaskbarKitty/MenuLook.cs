@@ -30,7 +30,7 @@ namespace TaskbarKitty
             Dress(menu, look, false);
         }
 
-        static bool Dark()
+        internal static bool Dark()
         {
             using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 return k?.GetValue("AppsUseLightTheme") is int light && light == 0;
