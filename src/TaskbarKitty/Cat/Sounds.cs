@@ -3,72 +3,72 @@ using System.IO;
 
 namespace TaskbarKitty
 {
-    /// <summary>Her voice, worked out rather than recorded, so there is no recording to license. Both are WAV files.</summary>
+    /// <summary>Her voice: recordings of real cats, listed in sounds/README.txt. Never quite the same twice. Both give a WAV file.</summary>
     public static class Sounds
     {
-        const int Rate = 22050;
+        const int Meows = 8;
+        static int last = -1;
 
-        /// <summary>A small "mee-ow": a gliding voice through a mouth that opens and closes.</summary>
-        public static byte[] Meow()
+        /// <summary>One of her meows, a little higher or lower each time, and not the one she just said.</summary>
+        public static byte[] Meow(Random rng)
         {
-            const double length = .75;
-            var s = new double[(int)(Rate * length)];
-            double phase = 0;
+            int which = rng.Next(last < 0 ? Meows : Meows - 1);
+            if (last >= 0 && which >= last) which++;
+            last = which;
+            return Wav(Faster(Read("meow" + (which + 1), out int rate), .96 + rng.NextDouble() * .1), rate);
+        }
+
+        /// <summary>Three seconds of purring, from anywhere in a longer stretch.</summary>
+        public static byte[] Purr(Random rng)
+        {
+            var all = Read("purr", out int rate);
+            var s = new short[rate * 3];
+            int from = rng.Next(all.Length - s.Length);
             for (int i = 0; i < s.Length; i++)
+                s[i] = (short)(all[from + i] * Math.Min(1, Math.Min(i / (rate * .2), (s.Length - 1 - i) / (rate * .6))));
+            return Wav(s, rate);
+        }
+
+        static short[] Faster(short[] s, double speed)
+        {
+            var to = new short[(int)((s.Length - 1) / speed)];
+            for (int i = 0; i < to.Length; i++)
             {
-                double t = i / (double)s.Length;
-                double pitch = Along(t, 520, 760, 700, 430) * (1 + .012 * Math.Sin(i * 2 * Math.PI * 6 / Rate));
-                double f1 = Along(t, 420, 850, 950, 480), f2 = Along(t, 2500, 2000, 1500, 900);
-                phase += pitch / Rate;
-                double v = 0;
-                for (int h = 1; h * pitch < Rate / 2 - 500; h++)
+                double at = i * speed; int n = (int)at;
+                to[i] = (short)(s[n] + (s[n + 1] - s[n]) * (at - n));
+            }
+            return to;
+        }
+
+        /// <summary>The samples of one of the recordings, which are all mono and 16 bits.</summary>
+        /// <param name="rate">Samples a second.</param>
+        static short[] Read(string name, out int rate)
+        {
+            using (var from = typeof(Sounds).Assembly.GetManifestResourceStream(name + ".wav"))
+            using (var r = new BinaryReader(from))
+            {
+                r.BaseStream.Position = 24;
+                rate = r.ReadInt32();
+                r.BaseStream.Position = 12;
+                while (true)
                 {
-                    double f = h * pitch;
-                    v += Math.Sin(phase * h * 2 * Math.PI) / h * (Peak(f, f1, 220) + .7 * Peak(f, f2, 320) + .15 * Peak(f, 3600, 500) + .04);
+                    int part = r.ReadInt32(), length = r.ReadInt32();
+                    if (part != 0x61746164) { r.BaseStream.Position += length; continue; }          // until "data"
+                    var s = new short[length / 2];
+                    for (int i = 0; i < s.Length; i++) s[i] = r.ReadInt16();
+                    return s;
                 }
-                s[i] = v * Math.Min(1, t * 9) * Math.Pow(Math.Min(1, (1 - t) * 2.2), 1.5);
             }
-            return Wav(s, .35);
         }
 
-        /// <summary>Three seconds of purring: soft low puffs, a breath in and a breath out.</summary>
-        public static byte[] Purr()
+        static byte[] Wav(short[] s, int rate)
         {
-            var rng = new Random(4);
-            var s = new double[Rate * 3];
-            double low = 0, lower = 0;
-            for (int i = 0; i < s.Length; i++)
-            {
-                double t = i / (double)Rate, breath = t % 1.5 / 1.5, puffs = breath < .5 ? 26 : 23;
-                double puff = Math.Pow(.5 + .5 * Math.Sin(t * 2 * Math.PI * puffs), 3);
-                low += (rng.NextDouble() * 2 - 1 - low) * .09;
-                lower += (low - lower) * .09;
-                double ends = Math.Min(1, Math.Min(t * 4, (3 - t) * 3));
-                s[i] = (lower + .05 * Math.Sin(t * 2 * Math.PI * puffs * 4)) * puff * (.45 + .55 * Math.Abs(Math.Sin(breath * 2 * Math.PI))) * ends;
-            }
-            return Wav(s, .3);
-        }
-
-        static double Along(double t, params double[] v)
-        {
-            double at = t * (v.Length - 1);
-            int i = Math.Min(v.Length - 2, (int)at);
-            double u = at - i; u = u * u * (3 - 2 * u);
-            return v[i] + (v[i + 1] - v[i]) * u;
-        }
-
-        static double Peak(double f, double at, double width) { double d = (f - at) / width; return 1 / (1 + d * d); }
-
-        static byte[] Wav(double[] s, double loudest)
-        {
-            double top = 1e-9;
-            foreach (double v in s) top = Math.Max(top, Math.Abs(v));
             var file = new MemoryStream();
             var w = new BinaryWriter(file);
             w.Write(0x46464952); w.Write(36 + s.Length * 2); w.Write(0x45564157);                   // RIFF, WAVE
-            w.Write(0x20746D66); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(Rate); w.Write(Rate * 2); w.Write((short)2); w.Write((short)16);
+            w.Write(0x20746D66); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
             w.Write(0x61746164); w.Write(s.Length * 2);                                             // data
-            foreach (double v in s) w.Write((short)(v / top * loudest * short.MaxValue));
+            foreach (short v in s) w.Write(v);
             return file.ToArray();
         }
     }

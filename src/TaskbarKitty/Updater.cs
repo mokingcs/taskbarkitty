@@ -53,6 +53,27 @@ namespace TaskbarKitty
             catch (WebException e) { throw new IOException(e.Message, e); }
         }
 
+        /// <summary>Sends something to your own server, or throws an IOException that says what went wrong.</summary>
+        public static byte[] Post(string url, string key, byte[] letter)
+        {
+            try
+            {
+                var web = WebRequest.CreateHttp(url);
+                web.Method = "POST"; web.UserAgent = "TaskbarKitty"; web.ContentType = "text/plain";
+                web.Timeout = web.ReadWriteTimeout = 30000;
+                web.AllowAutoRedirect = false;          // the key is for this address and no other
+                web.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;
+                using (var to = web.GetRequestStream()) to.Write(letter, 0, letter.Length);
+                using (var answer = web.GetResponse())
+                using (var from = answer.GetResponseStream())
+                using (var all = new MemoryStream()) { from.CopyTo(all); return all.ToArray(); }
+            }
+            catch (WebException e)
+            {
+                throw new IOException((e.Response as HttpWebResponse)?.StatusCode == HttpStatusCode.Unauthorized ? "it doesn't know this link" : "no answer", e);
+            }
+        }
+
         static WebClient Client()
         {
             var web = new WebClient();

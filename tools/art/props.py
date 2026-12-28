@@ -1,4 +1,4 @@
-"""Draws src/TaskbarKitty/Cat/props.png: the special-day hats, the treat, the toys, the bed, the box and the open mouths.
+"""Draws src/TaskbarKitty/Cat/props.png: the special-day hats, the treat, the toys, the bed, the box, the open mouths and her finds.
 Needs Pillow and numpy. Usage: python tools/art/props.py [preview.png]"""
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 Q = 8               # drawn this much larger, then shrunk
 rng = np.random.default_rng(5)
-sheet = Image.new("RGBA", (460, 790))
+sheet = Image.new("RGBA", (460, 918))
 
 
 def mask(w, h, draw):
@@ -109,6 +109,7 @@ place(250, 0, w, h, [
     layer(w, h, fish, lambda x, y: tint(.86, .60, .31, 1.2 - .018 * y), .08),
     layer(w, h, marks, lambda x, y: tint(.50, .29, .13, 1 + 0 * x), .03),
 ], (84, 46, 22))
+fish_shape, fish_marks = fish, marks        # the golden one at the end has the same
 
 # --- bed: the back goes behind her, the front in front of her. 392 x 84 and 392 x 76
 def wicker(top):
@@ -266,9 +267,83 @@ place(260, 684, w, h, [
     layer(w, h, gems, lambda x, y: tint(.80, .20, .30, 1.2 - .02 * (y - 56)), .03),
 ], (92, 58, 16))
 
+# --- golden fish, 64 x 40, and her finds, 60 x 60 each: a row of six from x = 66, and a row below it
+place(0, 792, 64, 40, [
+    layer(64, 40, fish_shape, lambda x, y: tint(1.0, .80, .25, 1.22 - .016 * y), .05),
+    layer(64, 40, fish_marks, lambda x, y: tint(.78, .50, .10, 1 + 0 * x), .03),
+], (112, 70, 12))
+F = 60
+
+
+def find(n, layers, edge=(38, 26, 30)):
+    place(66 + n % 6 * 62, 792 + n // 6 * 62, F, F, layers, edge)
+
+
+def poly(points, n=10, curve=True):
+    return mask(F, F, lambda d: d.polygon(S(smooth(points, n) if curve else points), fill=255))
+
+
+def lines(paths, width):
+    return mask(F, F, lambda d: [d.line(S(p), fill=255, width=int(width * Q), joint="curve") for p in paths])
+
+
+def disc(cx, cy, r, ry=None):
+    return mask(F, F, lambda d: d.ellipse([(cx - r) * Q, (cy - (ry or r)) * Q, (cx + r) * Q, (cy + (ry or r)) * Q], fill=255))
+
+
+def flat(r, g, b):
+    return lambda x, y: tint(r, g, b, 1 + 0 * x)
+
+
+def lit(r, g, b, cx=22, cy=28, far=34):
+    return lambda x, y: tint(r, g, b, 1.28 - .75 * np.clip(np.hypot(x - cx, y - cy) / far, 0, 1))
+
+
+# button
+holes = mask(F, F, lambda d: [d.ellipse([(x - 3) * Q, (y - 3) * Q, (x + 3) * Q, (y + 3) * Q], fill=255) for x in (24, 36) for y in (30, 42)])
+find(0, [layer(F, F, disc(30, 36, 21), lit(.80, .28, .30), .05), layer(F, F, disc(30, 36, 14), lit(.90, .40, .40), .05), layer(F, F, holes, flat(.24, .08, .10), 0)], (70, 18, 24))
+# pebble
+find(1, [layer(F, F, poly([(6, 46), (12, 30), (30, 24), (50, 32), (55, 47), (42, 57), (16, 57)]), lit(.60, .64, .68, 24, 32), .1),
+         layer(F, F, lines([[(14, 44), (30, 38), (50, 42)]], 3), flat(.86, .88, .90), .05)])
+# leaf
+find(2, [layer(F, F, poly([(8, 54), (9, 32), (24, 13), (52, 7), (50, 32), (34, 50)]), lit(.86, .46, .16, 26, 24), .08),
+         layer(F, F, lines([[(4, 58), (24, 38), (46, 13)], [(24, 38), (22, 24)], [(24, 38), (38, 38)], [(34, 27), (33, 16)], [(34, 27), (45, 26)]], 2.4), flat(.55, .22, .08), .03)], (84, 34, 14))
+# acorn
+find(3, [layer(F, F, poly([(14, 28), (46, 28), (43, 46), (30, 58), (17, 46)]), lit(.78, .52, .26, 24, 36), .05),
+         layer(F, F, lines([[(30, 14), (33, 4)]], 5), flat(.42, .28, .16), .05),
+         layer(F, F, poly([(9, 29), (14, 16), (30, 10), (46, 16), (51, 29), (30, 34)]), lambda x, y: tint(.50, .34, .20, 1.05 + .25 * np.sin(x * .9) * np.sin(y * .9)), .08)], (56, 34, 18))
+# bottle cap
+teeth = [(30 + (23 if k % 2 else 19.5) * np.cos(k * np.pi / 18), 35 + (23 if k % 2 else 19.5) * np.sin(k * np.pi / 18)) for k in range(36)]
+find(4, [layer(F, F, poly(teeth, curve=False), lit(.70, .74, .78), .04), layer(F, F, disc(30, 35, 15), lit(.22, .50, .62), .04),
+         layer(F, F, poly([(20, 35), (28, 29), (36, 32), (41, 28), (41, 42), (36, 38), (28, 41)], curve=False), flat(.94, .93, .88), .03)])
+# feather
+find(5, [layer(F, F, poly([(12, 50), (12, 32), (26, 14), (52, 5), (49, 26), (34, 42), (20, 50)]), lambda x, y: tint(.36, .58, .78, 1.1 + .16 * np.sin((x * .4 + y) * .9)), .05),
+         layer(F, F, lines([[(5, 58), (24, 36), (47, 11)]], 2.6), flat(.93, .93, .90), .02)], (22, 40, 62))
+# seashell
+fan = [(30, 57), (22, 53), (6, 36), (8, 22), (18, 13), (30, 10), (42, 13), (52, 22), (54, 36), (38, 53)]
+find(6, [layer(F, F, poly(fan), lit(.96, .74, .66, 28, 26, 44), .04), layer(F, F, lines([[(30, 54), (x, y)] for x, y in ((12, 25), (21, 16), (30, 13), (39, 16), (48, 25))], 2.2), flat(.78, .46, .42), .03)], (110, 54, 52))
+# marble
+find(7, [layer(F, F, disc(30, 38, 19), lit(.30, .66, .60, 23, 30, 32), .02), layer(F, F, poly([(16, 44), (26, 32), (44, 30), (36, 40), (24, 50)]), flat(.95, .82, .36), .03),
+         layer(F, F, disc(23, 29, 4), flat(1, 1, 1), 0)], (14, 52, 50))
+# old key
+ring = mask(F, F, lambda d: (d.ellipse([5 * Q, 28 * Q, 29 * Q, 52 * Q], fill=255), d.ellipse([11 * Q, 34 * Q, 23 * Q, 46 * Q], fill=0)))
+find(8, [layer(F, F, mask(F, F, lambda d: (d.rectangle([27 * Q, 37 * Q, 56 * Q, 43 * Q], fill=255), d.rectangle([41 * Q, 42 * Q, 46 * Q, 54 * Q], fill=255), d.rectangle([50 * Q, 42 * Q, 55 * Q, 57 * Q], fill=255))), lit(.70, .52, .28, 36, 32), .08),
+         layer(F, F, ring, lit(.76, .57, .30, 14, 28, 28), .08)], (62, 40, 18))
+# coin, with a paw on it
+paw = mask(F, F, lambda d: (d.ellipse([22 * Q, 36 * Q, 38 * Q, 49 * Q], fill=255), *[d.ellipse([(x - 3.6) * Q, (y - 4.2) * Q, (x + 3.6) * Q, (y + 4.2) * Q], fill=255) for x, y in ((18, 34), (26, 27), (35, 27), (42, 34))]))
+find(9, [layer(F, F, disc(30, 36, 22), lit(.90, .70, .26), .04), layer(F, F, disc(30, 36, 18), lit(.97, .80, .36), .04), layer(F, F, paw, flat(.62, .42, .12), .03)], (96, 62, 16))
+# golden bell
+find(10, [layer(F, F, disc(30, 52, 5.5), flat(.60, .40, .14), .03), layer(F, F, lines([[(30, 14), (30, 6)]], 7), flat(.80, .24, .28), .03),
+          layer(F, F, poly([(8, 50), (15, 40), (17, 22), (30, 11), (43, 22), (45, 40), (52, 50), (30, 53)]), lit(1.0, .80, .26, 23, 24, 42), .03),
+          layer(F, F, lines([[(13, 44), (30, 47), (47, 44)]], 2.6), flat(.74, .50, .12), .02)], (104, 64, 10))
+# fallen star
+star = [(30 + (27 if k % 2 == 0 else 12.5) * np.sin(k * np.pi / 5), 36 - (27 if k % 2 == 0 else 12.5) * np.cos(k * np.pi / 5)) for k in range(10)]
+find(11, [layer(F, F, poly(star, curve=False), lit(1.0, .90, .46, 27, 28, 46), .03), layer(F, F, lines([[(24, 33), (24, 38)], [(36, 33), (36, 38)]], 3.4), flat(.40, .24, .10), 0),
+          layer(F, F, lines([[(26, 43), (30, 46), (34, 43)]], 2.4), flat(.40, .24, .10), 0)], (120, 78, 20))
+
 root = Path(__file__).resolve().parents[2]
 sheet.save(root / "src/TaskbarKitty/Cat/props.png", optimize=True)
 if len(sys.argv) > 1:
     under = Image.new("RGBA", sheet.size, (127, 178, 224, 255))
     under.alpha_composite(sheet)
-    under.resize((920, 1580), Image.NEAREST).save(sys.argv[1])
+    under.resize((920, 1836), Image.NEAREST).save(sys.argv[1])

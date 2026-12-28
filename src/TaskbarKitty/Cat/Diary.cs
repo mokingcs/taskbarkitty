@@ -6,7 +6,7 @@ using System.Linq;
 namespace TaskbarKitty
 {
     /// <summary>What you do with her that she remembers.</summary>
-    public enum Deed { Petted, Ate, Played }
+    public enum Deed { Petted, Ate, Played, Feasted, Studied }
 
     /// <summary>Counts what happens in a day, and how close the two of you have become. She never likes you less for being away.</summary>
     public sealed class Diary
@@ -20,15 +20,16 @@ namespace TaskbarKitty
 
         readonly Func<string, string> get;
         readonly Action<string, string> set;
+        readonly Journal journal;
         DateTime day;
-        int pets, treats, games, earned, points;
+        int pets, treats, games, earned;
         double asleep, unsaved;
 
-        public Diary(Func<string, string> get, Action<string, string> set)
+        public Diary(Func<string, string> get, Action<string, string> set, Journal journal)
         {
-            this.get = get; this.set = set;
-            int.TryParse(get("Friendship"), out points);
-            points = Math.Max(0, points);
+            this.get = get; this.set = set; this.journal = journal;
+            // Up to version 1.3 the points were a setting.
+            if (!journal.Counts("points") && int.TryParse(get("Friendship"), out int before) && before > 0) journal.Add("points", before);
             var d = get("Today").Split(',');
             if (d.Length != 6 || !DateTime.TryParseExact(d[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return;
             int.TryParse(d[1], out pets); int.TryParse(d[2], out treats); int.TryParse(d[3], out games); int.TryParse(d[5], out earned);
@@ -36,18 +37,18 @@ namespace TaskbarKitty
         }
 
         /// <summary>0 for a new cat, up to 4 for best friends.</summary>
-        public int Bond { get { return Steps.Count(s => points >= s) - 1; } }
+        public int Bond { get { int points = journal.Total("points"); return Steps.Count(s => points >= s) - 1; } }
 
         /// <returns>What she has to say when this made you closer friends, or null.</returns>
-        public string Note(Deed what, DateTime today)
+        public string Note(Deed what, DateTime today, int times = 1)
         {
             Turn(today);
-            int before = Bond, worth = what == Deed.Ate ? 2 : 1;
+            int before = Bond, worth = what == Deed.Ate ? 2 : what == Deed.Feasted ? 4 : what == Deed.Studied ? 3 * times : 1;
             if (what == Deed.Petted) { if (++pets > MostPets) worth = 0; }
-            else if (what == Deed.Ate) treats++;
-            else games++;
+            else if (what == Deed.Ate || what == Deed.Feasted) treats++;
+            else if (what == Deed.Played) games++;
             worth = Math.Min(worth, MostADay - earned);
-            if (worth > 0) { earned += worth; points += worth; }
+            if (worth > 0) { earned += worth; journal.Add("points", worth); }
             Save();
             if (Bond == before) return null;
             return Bonds[Bond] + "!" + (Bond == BowAt ? " She has a new hat for you to try: a bow." : Bond == CrownAt ? " She has a new hat for you to try: a crown." : "");
@@ -74,7 +75,6 @@ namespace TaskbarKitty
         void Save()
         {
             unsaved = 0;
-            set("Friendship", points.ToString(CultureInfo.InvariantCulture));
             set("Today", string.Join(",", Stamp(day), pets, treats, games, (int)asleep, earned));
         }
 
@@ -91,7 +91,7 @@ namespace TaskbarKitty
             return parts.Count == 0 ? "a quiet day" : string.Join(", ", parts);
         }
 
-        static string Count(int n, string what) { return n + " " + what + (n == 1 ? "" : "s"); }
+        public static string Count(int n, string what) { return n + " " + what + (n == 1 ? "" : "s"); }
 
         /// <summary>What it says in the diary, a line at a time.</summary>
         public string[] Lines(DateTime today, DateTime born)

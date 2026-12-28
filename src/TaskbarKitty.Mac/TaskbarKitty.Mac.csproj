@@ -10,7 +10,7 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <StripSymbols>true</StripSymbols>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
@@ -19,5 +19,6 @@
     <EmbeddedResource Include="../TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/props.png" LogicalName="props.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/cats/*.png" LogicalName="cats.%(Filename).png" />
+    <EmbeddedResource Include="../TaskbarKitty/Cat/sounds/*.wav" LogicalName="%(Filename).wav" />
   </ItemGroup>
 </Project>

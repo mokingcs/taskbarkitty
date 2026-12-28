@@ -325,9 +325,19 @@ void Set(string n, string v) => kept[n] = v;
 var noon = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);       // a Monday
 new FocusTimer(Get, Set).Start(25, noon);
 var again = new FocusTimer(Get, Set);
-Check(again.Running && again.MinutesLeft(noon.AddMinutes(5)) == 20 && again.Tick(noon.AddMinutes(24)) == null && again.Tick(noon.AddMinutes(25)) != null && !again.Running, "a focus timer survives a restart and ends once");
+Check(again.Running && again.MinutesLeft(noon.AddMinutes(5)) == 20 && again.Tick(noon.AddMinutes(24)) == null && again.Tick(noon.AddMinutes(25)) is { Minutes: 25, Late: false } && !again.Running, "a focus timer survives a restart and ends once");
 new FocusTimer(Get, Set).Start(25, noon);
-Check(new FocusTimer(Get, Set).Tick(noon.AddHours(9)) == null && !new FocusTimer(Get, Set).Running, "and says nothing when the PC was off");
+Check(new FocusTimer(Get, Set).Tick(noon.AddHours(9)) is { Late: true, Minutes: 0 } && !new FocusTimer(Get, Set).Running, "and says nothing when the PC was off");
+kept["Focus"] = noon.AddMinutes(25).Ticks + ",25";
+Check(new FocusTimer(Get, Set).MinutesLeft(noon.AddMinutes(5)) == 20, "one that version 1.3 started goes on");
+FocusTimer.Finished? OpenEnd(int until, int tick)
+{
+    var t = new FocusTimer(Get, Set); t.Start(0, noon, "50% of ch. 3, really");
+    for (int m = 1; m <= until; m++) { var f = (m % 7 == 0 ? t = new FocusTimer(Get, Set) : t).Tick(noon.AddMinutes(m)); if (f != null) return f; }
+    return tick == 0 ? t.Stop(noon.AddMinutes(until)) : t.Tick(noon.AddMinutes(tick));
+}
+Check(OpenEnd(37, 0) is { Minutes: 37, Goal: "50% of ch. 3, really", Late: false }, "counts up until you stop, also after a restart");
+Check(OpenEnd(40, 600) is { Minutes: 40, Late: true } && OpenEnd(500, 0) is { Minutes: 180 }, "a forgotten one doesn't go on all night");
 
 const string Awkward = "tea; at 4:00, 50% & \u00e9clairs | x=y";
 var notes = new Reminders(Get, Set);
@@ -351,19 +361,133 @@ calmly.Until = 9;
 Check(!calmly.Silent(At(28, 9)), "from nine until nine is never");
 
 kept.Clear();
-var book = new Diary(Get, Set);
+var journal = new Journal(null, "test");
+var book = new Diary(Get, Set, journal);
 var monday = new DateTime(2026, 12, 28);
 for (int i = 0; i < 14; i++) book.Note(Deed.Petted, monday);
 for (int i = 0; i < 3; i++) book.Note(Deed.Ate, monday);
 for (int i = 0; i < 7300; i++) book.Tick(1, monday, true);
 Check(book.Lines(monday, monday)[0] == "Today: 14 pets, 3 treats, 2 hours asleep", "keeps a diary");
-Check(new Diary(Get, Set).Lines(monday.AddDays(1), monday).Take(2).SequenceEqual(new[] { "Today: a quiet day", "Yesterday: 14 pets, 3 treats, 2 hours asleep" }), "and turns the page at midnight");
-Check(new Diary(Get, Set).Lines(monday.AddDays(5), monday)[1] == "Still getting to know you", "yesterday is only ever the day before");
-book = new Diary(Get, Set);
+Check(new Diary(Get, Set, journal).Lines(monday.AddDays(1), monday).Take(2).SequenceEqual(new[] { "Today: a quiet day", "Yesterday: 14 pets, 3 treats, 2 hours asleep" }), "and turns the page at midnight");
+Check(new Diary(Get, Set, journal).Lines(monday.AddDays(5), monday)[1] == "Still getting to know you", "yesterday is only ever the day before");
+book = new Diary(Get, Set, journal);
 var told = new List<string>(); int days = 0;
 for (; days < 100 && book.Bond < 4; days++) for (int i = 0; i < 50; i++) { var said = book.Note(i % 2 == 0 ? Deed.Petted : Deed.Played, monday.AddDays(10 + days)); if (said != null) told.Add(said); }
 Check(days is > 15 and < 25 && told.Count == 4 && told[1].Contains("bow") && told[3].Contains("crown"), $"best friends in {days} days, however often you click");
-Check(new Diary(Get, Set).Bond == 4, "and still friends after a restart");
+Check(new Diary(Get, Set, journal).Bond == 4, "and still friends after a restart");
+
+Check(new Diary(n => n == "Friendship" ? "155" : "", Set, journal = new Journal(null, "x")).Bond == 3 && new Diary(n => n == "Friendship" ? "155" : "", Set, journal).Bond == 3 && journal.Total("points") == 155, "friends from before the journal stay friends");
+
+// --- studying, her finds and the server
+string folder = Path.Combine(Path.GetTempPath(), "kitty-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(folder);
+var idler = Fresh();
+Companion Person(Dictionary<string, string> settings, string? file, Func<string, string, byte[], byte[]>? post = null) =>
+    new(n => settings.TryGetValue(n, out var v) ? v : "", (n, v) => settings[n] = v, _ => throw new IOException(), post ?? ((_, _, _) => throw new IOException("no answer")), file);
+var local = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Local);
+var said1 = new List<string>();
+void Pass(Companion who, double minutes) { for (double end = minutes * 60, t = 0; t < end; t += 10) { local = local.AddSeconds(10); var s = who.Tick(10, local, 0, 0, false, idler, null); if (s != null) said1.Add(s); } }
+var mine = new Dictionary<string, string>();
+var me = Person(mine, Path.Combine(folder, "a.txt"));
+me.Study.Target = 2;
+me.StartFocus(25, "finish chapter 3", local.ToUniversalTime());
+Pass(me, 25.5);
+Check(said1.Count == 1 && said1[0].StartsWith("25 minutes done.") && said1[0].Contains("a golden fish") && said1[0].Contains("Did you finish \"finish chapter 3\"?"), "a session ends with a fish, a find and a question");
+Check(me.Present is { What: Toss.Gift } && me.Collection.Counts.Sum() == 1 && me.Study.Fish == 1 && me.Focus.OnBreak && me.Diary.Bond == 0 && me.Journal.Total("points") == 3, "and a break");
+me.Present = null;
+me.Answer(1, local.ToUniversalTime());
+Check(me.Question == null && me.Study.Lines(local).Contains("Last goal: finish chapter 3 (partly done)") && me.Study.Lines(local).Contains("This week: 25 minutes, 1 of 2 days"), "remembers what you answered");
+Pass(me, 2);
+Check(me.Present is { What: Toss.Yarn }, "wants to play in the break");
+Pass(me, 3.5);
+Check(said1.Count == 2 && me.Question == "Ready for another round?" && !me.Focus.OnBreak && me.Present == null, "then asks whether you go on");
+me.Answer(0, local.ToUniversalTime());
+Check(me.Focus.Running && me.Focus.Goal == "finish chapter 3" && me.Focus.MinutesLeft(local.ToUniversalTime()) == 25, "with the same goal when it wasn't done");
+Pass(me, 3); me.StopFocus(local.ToUniversalTime());
+Check(me.Study.Fish == 1 && me.Collection.Counts.Sum() == 1 && me.Question == null && !me.Focus.OnBreak, "three minutes is no session");
+me.Did(Deed.Feasted); me.Did(Deed.Feasted);
+Check(me.Study.Fish == 0, "a fish can be eaten once");
+local = local.AddDays(1); said1.Clear();
+me.StartFocus(0, "", local.ToUniversalTime()); Pass(me, 52); me.StopFocus(local.ToUniversalTime()); Pass(me, .2);
+// the bell, when luck had already brought her the star
+Check(said1.Count == 1 && said1[0].Contains("2 days this week") && said1[0].Contains("2 golden fish") && (said1[0].Contains("a fallen star") || said1[0].Contains("a golden bell")) && me.Question == null, "the week's plan brings something rare");
+Check(Study.FishFor(14) == 0 && Study.FishFor(15) == 1 && Study.FishFor(49) == 1 && Study.FishFor(180) == 7, "a fish for every 25 minutes, and one for 15");
+Check(me.Study.DaysThisWeek(local.AddDays(5)) == 2 && me.Study.DaysThisWeek(local.AddDays(6)) == 0, "a week starts on Monday");
+var luck = new Collection(new Journal(null, "x"), new Random(3));
+for (int i = 0; i < 1000; i++) luck.Find(local, false);
+Check(luck.Counts.Take(6).Min() > 70 && luck.Counts.Skip(10).Max() < 60 && luck.Counts.Min() > 10, "some finds are rarer than others, and all can be found");
+Check(Enumerable.Range(0, 12).All(i => art.Render(Thing.Gift, i, S).Skip((H - S) * W).Any(p => p >> 24 > 100)), "every find lies on the taskbar");
+Check(Collection.Line(8, 2) == "Old key \u00d7 2" && Collection.Line(3, 1) == "Acorn" && Collection.Line(3, 0) == "???", "a find you don't have stays a secret");
+
+var glutton = Fresh(); Deed? dish = null; glutton.Did = d => dish = d;
+var fishy = new Yarn(700, 900, 0, Toss.Fish); glutton.Toy = fishy;
+for (int i = 0; i < 30 * 30; i++) { fishy.Update(1 / 30.0, flat, 2); if (fishy.Done) glutton.Toy = null; glutton.Update(1 / 30.0, flat, 2); }
+Check(dish == Deed.Feasted, "eats a golden fish");
+var polite = Fresh(); polite.Toy = new Yarn(700, 1032, 0, Toss.Gift, 3);
+Check(polite.Toy == null, "leaves what she found for you alone");
+
+string serverFile = Path.Combine(folder, "server.txt");
+var store = new Store(serverFile); int calls = 0; string mood = "";
+byte[] Post(string url, string key, byte[] letter)
+{
+    calls++;
+    if (url != "https://cat.example.com/v1/sync" || key != new string('k', 40)) throw new IOException("it doesn't know this link");
+    if (mood == "down") throw new IOException("no answer");
+    var answer = store.Answer(letter);
+    if (mood == "lost") throw new IOException("no answer");
+    return mood == "login" ? Encoding.ASCII.GetBytes("<html>") : answer;
+}
+string link = "https://cat.example.com/#" + new string('k', 40);
+string? Synced(Companion who) { string? said = null; for (int i = 0; i < 100; i++) { var s = who.Sync.Tick(10, local); if (s != null) said = s; System.Threading.Thread.Sleep(1); } return said; }
+me = Person(mine, Path.Combine(folder, "a.txt"), Post);
+Check(me.Study.Fish == 2 && me.Collection.Counts.Sum() == 2, "the journal survives a restart");
+Synced(me);
+Check(calls == 0, "talks to no server until she is told to");
+foreach (string bad in new[] { "hello", "https://cat.example.com", "http://cat.example.com/#" + new string('k', 40), "https://cat.example.com/#short", "ftp://cat.example.com/#" + new string('k', 40), "http://8.8.8.8/#" + new string('k', 40), "https://cat.example.com/#" + new string('k', 38) + "\"\n" })
+    if (me.Sync.Use(bad) == null || me.Sync.Address != "") Check(false, "took the link " + bad);
+foreach (string fine in new[] { "http://192.168.1.5:8080", "http://nas:8080", "http://100.100.1.2:8080", "http://server.local", "http://[fd00::1]:8080", "https://example.com/kitty" })
+    if (me.Sync.Use(fine + "#" + new string('k', 40)) != null) Check(false, "refused the link " + fine);
+Check(true, "only sends the key over https, or at home");
+me.Sync.Use(link);
+Check(Synced(me)!.StartsWith("Found your server") && me.Sync.Status.StartsWith("Synced") && !me.Journal.Unsent, "finds the server");
+
+var theirs = new Dictionary<string, string>();
+var other = Person(theirs, Path.Combine(folder, "b.txt"), Post);
+other.Did(Deed.Petted); int pointsBoth = me.Journal.Total("points") + 1;
+other.Sync.Use(link); Synced(other); Synced(me);
+Check(other.Study.Fish == 2 && other.Collection.Counts.SequenceEqual(me.Collection.Counts) && other.Journal.Total("points") == pointsBoth && me.Journal.Total("points") == pointsBoth, "another PC knows everything too, and friendship adds up");
+int soFar = calls; Synced(me);
+Check(calls - soFar is > 0 and < 5, "asks only now and then");
+bool Same() => me.Journal.Kind("s").Concat(me.Journal.Kind("g")).Concat(me.Journal.Kind("c")).OrderBy(p => p.Key).SequenceEqual(other.Journal.Kind("s").Concat(other.Journal.Kind("g")).Concat(other.Journal.Kind("c")).OrderBy(p => p.Key));
+var dice = new Random(11);
+for (int i = 0; i < 60; i++)
+{
+    mood = dice.Next(5) switch { 0 => "down", 1 => "lost", 2 => "login", _ => "" };
+    var who = dice.Next(2) == 0 ? me : other;
+    switch (dice.Next(4))
+    {
+        case 0: who.Study.Tell(who.Study.Log(20 + i, "goal " + i, local.ToUniversalTime(), local), (Outcome)dice.Next(4)); break;
+        case 1: who.Collection.Find(local, false); break;
+        case 2: who.Did(Deed.Petted); who.Study.Feed(); break;
+        default: if (who == me) me = Person(mine, Path.Combine(folder, "a.txt"), Post); else other = Person(theirs, Path.Combine(folder, "b.txt"), Post); break;
+    }
+    if (dice.Next(3) == 0) File.Copy(serverFile, serverFile + ".backup", true);
+    if (dice.Next(8) == 0) store = new Store(serverFile);
+    if (dice.Next(12) == 0 && File.Exists(serverFile + ".backup")) { File.Copy(serverFile + ".backup", serverFile, true); store = new Store(serverFile); }
+    Synced(who);
+}
+mood = ""; foreach (var who in new[] { me, other, me, other }) { who.Sync.Use(link); Synced(who); }
+Check(Same() && !me.Journal.Unsent && !other.Journal.Unsent, "two PCs end up the same, whatever gets lost, restarted or put back from a backup");
+File.Delete(serverFile); store = new Store(serverFile);
+foreach (var who in new[] { me, other, me }) { who.Sync.Use(link); Synced(who); }
+Check(Same() && File.ReadAllLines(serverFile).Length > 10, "an empty server is filled again");
+foreach (string rude in new[] { "", "GET", "kitty1 - 0\nx/1=2\n", "kitty1 - 0\nc/a/b=-1\n", "kitty1 - 0\ns/1=1,999,2026-12-28,0,\n", "kitty1 - 0\n../x=1\n" })
+    try { store.Answer(Encoding.ASCII.GetBytes(rude)); Check(false, "the server took " + rude); } catch (FormatException) { }
+Check(true, "the server takes nothing but records");
+File.AppendAllText(Path.Combine(folder, "a.txt"), "*g/half=2026-1");
+var torn = new Journal(Path.Combine(folder, "a.txt"), "x"); torn.Add("points", 1);
+Check(new Journal(Path.Combine(folder, "a.txt"), "x").Total("points") == me.Journal.Total("points") + 1, "half a line at the end does no harm");
+Directory.Delete(folder, true);
 
 kept.Clear();
 var pal = Fresh(300);
@@ -437,13 +561,13 @@ sky.Set(""); asked.Clear(); offline = false; Wait(sky, 3600);
 Check(asked.Count == 0 && kept["Weather"] == "", "asks nothing any more when switched off");
 
 kept.Clear();
-var mind = new Companion(Get, Set, _ => throw new IOException());
+var mind = new Companion(Get, Set, _ => throw new IOException(), null, null);
 var her = Fresh(); her.Did = mind.Did;
 mind.Reminders.Add("tea", DateTime.UtcNow.AddMinutes(-1));
 Check(mind.Tick(.03, DateTime.Now, 0, 0, false, her, null) == "tea" && her.Pose == Pose.Meow && mind.Hats.Length == 7, "meows with a reminder");
 Run(her, 10, flat); her.Pet();
 Check(mind.Diary.Lines(DateTime.Now, DateTime.Now)[0].StartsWith("Today: 1 pet"), "writes a pet in the diary");
-kept["Friendship"] = "70"; mind = new Companion(Get, Set, _ => throw new IOException());
+kept["Friendship"] = "70"; mind = new Companion(Get, Set, _ => throw new IOException(), null, null);
 Run(her, 5, flat); while (her.Pose != Pose.Sit) Run(her, .1, flat);
 var morning = DateTime.Today.AddHours(9);
 mind.Tick(.03, morning, 0, 0, false, her, null);
@@ -499,11 +623,13 @@ Check(art.Render(Pose.Sit, 1, false, Hat.None, S, 1).SequenceEqual(art.Render(Po
 Directory.Delete(cats, true);
 CatArt.FindCats(cats);
 
-foreach (var (name, wav, seconds) in new[] { ("meow", Sounds.Meow(), .75), ("purr", Sounds.Purr(), 3.0) })
+var voices = new Random(1);
+foreach (var (name, wav, least, most) in Enumerable.Range(1, 40).Select(n => ("meow" + n, Sounds.Meow(voices), .6, 1.8)).Append(("purr", Sounds.Purr(voices), 3.0, 3.0)))
 {
     File.WriteAllBytes(Path.Combine(outDir, name + ".wav"), wav);
     var heard = Enumerable.Range(0, (wav.Length - 44) / 2).Select(i => Math.Abs((int)BitConverter.ToInt16(wav, 44 + i * 2))).ToList();
-    Check(Math.Abs(heard.Count / 22050.0 - seconds) < .01 && heard.Max() is > 8000 and < 13000 && heard[^1] < 200, $"a {name} is {seconds} seconds long, not too loud, and ends softly");
+    double seconds = heard.Count / (double)BitConverter.ToInt32(wav, 24);
+    Check(seconds > least - .01 && seconds < most + .01 && heard.Max() is > 7500 and < 13000 && heard[^1] < 200, $"a {name} is {seconds:0.00} seconds long, not too loud, and ends softly");
 }
 
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)

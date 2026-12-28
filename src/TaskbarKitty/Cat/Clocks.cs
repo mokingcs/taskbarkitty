@@ -5,34 +5,103 @@ using System.Linq;
 
 namespace TaskbarKitty
 {
-    /// <summary>A stretch of work. Kept by the clock on the wall, so it survives a restart or an update.</summary>
+    /// <summary>
+    /// A stretch of work, against the clock or for as long as it goes well, and the break after it.
+    /// Work is kept by the clock on the wall, so it survives a restart or an update.
+    /// </summary>
     public sealed class FocusTimer
     {
+        /// <summary>Minutes. Nobody works longer than this without a break; it was forgotten.</summary>
+        public const int Longest = 180;
+        static readonly TimeSpan Gap = TimeSpan.FromMinutes(10);       // longer than this without a tick, and the PC was off
+
+        /// <summary>A stretch that is over.</summary>
+        public sealed class Finished
+        {
+            public int Minutes; public string Goal; public DateTime Started;
+            /// <summary>The PC was off when it ended: that was a break already.</summary>
+            public bool Late;
+        }
+
         readonly Action<string, string> set;
-        DateTime ends;
-        int length;
+        DateTime started, seen, rest;
+        int length;                 // 0 counts up
+        bool running;
 
         public FocusTimer(Func<string, string> get, Action<string, string> set)
         {
             this.set = set;
             var p = get("Focus").Split(',');
-            if (p.Length == 2 && Moment.Read(p[0], out var at) && int.TryParse(p[1], out int minutes)) { ends = at; length = minutes; }
+            if (p.Length < 2 || !Moment.Read(p[0], out var at) || !int.TryParse(p[1], out int minutes) || minutes < 0 || minutes > Longest) return;
+            // Up to version 1.3 it was the end that was kept.
+            started = seen = p.Length == 2 ? at.AddMinutes(-minutes) : at;
+            length = minutes; running = true;
+            if (p.Length != 4) return;
+            if (Moment.Read(p[2], out var last)) seen = last;
+            Goal = Uri.UnescapeDataString(p[3]);
         }
 
-        public bool Running { get { return length > 0; } }
+        public bool Running { get { return running; } }
+        /// <summary>It goes on until you stop it.</summary>
+        public bool Open { get { return running && length == 0; } }
+        public bool OnBreak { get { return rest != default(DateTime); } }
+        /// <summary>What you are working on, or empty.</summary>
+        public string Goal { get; private set; } = "";
 
-        public void Start(int minutes, DateTime utc) { length = minutes; ends = utc.AddMinutes(minutes); set("Focus", Moment.Write(ends) + "," + minutes); }
-        public void Stop() { length = 0; set("Focus", ""); }
-        public int MinutesLeft(DateTime utc) { return Math.Max(1, (int)Math.Ceiling((ends - utc).TotalMinutes)); }
-
-        /// <returns>What to say when the time is up, else null.</returns>
-        public string Tick(DateTime utc)
+        /// <param name="minutes">0 counts up until you stop.</param>
+        public void Start(int minutes, DateTime utc, string goal = "")
         {
-            if (!Running || utc < ends) return null;
-            bool late = utc - ends > TimeSpan.FromMinutes(10);      // the PC was off: that was a break already
-            string said = length + " minutes are up. Time for a break!";
-            Stop();
-            return late ? null : said;
+            rest = default(DateTime);
+            running = true; length = minutes; started = seen = utc; Goal = goal;
+            Save();
+        }
+
+        public void Rest(int minutes, DateTime utc) { rest = utc.AddMinutes(minutes); }
+        public void EndRest() { rest = default(DateTime); }
+
+        void Save() { set("Focus", running ? Moment.Write(started) + "," + length + "," + Moment.Write(seen) + "," + Uri.EscapeDataString(Goal) : ""); }
+
+        static int Minutes(TimeSpan t) { return Math.Max(0, Math.Min(Longest, (int)Math.Floor(t.TotalMinutes + 1e-6))); }
+
+        public int MinutesLeft(DateTime utc) { return Math.Max(1, (int)Math.Ceiling(((OnBreak ? rest : started.AddMinutes(length)) - utc).TotalMinutes)); }
+        public int MinutesDone(DateTime utc) { return Minutes(utc - started); }
+
+        /// <summary>You stop it yourself.</summary>
+        public Finished Stop(DateTime utc)
+        {
+            if (!running) return null;
+            int most = length == 0 ? Longest : length;
+            return End(Math.Min(most, MinutesDone(utc)), false);
+        }
+
+        Finished End(int minutes, bool late)
+        {
+            var f = new Finished { Minutes = minutes, Goal = Goal, Started = started, Late = late };
+            running = false; Goal = "";
+            Save();
+            return f;
+        }
+
+        /// <returns>What has just ended, else null.</returns>
+        public Finished Tick(DateTime utc)
+        {
+            if (!running) return null;
+            var last = seen;
+            bool off = utc - last > Gap;
+            var ends = started.AddMinutes(length == 0 ? Longest : length);
+            // Only the time she was there for counts, or a forgotten one would go on all night.
+            if (utc >= ends) return utc - ends > Gap && off ? End(Minutes(last - started), true) : End(length == 0 ? Longest : length, false);
+            if (length == 0 && off) return End(Minutes(last - started), true);
+            if (utc - last >= TimeSpan.FromMinutes(1) || utc < last) { seen = utc; Save(); }
+            return null;
+        }
+
+        /// <returns>True once, when the break is over.</returns>
+        public bool TickRest(DateTime utc)
+        {
+            if (!OnBreak || utc < rest) return false;
+            EndRest();
+            return true;
         }
     }
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>TaskbarKitty</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- What a record is and which of two stays is the same on both sides. -->
+    <Compile Include="../TaskbarKitty/Cat/Journal.cs;../TaskbarKitty/Cat/Sync.cs;../TaskbarKitty/Cat/Study.cs;../TaskbarKitty/Cat/Clocks.cs;../TaskbarKitty/Cat/Diary.cs" LinkBase="Shared" />
+  </ItemGroup>
+</Project>

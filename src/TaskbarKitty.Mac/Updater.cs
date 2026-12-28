@@ -71,6 +71,30 @@ namespace TaskbarKitty
             finally { File.Delete(file); }
         }
 
+        /// <summary>Sends something to your own server, or throws an IOException that says what went wrong.</summary>
+        public static byte[] Post(string url, string key, byte[] letter)
+        {
+            string from = Path.GetTempFileName(), to = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllBytes(from, letter);
+                // The key goes in by the back door: anyone on this Mac can see what a program was started with.
+                var info = new ProcessStartInfo("/usr/bin/curl") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (string a in new[] { "-q", "-sS", "--proto", "=https,http", "--max-time", "30", "-A", "TaskbarKitty", "-H", "Content-Type: text/plain", "--data-binary", "@" + from, "-o", to, "-w", "%{http_code}", "-K", "-", url }) info.ArgumentList.Add(a);
+                using (var p = Process.Start(info))
+                {
+                    p.StandardInput.Write("header = \"Authorization: Bearer " + key + "\"\n");
+                    p.StandardInput.Close();
+                    string code = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit();
+                    if (code == "401") throw new IOException("it doesn't know this link");
+                    if (p.ExitCode != 0 || code != "200") throw new IOException("no answer");
+                }
+                return File.ReadAllBytes(to);
+            }
+            finally { File.Delete(from); File.Delete(to); }
+        }
+
         static bool Install(string zip, Version current)
         {
             string unpacked = Path.Combine(Workshop, "new");

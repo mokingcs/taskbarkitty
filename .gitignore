@@ -4,3 +4,4 @@ dist/
 /preview/
 .vs/
 .DS_Store
+.env

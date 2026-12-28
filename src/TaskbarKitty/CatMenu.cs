@@ -14,7 +14,16 @@ namespace TaskbarKitty
 
             var pet = Add(menu.Items, "Pet her", brain.Pet);
             menu.Opening += (s, e) => pet.Text = "Pet " + (called == "" ? "her" : called.Replace("&", "&&"));
+            var question = Add(menu.Items, "", owner.Reply);
             Add(menu.Items, "Give a treat", () => owner.Throw(Toss.Treat));
+            var golden = Add(menu.Items, "Give a golden fish", () => owner.Throw(Toss.Fish));
+            menu.Opening += (s, e) =>
+            {
+                question.Available = mind.Question != null;
+                question.Text = (mind.Question ?? "").Replace("&", "&&");
+                golden.Available = mind.Study.Fish > 0;
+                golden.Text = "Give a golden fish (" + mind.Study.Fish + ")";
+            };
 
             var play = Group(menu.Items, "Play");
             Add(play, "Throw yarn", () => owner.Throw(Toss.Yarn));
@@ -35,8 +44,22 @@ namespace TaskbarKitty
 
             Refill(Group(menu.Items, "Focus"), focus =>
             {
-                foreach (int m in new[] { 25, 50 }) Add(focus, m + " minutes", () => mind.Focus.Start(m, DateTime.UtcNow));
-                if (mind.Focus.Running) Add(focus, "Stop (" + mind.Focus.MinutesLeft(DateTime.UtcNow) + " min left)", mind.Focus.Stop);
+                var now = DateTime.UtcNow;
+                if (mind.Focus.Running)
+                {
+                    if (mind.Focus.Goal != "") Note(focus, Study.Short(mind.Focus.Goal));
+                    Add(focus, "Stop (" + (mind.Focus.Open ? mind.Focus.MinutesDone(now) + " min so far)" : mind.Focus.MinutesLeft(now) + " min left)"), () => mind.StopFocus(DateTime.UtcNow));
+                }
+                else
+                {
+                    if (mind.Focus.OnBreak) Add(focus, "End the break (" + mind.Focus.MinutesLeft(now) + " min left)", mind.Focus.EndRest);
+                    foreach (int m in new[] { 25, 50 }) Add(focus, m + " minutes...", () => owner.AskFocus(m));
+                    Add(focus, "Another time...", () => owner.AskFocus(-1));
+                    Add(focus, "Until I stop...", () => owner.AskFocus(0));
+                }
+                focus.Add(new ToolStripSeparator());
+                var week = Group(focus, "Plan for the week");
+                foreach (int d in new[] { 0, 2, 3, 4, 5, 6, 7 }) week.Add(new ToolStripMenuItem(d == 0 ? "No plan" : "Study on " + d + " days", null, (s, e) => mind.Study.Target = d) { Checked = d == mind.Study.Target, Tag = "tick" });
             });
             Refill(Group(menu.Items, "Remind me"), remind =>
             {
@@ -60,7 +83,21 @@ namespace TaskbarKitty
             Add(looks, "Name her...", Rename);
             Refill(Group(menu.Items, "Diary"), diary =>
             {
-                foreach (string line in mind.Diary.Lines(DateTime.Now, born)) diary.Add(new ToolStripMenuItem(line) { Enabled = false });
+                foreach (string line in mind.Diary.Lines(DateTime.Now, born)) Note(diary, line);
+                var studied = mind.Study.Lines(DateTime.Now);
+                if (studied.Length > 0) diary.Add(new ToolStripSeparator());
+                foreach (string line in studied) Note(diary, line);
+            });
+            Refill(Group(menu.Items, "Her finds"), finds =>
+            {
+                var counts = mind.Collection.Counts;
+                Note(finds, counts.Count(n => n > 0) + " of " + counts.Length + (counts.Sum() == 0 ? ". She looks for them while you focus." : ""));
+                finds.Add(new ToolStripSeparator());
+                for (int i = 0; i < counts.Length; i++)
+                {
+                    int n = i;
+                    if (counts[i] == 0) Note(finds, "???"); else Add(finds, Collection.Line(i, counts[i]), () => owner.PutDown(Toss.Gift, n));
+                }
             });
 
             var settings = new ToolStripMenuItem("Settings");
@@ -99,6 +136,8 @@ namespace TaskbarKitty
             Choices(quiet, "Until", hours, () => mind.Quiet.Until, i => mind.Quiet.Until = i);
             Toggle(quiet, "Only on weekdays", () => mind.Quiet.Weekdays, on => mind.Quiet.Weekdays = on);
             set.Add(new ToolStripSeparator());
+            var sync = Add(set, "Sync between PCs...", owner.AskServer);
+            menu.Opening += (s, e) => sync.Text = mind.Sync.Address == "" ? "Sync between PCs..." : mind.Sync.Status + "...";
             Toggle(set, "Update automatically", () => autoUpdate, on => Settings.AutoUpdate = autoUpdate = on);
             Toggle(set, "Start with Windows", () => Settings.StartWithWindows, on => Settings.StartWithWindows = on);
             // Several can be ticked in one go.
@@ -120,6 +159,9 @@ namespace TaskbarKitty
         }
 
         static ToolStripItem Add(ToolStripItemCollection to, string title, Action click) { return to.Add(title, null, (s, e) => click()); }
+
+        /// <summary>A line of text, not something to choose.</summary>
+        static void Note(ToolStripItemCollection to, string text) { to.Add(new ToolStripMenuItem(text.Replace("&", "&&")) { Enabled = false }); }
 
         static ToolStripItemCollection Group(ToolStripItemCollection to, string title)
         {
