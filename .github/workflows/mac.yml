@@ -1,5 +1,10 @@
 name: Mac
-on: [push, workflow_dispatch]
+# Macs can take long to get, so not every push: Windows tests those.
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
