@@ -46,9 +46,9 @@ namespace TaskbarKitty
         }
 
         /// <summary>Puts it on the taskbar of whatever screen it is over.</summary>
-        public void Settle(uint[] px, int scale, Screen on, int floor)
+        public void Settle(uint[] px, double scale, Screen on, int floor)
         {
-            int half = CatArt.W * scale / 2;
+            int half = (int)(CatArt.W * scale / 2);
             At = new Point(Math.Max(on.Bounds.Left + half, Math.Min(on.Bounds.Right - half, At.X)), floor - 1);
             Draw(px, scale, At.X, floor);
         }

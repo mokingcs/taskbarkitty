@@ -42,6 +42,7 @@ namespace TaskbarKitty
         [DllImport(ObjC, EntryPoint = Msg)] static extern nint SendDouble(nint o, nint sel, double a);
         [DllImport(ObjC, EntryPoint = Msg)] static extern nint SendPoint(nint o, nint sel, NSPoint a);
         [DllImport(ObjC, EntryPoint = Msg)] static extern nint SendRect(nint o, nint sel, NSRect a);
+        [DllImport(ObjC, EntryPoint = Msg)] static extern nint SendRect(nint o, nint sel, NSRect a, nint b);
         [DllImport(ObjC, EntryPoint = Msg)] static extern nint SendFrame(nint o, nint sel, NSRect a, byte display);
         [DllImport(ObjC, EntryPoint = Msg)] static extern nint SendWindow(nint o, nint sel, NSRect frame, nint style, nint backing, byte defer);
         [DllImport(ObjC, EntryPoint = Msg)] static extern nint SendTimer(nint o, nint sel, double every, nint target, nint action, nint info, byte repeats);
@@ -124,6 +125,7 @@ namespace TaskbarKitty
             class_addMethod(c, Sel("menuNeedsUpdate:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnMenu, "v@:@");
             class_addMethod(c, Sel("menuWillOpen:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnOpen, "v@:@");
             class_addMethod(c, Sel("menuDidClose:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnClose, "v@:@");
+            class_addMethod(c, Sel("userContentController:didReceiveScriptMessage:"), (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&OnMessage, "v@:@@");
             objc_registerClassPair(c);
             helper = Send(Send(c, Sel("alloc")), Sel("init"));
 
@@ -216,6 +218,59 @@ namespace TaskbarKitty
             }
 
             public void Close() { Hide(); overlays.Remove(view); Send(panel, Sel("close")); }
+        }
+
+        // ---- her window: a page in the web view of macOS ----
+
+        static nint window, web;
+        static Action<string> heard;
+
+        [UnmanagedCallersOnly] static void OnMessage(nint self, nint cmd, nint from, nint message) { Safely(() => heard(Text(Send(message, Sel("body"))))); }
+
+        public static bool WindowOpen { get { return window != 0 && (Send(window, Sel("isVisible")) & 0xFF) != 0; } }
+
+        /// <param name="got">Gets every message the page sends.</param>
+        public static void MakeWindow(string title, string page, Action<string> got)
+        {
+            const int titled = 1, closable = 2, small = 4, resizable = 8, buffered = 2;
+            NativeLibrary.Load("/System/Library/Frameworks/WebKit.framework/WebKit");
+            heard = got;
+            var size = new NSRect { W = 1120, H = 740 };
+            window = SendWindow(Send(Class("NSWindow"), Sel("alloc")), Sel("initWithContentRect:styleMask:backing:defer:"), size, titled | closable | small | resizable, buffered, 0);
+            SendBool(window, Sel("setReleasedWhenClosed:"), 0);
+            Send(window, Sel("setTitle:"), Text(title));
+            SendPoint(window, Sel("setContentMinSize:"), new NSPoint { X = 480, Y = 420 });
+            nint set = Send(Send(Class("WKWebViewConfiguration"), Sel("alloc")), Sel("init"));
+            Send(Send(set, Sel("userContentController")), Sel("addScriptMessageHandler:name:"), helper, Text("kitty"));
+            web = SendRect(Send(Class("WKWebView"), Sel("alloc")), Sel("initWithFrame:configuration:"), size, set);
+            Send(set, Sel("release"));
+            Send(window, Sel("setContentView:"), web);
+            Send(web, Sel("loadHTMLString:baseURL:"), Text(page), 0);
+            Send(window, Sel("center"));
+            EditMenu();
+        }
+
+        public static void ShowWindow()
+        {
+            SendBool(app, Sel("activateIgnoringOtherApps:"), 1);
+            if ((Send(window, Sel("isMiniaturized")) & 0xFF) != 0) Send(window, Sel("deminiaturize:"), 0);
+            Send(window, Sel("makeKeyAndOrderFront:"), 0);
+            Send(window, Sel("makeFirstResponder:"), web);
+        }
+
+        public static void CloseWindow() { Send(window, Sel("close")); }
+        public static void RunScript(string script) { Send(web, Sel("evaluateJavaScript:completionHandler:"), Text(script), 0); }
+
+        /// <summary>Never seen, but without it Command+C, V, W and the like do nothing.</summary>
+        static void EditMenu()
+        {
+            nint bar = Send(Send(Class("NSMenu"), Sel("alloc")), Sel("init")), edit = Send(Send(Class("NSMenu"), Sel("alloc")), Sel("init"));
+            foreach (var (action, key) in new[] { ("undo:", "z"), ("redo:", "Z"), ("cut:", "x"), ("copy:", "c"), ("paste:", "v"), ("selectAll:", "a"), ("performClose:", "w"), ("performMiniaturize:", "m") })
+                Send(edit, Sel("addItem:"), Send(Send(Send(Class("NSMenuItem"), Sel("alloc")), Sel("initWithTitle:action:keyEquivalent:"), Text(action), Sel(action), Text(key)), Sel("autorelease")));
+            nint item = Send(Send(Class("NSMenuItem"), Sel("alloc")), Sel("init"));
+            Send(item, Sel("setSubmenu:"), edit);
+            Send(bar, Sel("addItem:"), item);
+            Send(app, Sel("setMainMenu:"), bar);
         }
 
         // ---- what is on the screen ----
@@ -363,7 +418,7 @@ namespace TaskbarKitty
         {
             nint menu = Send(Send(Class("NSMenu"), Sel("alloc")), Sel("init"));
             Fill(menu, with);
-            if (new MacMenu(menu).Count < 9 || choices.Count < 25) throw new InvalidOperationException("the menu is not complete");
+            if (new MacMenu(menu).Count < 8 || choices.Count < 18) throw new InvalidOperationException("the menu is not complete");
             Send(menu, Sel("release"));
         }
 

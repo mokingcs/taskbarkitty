@@ -9,6 +9,8 @@
     <Compile Include="../../src/TaskbarKitty.Server/Store.cs" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/props.png" LogicalName="props.png" />
+    <EmbeddedResource Include="../../src/TaskbarKitty/Cat/app/index.html" LogicalName="app.html" />
+    <EmbeddedResource Include="../../src/TaskbarKitty/Cat/app/nunito.woff2" LogicalName="nunito.woff2" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/cats/*.png" LogicalName="cats.%(Filename).png" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/sounds/*.wav" LogicalName="%(Filename).wav" />
   </ItemGroup>

@@ -1,0 +1,49 @@
+name: Checks
+# Everything that needs no Windows or Mac, so it is quick: how she behaves, her window in a browser, and the sync server.
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  behaviour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # A day of studying starts at 5:00 where you are, so also far to the west and to the east, and with half an hour.
+        zone: [UTC, America/New_York, Asia/Kolkata, Pacific/Kiritimati]
+    env:
+      TZ: ${{ matrix.zone }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check that the Windows and Mac apps have the same version
+        run: |
+          win=$(grep -o "<Version>[^<]*" src/TaskbarKitty/TaskbarKitty.csproj); mac=$(grep -o "<Version>[^<]*" src/TaskbarKitty.Mac/TaskbarKitty.Mac.csproj)
+          echo "$win, $mac"; [ -n "$win" ] && [ "$win" = "$mac" ]
+      - run: dotnet run --project tools/Preview -- preview
+      - name: Click through her window in Chrome
+        if: matrix.zone == 'UTC'
+        run: bash tools/test-page.sh preview
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.zone == 'UTC'
+        with:
+          name: Window
+          path: |
+            preview/app*.png
+            preview/page-*.txt
+            preview/app.html
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Sync two PCs through the real server
+        run: bash tools/test-server.sh
+      - name: And through the Docker image
+        run: bash tools/test-server.sh docker

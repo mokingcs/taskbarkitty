@@ -19,8 +19,23 @@
     <Reference Include="System.Runtime.Serialization" />
     <EmbeddedResource Include="Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="Cat/props.png" LogicalName="props.png" />
+    <EmbeddedResource Include="Cat/app/index.html" LogicalName="app.html" />
+    <EmbeddedResource Include="Cat/app/nunito.woff2" LogicalName="nunito.woff2" />
+    <!-- The web view of Windows 11, for her window. Its parts go inside the exe: see WebParts.cs. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" GeneratePathProperty="true" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <EmbeddedResource Include="Cat/cats/*.png" LogicalName="cats.%(Filename).png" />
     <EmbeddedResource Include="Cat/sounds/*.wav" LogicalName="%(Filename).wav" />
   </ItemGroup>
+  <Target Name="WebParts" BeforeTargets="AssignTargetPaths;ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.Core.dll" Private="false" />
+      <Reference Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.WinForms.dll" Private="false" />
+      <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.Core.dll" LogicalName="Microsoft.Web.WebView2.Core.dll" />
+      <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.WinForms.dll" LogicalName="Microsoft.Web.WebView2.WinForms.dll" />
+      <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-x64/native/WebView2Loader.dll" LogicalName="WebView2Loader.X64.dll" />
+      <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-arm64/native/WebView2Loader.dll" LogicalName="WebView2Loader.Arm64.dll" />
+      <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-x86/native/WebView2Loader.dll" LogicalName="WebView2Loader.X86.dll" />
+    </ItemGroup>
+  </Target>
 </Project>

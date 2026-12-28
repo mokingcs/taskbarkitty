@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   cat:
+    name: Mac (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -16,6 +17,7 @@ jobs:
         # So those only test releases and runs started by hand. The Intel Mac still builds the app for both.
         os: ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '["macos-15-intel", "macos-latest"]' || '["macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -32,7 +34,8 @@ jobs:
           file "$app"; codesign --verify --verbose "dist/mac/Taskbar Kitty.app"
           "$app" --selftest > selftest.txt 2>&1 & pid=$!
           for i in $(seq 1 200); do
-            if grep -q "sleeps in it" selftest.txt; then sleep 2; screencapture -x desktop.png || true; break; fi
+            if [ ! -e desktop.png ] && grep -q "sleeps in it" selftest.txt; then sleep 2; screencapture -x desktop.png || true; fi
+            if grep -q "her window is open" selftest.txt; then sleep 1; screencapture -x window.png || true; break; fi
             kill -0 $pid 2>/dev/null || break
             sleep 1
           done
@@ -65,5 +68,6 @@ jobs:
           path: |
             dist/mac/TaskbarKitty-mac.zip
             desktop.png
+            window.png
             selftest.txt
             updated.png

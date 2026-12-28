@@ -32,6 +32,16 @@ namespace TaskbarKitty
     {
         /// <summary>The cat fits in W x CatH units. Sky is the room above her for the parachute, at negative y.</summary>
         public const int W = 52, CatH = 48, Sky = 28, H = CatH + Sky;
+        /// <summary>
+        /// How large she is, in quarters of a pixel for each unit. W and H are both fours, so that every step is a whole number of pixels
+        /// and her paws stay sharp on the taskbar.
+        /// </summary>
+        public const int Smallest = 4, Normal = 8, Largest = 16;
+        /// <summary>Pixels per unit, for a size on a screen where Windows makes everything this much larger.</summary>
+        public static double Scale(int size, double zoom = 1) { return Math.Max(Smallest, Math.Round(size * zoom)) / 4; }
+        /// <summary>What the size was called before it was a slider: 0 small, 1 normal, 2 big.</summary>
+        public static int SizeWas(int old) { return (old + 1) * 4; }
+
         const double Ground = CatH + .15;           // just enough for the paws to touch the taskbar
         const uint White = 0xFFFFFFFF, Heart = 0xFFE0506A;
 
@@ -62,22 +72,22 @@ namespace TaskbarKitty
                 "1. Copy Template/Loewie.png into this folder and give it the cat's name, such as Luna.png.",
                 "2. Replace each drawing with the new cat's. Keep the picture the same size, and every drawing in the same place, the same size and facing the same way.",
                 "3. Save it as an ordinary 8-bit PNG with a see-through background.",
-                "4. Right-click the cat and choose her under Cat. There is no need to restart.", ""));
+                "4. Right-click the cat, open Taskbar Kitty and choose the new one under Looks. There is no need to restart.", ""));
         }
 
         /// <summary>Pictures a second. Enough for a cat, and it keeps the app close to idle.</summary>
         const int Fps = 12;
 
         // Finished pictures, shared by both cats.
-        // shortcut: thrown away all at once when full, which Big cats on a 200% screen will reach. Drop the oldest first if that ever stutters.
+        // shortcut: thrown away all at once when full, which the largest cats on a 200% screen will reach. Drop the oldest first if that ever stutters.
         const int MostPixels = 12 << 20;        // 48 MB
-        static readonly Dictionary<(Pose, int, bool, Hat, int, int, Dress), uint[]> drawn = new Dictionary<(Pose, int, bool, Hat, int, int, Dress), uint[]>();
+        static readonly Dictionary<(Pose, int, bool, Hat, double, int, Dress), uint[]> drawn = new Dictionary<(Pose, int, bool, Hat, double, int, Dress), uint[]>();
 
         /// <summary>The picture for this moment. Every movement repeats after a whole number of pictures, so most are drawn only once.</summary>
         /// <param name="t">Seconds spent in this pose.</param>
-        /// <param name="scale">Screen pixels per unit.</param>
+        /// <param name="scale">Screen pixels per unit, in quarters.</param>
         /// <returns>ARGB pixels, W * scale wide and H * scale high. Shared: don't change them.</returns>
-        public uint[] Render(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat = 0, Dress dress = Dress.None)
+        public uint[] Render(Pose pose, double t, bool faceLeft, Hat hat, double scale, int cat = 0, Dress dress = Dress.None)
         {
             int frame = Frame(pose, (int)(t * Fps + 1e-6));
             var key = (pose, frame, faceLeft, hat, scale, cat, dress);
@@ -113,7 +123,7 @@ namespace TaskbarKitty
             }
         }
 
-        uint[] Draw(Pose pose, double t, bool faceLeft, Hat hat, int scale, int cat, Dress dress)
+        uint[] Draw(Pose pose, double t, bool faceLeft, Hat hat, double scale, int cat, Dress dress)
         {
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
             c.Sheet = Sprites.Of(cat);
@@ -301,7 +311,7 @@ namespace TaskbarKitty
 
         /// <summary>A picture of one of her things, as large as one of her, with the thing in the middle of the bottom edge.</summary>
         /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten, or 1 for a mouse that heads left, or which find it is.</param>
-        public uint[] Render(Thing what, int step, int scale)
+        public uint[] Render(Thing what, int step, double scale)
         {
             if (what == Thing.Yarn) step = (step % 24 + 24) % 24;
             var key = ((Pose)(-1 - (int)what), step, false, Hat.None, scale, 0, Dress.None);
@@ -326,7 +336,7 @@ namespace TaskbarKitty
 
         /// <summary>The picture of what was thrown for her, or of what she found.</summary>
         /// <param name="pixels">What the yarn's place is measured in, for one cat unit.</param>
-        public uint[] Render(Yarn toy, int scale, double pixels)
+        public uint[] Render(Yarn toy, double scale, double pixels)
         {
             if (toy.Find >= 0) return Render(Thing.Gift, toy.Find, scale);
             if (toy.Food) return Render(toy.Golden ? Thing.Fish : Thing.Treat, toy.Bites, scale);

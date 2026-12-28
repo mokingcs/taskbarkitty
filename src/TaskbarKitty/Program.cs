@@ -8,11 +8,15 @@ namespace TaskbarKitty
 {
     static class Program
     {
+        /// <summary>Run with --test-app: opens her window, clicks through it, and says how that went in test-app.txt. Leaves what is yours alone.</summary>
+        public static readonly bool Testing = Array.IndexOf(Environment.GetCommandLineArgs(), "--test-app") > 0;
+
         [STAThread]
         static void Main()
         {
+            WebParts.Register();
             bool restart = false;
-            using (var only = new Mutex(true, "TaskbarKitty.OnlyOneCat", out bool first))
+            using (var only = new Mutex(true, Testing ? "TaskbarKitty.Test" : "TaskbarKitty.OnlyOneCat", out bool first))
             {
                 if (!first) return;
                 bool updated = File.Exists(Application.ExecutablePath + ".old");       // the updater leaves the previous exe behind
@@ -23,6 +27,7 @@ namespace TaskbarKitty
                 {
                     cat.Show();
                     if (updated) cat.TellWhatsNew();
+                    if (Testing) cat.TestApp();
                     Application.Run(cat);
                     restart = cat.Restart;
                 }

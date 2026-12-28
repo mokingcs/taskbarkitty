@@ -24,7 +24,7 @@ namespace TaskbarKitty
         static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
         static readonly DateTime born = Settings.Born;
-        static readonly Companion mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch, Updater.Post,
+        static readonly Companion mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch, Updater.Post, Program.Testing ? null :
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskbarKitty", "journal.txt"));
         static DateTime hiddenUntil = Settings.HiddenUntil;
         static bool SentAway { get { return hiddenUntil > DateTime.Now || mind.Quiet.Hides(DateTime.Now); } }
@@ -54,7 +54,7 @@ namespace TaskbarKitty
         static readonly Random chance = new Random();
 
         Rectangle screen;
-        int scale = 2;
+        double scale = 2;
         uint[] shown;
         int shownX, shownY;
 
@@ -122,15 +122,17 @@ namespace TaskbarKitty
                 brain.Feet = Native.TaskbarTop(main);
             }
 
-            screen = Screen.FromPoint(new Point((int)brain.X + CatArt.W * scale / 2, (int)brain.Feet - 1)).Bounds;
+            screen = Screen.FromPoint(new Point((int)(brain.X + CatArt.W * scale / 2), (int)brain.Feet - 1)).Bounds;
+            double was = scale;
             scale = ScaleOn(screen);
-            int w = CatArt.W * scale, h = CatArt.H * scale;
+            brain.X += CatArt.W * (was - scale) / 2;            // she grows from the middle
+            int w = (int)(CatArt.W * scale), h = (int)(CatArt.H * scale);
 
             if (dragging) Drag(dt);
             var monitors = Screen.AllScreens.Select(s => new Monitor
             {
                 Left = s.Bounds.Left, Top = s.Bounds.Top, Right = s.Bounds.Right,
-                Floor = Native.TaskbarTop(s), CatHeight = CatArt.CatH * ScaleOn(s.Bounds),
+                Floor = Native.TaskbarTop(s), CatHeight = (int)(CatArt.CatH * ScaleOn(s.Bounds)),
             }).ToList();
             var windows = Native.Windows();
             var climbable = stay ? new System.Collections.Generic.List<Box>() : windows;
@@ -154,6 +156,7 @@ namespace TaskbarKitty
             brain.LaserX = laserLeft > 0 ? cursor.X : double.NaN;
             brain.Update(dt, ledges, scale);
 
+            if (first == null && now >= nextNews) { nextNews = now + .25; window?.Tell(); }
             bool hide = SentAway || !dragging && FullscreenOn(screen, windows);
             if (first == null && yarn != null) ball.Visible = !hide && !(yarn.Food && (brain.Pose == Pose.Eat || second != null && second.brain.Pose == Pose.Eat));      // she has it in her paws
             if (first == null && laserLeft > 0) dot.Visible = !hide;
@@ -199,7 +202,7 @@ namespace TaskbarKitty
             if (bed != null)
             {
                 var on = Screen.FromPoint(bed.At);
-                int zoom = ScaleOn(on.Bounds);
+                double zoom = ScaleOn(on.Bounds);
                 bed.Settle(art.Render(box ? Thing.Box : Thing.Bed, 0, zoom), zoom, on, Native.TaskbarTop(on));
                 // While she lies in it, the bed is part of her own picture.
                 bool used = !hidden && brain.InBed || second != null && !second.hidden && second.brain.InBed;
@@ -245,7 +248,7 @@ namespace TaskbarKitty
                 Say("Mew! You've been at it for a while. Time for a short break.");
             }
 
-            if (updated && !pressed && !menu.Visible && !naming) { Restart = true; Close(); }
+            if (updated && !pressed && !menu.Visible && !naming && !AppOpen) { Restart = true; Close(); }
             else if (autoUpdate && !updated && !checking && now >= nextUpdateCheck)
             {
                 checking = true;
@@ -258,49 +261,10 @@ namespace TaskbarKitty
 
         string Title { get { return called == "" ? "Taskbar Kitty" : called; } }
 
-        void Rename()
-        {
-            if (naming) return;
-            naming = true;
-            string name = NameDialog.Ask("Name her", "What is she called?", called, Icon);
-            naming = false;
-            if (name == null || IsDisposed) return;
-            called = name;
-            if (first == null) { Settings.Name = name; tray.Text = Title; }
-            else Settings.SecondName = name;
-        }
-
         void AskReminder(int minutes)
         {
-            string what = Question("Remind me", "What should she remind you of?", "", 100);
+            string what = Question("Remind me", "What should I remind you of?", "", 100);
             if (what != null) mind.Reminders.Add(what, DateTime.UtcNow.AddMinutes(minutes));
-        }
-
-        /// <param name="minutes">0 goes on until you stop, and below 0 asks how long.</param>
-        void AskFocus(int minutes)
-        {
-            if (minutes < 0)
-            {
-                string typed = Question("Focus", "How many minutes? From 5 to " + FocusTimer.Longest + ".", "", 3);
-                if (typed == null) return;
-                if (!int.TryParse(typed, out minutes) || minutes < Study.Shortest || minutes > FocusTimer.Longest) { Say("Give me a number of minutes, from 5 to " + FocusTimer.Longest + "."); return; }
-            }
-            string goal = Question("Focus", "What do you want to finish? You can leave it empty.", "", 80);
-            if (goal != null) mind.StartFocus(minutes, goal, DateTime.UtcNow);
-        }
-
-        void AskServer()
-        {
-            string link = Question("Sync between PCs", "Paste the link from your own server. Leave it empty to stop.", mind.Sync.Address, 300);
-            if (link == null || link == mind.Sync.Address) return;
-            string wrong = mind.Sync.Use(link);
-            if (wrong != null) Say(wrong);
-        }
-
-        void AskPlace()
-        {
-            string place = Question("Dress for the weather", "Which town are you in? It is sent to open-meteo.com. Leave it empty to stop.", mind.Weather.Place, 60);
-            if (place != null && place != mind.Weather.Place) mind.Weather.Set(place);
         }
 
         string Question(string title, string question, string now, int longest)
@@ -407,7 +371,7 @@ namespace TaskbarKitty
             else if (!wanted && second != null) { second.Close(); second = null; }
         }
 
-        int ScaleOn(Rectangle on) { return Math.Max(1, (int)Math.Round((size + 1) * Native.Zoom(on))); }
+        double ScaleOn(Rectangle on) { return CatArt.Scale(size, Native.Zoom(on)); }
 
         void Draw(int w, int h)
         {
@@ -502,7 +466,7 @@ namespace TaskbarKitty
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); ball?.Dispose(); dot?.Dispose(); if (first == null) bed?.Dispose(); second?.Dispose(); }
+            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); window?.Dispose(); ball?.Dispose(); dot?.Dispose(); if (first == null) bed?.Dispose(); second?.Dispose(); }
             base.Dispose(disposing);
         }
     }

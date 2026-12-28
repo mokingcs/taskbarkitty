@@ -21,11 +21,16 @@ namespace TaskbarKitty
         readonly List<string> toSay = new List<string>();
         bool paws;
         string greeted;
-        string asking, lastGoal = "";       // the session she wants to know about, and what to go on with
+        string asking, lastGoal = "", lastSubject = "";       // the session she wants to know about, and what to go on with
         int lastLength;
         bool again;                         // she wants to know whether you go on
         double askedFor, toyIn;
         const double Patience = 30 * 60, Playtime = 45;
+
+        /// <summary>Whether a cat is a he or a she. Loewie is a he, and so is any cat until you say otherwise.</summary>
+        public bool Female { get { return Diary.Female; } set { Diary.Female = value; set("Female", value ? "1" : "0"); } }
+        public bool SecondFemale { get { return secondFemale; } set { secondFemale = value; set("SecondFemale", value ? "1" : "0"); } }
+        bool secondFemale;
 
         /// <param name="journal">The file to keep what you achieve in, or null.</param>
         /// <param name="post">Sends bytes to an address with a key, and gives the answer or throws an IOException.</param>
@@ -39,6 +44,7 @@ namespace TaskbarKitty
             Collection = new Collection(Journal, new Random());
             Sync = new Sync(get, set, Journal, post);
             Diary = new Diary(get, set, Journal);
+            Diary.Female = get("Female") == "1"; secondFemale = get("SecondFemale") == "1";
             Focus = new FocusTimer(get, set);
             Reminders = new Reminders(get, set);
             Quiet = new QuietTimes(get, set);
@@ -74,32 +80,59 @@ namespace TaskbarKitty
         /// <summary>Something for her to put down next to her: a find, or yarn to play with in the break. Set back to null by who does it.</summary>
         public (Toss What, int Find)? Present;
 
+        /// <summary>What came of a stretch of work.</summary>
+        public sealed class Result { public int Minutes, Fish, Find = -1; public string Goal, Subject; }
+        /// <summary>The last stretch, until you start another or have seen enough of it.</summary>
+        public Result Last;
+        /// <summary>Her window is open, and shows what came of it: no need for a message as well.</summary>
+        public bool Watched;
+
         /// <param name="minutes">0 goes on until you stop.</param>
-        public void StartFocus(int minutes, string goal, DateTime utc)
+        public void StartFocus(int minutes, string goal, DateTime utc, string subject = "")
         {
-            StopFocus(utc);
-            if (goal.Length > 80) goal = goal.Substring(0, 80);
-            if (goal != "" && char.IsHighSurrogate(goal[goal.Length - 1])) goal = goal.Substring(0, goal.Length - 1);
-            asking = null; again = false; Present = null;
-            Focus.Start(minutes, utc, goal);
+            Finish(utc, true);                      // from one subject straight to the next
+            asking = null; again = false; Present = null; Last = null;
+            Focus.Start(minutes, utc, Study.Clip(goal, 80), subject);
         }
 
-        public void StopFocus(DateTime utc)
+        /// <summary>What you studied last, or the first on your list, or empty.</summary>
+        public string Usual
+        {
+            get
+            {
+                var all = Study.Subjects;
+                return Study.Sessions.Select(s => s.Subject).LastOrDefault(all.Contains) ?? all.FirstOrDefault() ?? "";
+            }
+        }
+
+        /// <summary>One line for in a menu, that starts or stops the usual.</summary>
+        public string StudyTitle(DateTime utc)
+        {
+            if (!Focus.Running) return Usual == "" ? "Study\u2026" : "Start " + Usual;
+            return "Stop " + (Focus.Subject == "" ? "" : Focus.Subject + " ") + "(" + (Focus.Open ? Focus.MinutesDone(utc) + " min so far)" : Focus.MinutesLeft(utc) + " min left)");
+        }
+
+        public void StopFocus(DateTime utc) { Finish(utc, false); }
+
+        void Finish(DateTime utc, bool goesOn)
         {
             bool open = Focus.Open;
+            int length = Focus.Length;
             var f = Focus.Stop(utc);
-            if (f != null) Reward(f, open ? 0 : f.Minutes, utc.ToLocalTime());
+            if (f != null) Reward(f, open ? 0 : length, utc.ToLocalTime(), goesOn);
         }
 
-        void Reward(FocusTimer.Finished f, int length, DateTime now)
+        /// <param name="goesOn">The next stretch starts at once, so there is no break and nothing to ask.</param>
+        void Reward(FocusTimer.Finished f, int length, DateTime now, bool goesOn = false)
         {
             if (f.Minutes < Study.Shortest) return;
-            var day = f.Started.ToLocalTime().Date;
+            var day = Study.DayOf(f.Started.ToLocalTime());
             int before = Study.DaysThisWeek(day), fish = Study.FishFor(f.Minutes);
-            string id = Study.Log(f.Minutes, f.Goal, f.Started, day);
+            string id = Study.Log(f.Minutes, f.Goal, f.Started, day, f.Subject);
             if (fish > 0) Did(Deed.Studied, now, fish);
-            if (f.Goal != "") { asking = id; askedFor = 0; }
-            lastGoal = f.Goal; lastLength = length;
+            if (f.Goal != "" && !goesOn) { asking = id; askedFor = 0; }
+            lastGoal = f.Goal; lastSubject = f.Subject; lastLength = length;
+            Last = new Result { Minutes = f.Minutes, Fish = fish, Goal = f.Goal, Subject = f.Subject };
             if (f.Late) return;                     // that was a break already
 
             var said = new List<string> { Study.Long(f.Minutes) + (fish > 0 ? " done. Time for a break!" : " done.") };
@@ -110,12 +143,13 @@ namespace TaskbarKitty
                 if (reached) said.Add("That makes " + days + " days this week, just as you planned!");
                 int find = Collection.Find(day, reached);
                 said.Add("I earned " + (fish == 1 ? "a golden fish" : fish + " golden fish") + " and found you " + Collection.Finds[find] + ".");
+                Last.Find = find;
                 Present = (Toss.Gift, find);
-                Focus.Rest(f.Minutes >= 50 ? 10 : 5, now.ToUniversalTime());
+                if (!goesOn) Focus.Rest(f.Minutes >= 50 ? 10 : 5, now.ToUniversalTime());
                 toyIn = Playtime;
             }
             if (asking != null) said.Add("Did you finish \"" + Study.Short(f.Goal) + "\"? Click me to tell.");
-            toSay.Add(string.Join(" ", said));
+            if (!Watched) toSay.Add(string.Join(" ", said));
         }
 
         /// <summary>What she is waiting to hear, or null. A click on her brings it up.</summary>
@@ -142,7 +176,7 @@ namespace TaskbarKitty
             else if (again)
             {
                 again = false;
-                if (choice == 0) StartFocus(lastLength, lastGoal, utc);
+                if (choice == 0) StartFocus(lastLength, lastGoal, utc, lastSubject);
             }
         }
 

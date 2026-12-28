@@ -16,6 +16,7 @@ namespace TaskbarKitty
         static readonly string[] Bonds = { "Still getting to know you", "Getting used to you", "Friends with you", "Good friends with you", "Best friends with you" };
         const int MostADay = 15, MostPets = 5;
 
+        public bool Female;
         public const int BowAt = 2, CrownAt = 4;
 
         readonly Func<string, string> get;
@@ -51,7 +52,7 @@ namespace TaskbarKitty
             if (worth > 0) { earned += worth; journal.Add("points", worth); }
             Save();
             if (Bond == before) return null;
-            return Bonds[Bond] + "!" + (Bond == BowAt ? " She has a new hat for you to try: a bow." : Bond == CrownAt ? " She has a new hat for you to try: a crown." : "");
+            return Bonds[Bond] + "!" + (Bond == BowAt ? (Female ? " She" : " He") + " has a new hat for you to try: a bow." : Bond == CrownAt ? (Female ? " She" : " He") + " has a new hat for you to try: a crown." : "");
         }
 
         /// <param name="sleeping">She is asleep where you could see her.</param>

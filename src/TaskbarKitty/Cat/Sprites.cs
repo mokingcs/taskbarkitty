@@ -115,7 +115,7 @@ namespace TaskbarKitty
                     found.Add(new Source { Name = name, Open = () => File.OpenRead(path) });
                 }
                 // Somebody's own file can be broken in any way at all. That must cost her a coat, not her life.
-                catch (Exception e) { wrong.Add(name + ": " + (e is InvalidDataException || e is IOException ? e.Message : "this is not a picture she can read")); }
+                catch (Exception e) { wrong.Add(name + ": " + (e is InvalidDataException || e is IOException ? e.Message : "this is not a picture I can read")); }
             }
             sources = found;
             return wrong.ToArray();

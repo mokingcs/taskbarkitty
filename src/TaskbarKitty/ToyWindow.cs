@@ -32,9 +32,9 @@ namespace TaskbarKitty
         }
 
         /// <summary>Shows a picture with the middle of its bottom edge at a point.</summary>
-        public void Draw(uint[] px, int scale, double middle, double bottom)
+        public void Draw(uint[] px, double scale, double middle, double bottom)
         {
-            int w = CatArt.W * scale, h = CatArt.H * scale, x = (int)middle - w / 2, y = (int)bottom - h;
+            int w = (int)(CatArt.W * scale), h = (int)(CatArt.H * scale), x = (int)middle - w / 2, y = (int)bottom - h;
             if (px == shown && x == shownX && y == shownY) return;
             shown = px; shownX = x; shownY = y;
             Native.Paint(Handle, px, w, h, x, y);
