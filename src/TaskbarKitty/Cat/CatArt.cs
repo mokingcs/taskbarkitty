@@ -6,7 +6,7 @@ namespace TaskbarKitty
     public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest, Yawn, Pant, Type, Boxed, BoxNap }
 
     /// <summary>The things around her that have a window of their own.</summary>
-    public enum Thing { Yarn, Treat, Laser, Bed, Mouse, Box, Fish, Gift }
+    public enum Thing { Yarn, Treat, Laser, Bed, Mouse, Box, Fish, Gift, Crown }
 
     public enum Hat { None, Winter, Summer, Autumn, Witch, Party, Bow, Crown }
 
@@ -51,6 +51,19 @@ namespace TaskbarKitty
 
         /// <summary>The tabby, then every extra sheet built in or found in the cats folder.</summary>
         public static string[] Cats { get; private set; } = Sprites.Names();
+
+        /// <summary>A name that others know as well, or empty for a cat of your own.</summary>
+        public static string KnownLook(int cat) { return cat >= 0 && cat < Cats.Length && Array.IndexOf(Sprites.Everybodys, Cats[cat]) >= 0 ? Cats[cat] : ""; }
+        /// <summary>The cat somebody else has. One that isn't here is the tabby.</summary>
+        public static int Look(string name) { return Array.IndexOf(Sprites.Everybodys, name) >= 0 ? Math.Max(0, Array.IndexOf(Cats, name)) : 0; }
+        /// <summary>What a second cat looks like until you choose: another one of your own, or else the next.</summary>
+        public static int Beside(int cat) { int own = Sprites.Everybodys.Length; return cat == 0 && Cats.Length > own ? own : (cat + 1) % Cats.Length; }
+
+        /// <summary>A friend's cat, asleep. Not all of them breathe at the same time.</summary>
+        public uint[] Render(Friend friend, int place, double time, double scale) { return Render(Pose.Sleep, 3.5 + (time + place) % 3.5, false, (Hat)friend.Hat, scale, Look(friend.Look)); }
+        /// <summary>How much smaller visitors are, and how far apart they lie.</summary>
+        public static int VisitorSize(int size) { return Math.Max(Smallest, (int)Math.Round(size * .6)); }
+        public const int Between = 44;
 
         /// <summary>Looks in the folder for other people's cats.</summary>
         /// <returns>Null when nothing changed since last time, else what was wrong with the ones left out.</returns>
@@ -327,6 +340,7 @@ namespace TaskbarKitty
                 foreach (var (size, alpha) in new[] { (4.5, .12), (3.2, .2), (2.2, .45), (1.5, 1.0) }) c.Line(x, LaserY, x, LaserY, size, 0xFFFF2030, alpha);
                 c.Line(x, LaserY, x, LaserY, .7, 0xFFFFD8D8);
             }
+            else if (what == Thing.Crown) c.Sprite(Sprites.Crown, 50, 70, x, Ground, 0, 1);
             else if (what == Thing.Gift) { var p = Sprites.Finds[step]; c.Sprite(p, p.W / 2.0, p.H - 2, x, Ground, 0, .95); }
             else c.Sprite(what == Thing.Fish ? Sprites.GoldenFish : Sprites.Biscuit, 32 + step * 6, 38, x, Ground, 0, .8 * (1 - step * .22));
             px = c.ToPixels();

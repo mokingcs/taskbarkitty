@@ -83,7 +83,7 @@ namespace TaskbarKitty
         static readonly Workload work = new Workload();
         static DateTime born, hiddenUntil;
         public static readonly Companion Mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch, Updater.Post, Testing ? null : Path.Combine(Settings.Folder, "journal.txt"));
-        static int hat, size = CatArt.Normal, look;
+        static int hat, size = CatArt.Normal, look, look2;
         static bool stay, pounce, sounds, breaks, naming, autoUpdate;
         static double nextUpdateCheck = 30;
         static bool checking, leaving;
@@ -115,6 +115,7 @@ namespace TaskbarKitty
             displays = Mac.Displays();
 
             Invite();
+            Mind.Room.Card = () => Room.CardOf(cats[0].Name, Mind.Female, CatArt.KnownLook(look), (int)Wear);
             if (Settings.On("SecondCat")) Invite();
             var at = Settings.Get("Bed").Split(',');
             if (at.Length == 2 && int.TryParse(at[0], out int x) && int.TryParse(at[1], out int y)) PutBed(x, y);
@@ -124,12 +125,19 @@ namespace TaskbarKitty
             Mac.Run();
         }
 
+        static void ReadLooks()
+        {
+            look = Math.Max(0, Array.IndexOf(CatArt.Cats, Settings.Get("Cat")));
+            look2 = Array.IndexOf(CatArt.Cats, Settings.Get("SecondLook"));
+            if (look2 < 0) look2 = CatArt.Beside(look);
+        }
+
         static void ReadSettings()
         {
             born = Settings.Born;
             hiddenUntil = long.TryParse(Settings.Get("HiddenUntil"), out long t) && t > 0 && t < DateTime.MaxValue.Ticks ? new DateTime(t) : DateTime.MinValue;
             hat = Settings.Number("Hat", 0, 8); size = Settings.Number("CatSize", 0, CatArt.Largest); if (size < CatArt.Smallest) size = CatArt.SizeWas(Settings.Number("Size", 1, 2));
-            look = Math.Max(0, Array.IndexOf(CatArt.Cats, Settings.Get("Cat")));
+            ReadLooks();
             box = Settings.On("Box");
             stay = Settings.On("StayOnTaskbar"); pounce = Settings.On("Pounce", true); sounds = Settings.On("Sounds"); breaks = Settings.On("BreakReminder"); autoUpdate = Settings.On("AutoUpdate", true);
         }
@@ -185,6 +193,8 @@ namespace TaskbarKitty
             if (Testing && (!steps.MoveNext())) { Console.WriteLine("self-test passed"); Console.Out.Flush(); Environment.Exit(0); }
         }
 
+        static Hat Wear { get { return hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1); } }
+
         static void Move(Cat cat, double dt, double idle, NSPoint mouse, List<Ledge> ledges, List<Ledge> covered)
         {
             var brain = cat.Brain;
@@ -207,9 +217,8 @@ namespace TaskbarKitty
             bool hide = SentAway || !cat.Dragging && FullscreenOn(d);
             cat.Speak(sounds && !hide && !Mind.Quiet.Silent(DateTime.Now));
             if (hide) { cat.Window.Hide(); return; }
-            Hat wear = hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1);
             double sharp = Scale * d.Sharpness;
-            Show(cat.Window, art.Render(brain.Pose, brain.Time, brain.FaceLeft, wear, sharp, cat.Second ? (look + 1) % CatArt.Cats.Length : look, Mind.Weather.Wear), sharp, cat.Middle, brain.Feet);
+            Show(cat.Window, art.Render(brain.Pose, brain.Time, brain.FaceLeft, Wear, sharp, cat.Second ? look2 : look, Mind.Weather.Wear), sharp, cat.Middle, brain.Feet);
             if (!cat.Dragging) cat.Window.CatchClicks(mouse);
         }
 
@@ -232,6 +241,8 @@ namespace TaskbarKitty
                 if (SentAway || FullscreenOn(d) || cats.Any(c => c.Brain.InBed)) bed.Hide();
                 else { Show(bed, art.Render(box ? Thing.Box : Thing.Bed, 0, Scale * d.Sharpness), Scale * d.Sharpness, bedX, bedY); if (!bedHeld) bed.CatchClicks(mouse); }
             }
+
+            Welcome(mouse);
 
             if (toy != null)
             {
@@ -392,7 +403,7 @@ namespace TaskbarKitty
             {
                 var wrong = CatArt.FindCats(CatsFolder);
                 if (wrong == null) return;
-                look = Math.Max(0, Array.IndexOf(CatArt.Cats, Settings.Get("Cat")));
+                ReadLooks();
                 Complain(wrong);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
@@ -459,6 +470,26 @@ namespace TaskbarKitty
             menu.Add("Quit", Mac.Quit);
         }
 
+        // ---- friends' cats, asleep at the end of the Dock while their people study ----
+
+        static readonly List<Mac.Overlay> visitors = new List<Mac.Overlay>();
+        static List<Friend> pretend;                    // for the test
+
+        static void Welcome(NSPoint mouse)
+        {
+            var d = displays[0];
+            var here = SentAway || FullscreenOn(d) ? new List<Friend>() : pretend ?? Mind.Room.Visiting(DateTime.UtcNow);
+            while (visitors.Count < here.Count) visitors.Add(new Mac.Overlay(true) { Up = () => { OpenApp(); panel.Show("friends"); } });
+            double k = CatArt.Scale(CatArt.VisitorSize(size)), sharp = k * d.Sharpness, w = CatArt.W * k, h = CatArt.H * k;
+            for (int i = 0; i < visitors.Count; i++)
+            {
+                if (i >= here.Count) { visitors[i].Hide(); continue; }
+                visitors[i].Show(art.Render(here[i], i, clock.Elapsed.TotalSeconds, sharp), (int)(CatArt.W * sharp), Math.Round(d.Right - w - i * CatArt.Between * k), Math.Round(d.Floor - h), w, h);
+                visitors[i].Tell(here[i].Name + (here[i].Subject == "" ? " is studying" : " is studying " + here[i].Subject));
+                visitors[i].CatchClicks(mouse);
+            }
+        }
+
         // ---- her window ----
 
         static Panel panel;
@@ -471,6 +502,7 @@ namespace TaskbarKitty
                 panel = new Panel(Mind, new Home());
                 Mac.MakeWindow("Taskbar Kitty", Panel.Page(), message => { panel.Got(message, DateTime.UtcNow); Tell(); });
             }
+            if (!Mac.WindowOpen) panel.Refresh();
             Mac.ShowWindow();
         }
 
@@ -478,6 +510,7 @@ namespace TaskbarKitty
         {
             if (panel == null) return;
             Mind.Watched = Mac.WindowOpen;
+            if (!Mind.Watched) Mind.Room.Watched = false;
             if (Mind.Watched) foreach (string call in panel.News(DateTime.Now)) Mac.RunScript("kitty." + call);
         }
 
@@ -492,7 +525,8 @@ namespace TaskbarKitty
         sealed class Home : IHome
         {
             public string System { get { return "Mac"; } }
-            public int Cat { get { return look; } set { look = value; Settings.Set("Cat", CatArt.Cats[value]); } }
+            public int Cat { get { return look; } set { look = value; Settings.Set("Cat", CatArt.Cats[value]); ReadLooks(); } }
+            public int SecondLook { get { return look2; } set { look2 = value; Settings.Set("SecondLook", CatArt.Cats[value]); } }
             public int Hat { get { return hat; } set { hat = value; Settings.Set("Hat", value.ToString()); } }
             public int Size
             {
@@ -637,6 +671,18 @@ namespace TaskbarKitty
             Mac.CloseWindow();
             foreach (int i in Until(1, () => false)) yield return i;
             Check(!Mind.Focus.Running && !Mac.WindowOpen && !Mind.Watched, "and closes again");
+
+            pretend = Enumerable.Range(1, 5).Select(i => new Friend { Login = "f" + i, Look = CatArt.Cats[i % CatArt.Cats.Length], Hat = i, Subject = "Maths" }).Take(4).ToList();
+            foreach (int i in Until(1, () => false)) yield return i;
+            Check(visitors.Count == 4 && visitors.All(v => v.Visible), "four friends' cats come over");
+            Console.WriteLine("visitors are here"); Console.Out.Flush();
+            foreach (int i in Until(4, () => false)) yield return i;
+            visitors[2].Up();
+            foreach (int i in Until(2, () => false)) yield return i;
+            Check(Mac.WindowOpen && Mind.Room.Watched, "a click on one opens the page with friends");
+            Mac.CloseWindow(); pretend = null;
+            foreach (int i in Until(1, () => false)) yield return i;
+            Check(visitors.All(v => !v.Visible) && !Mind.Room.Watched, "and they go home again");
 
             double middle = cats[0].Middle;
             foreach (int s in new[] { CatArt.Smallest, 7, 13, CatArt.Largest, CatArt.Normal })

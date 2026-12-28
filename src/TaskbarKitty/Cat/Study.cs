@@ -107,15 +107,16 @@ namespace TaskbarKitty
 
         public void Feed() { if (Fish > 0) journal.Add("fed", 1); }
 
+        /// <param name="name">Two PCs that keep the same session give it the same name, so that it counts once.</param>
         /// <returns>The name of the session.</returns>
-        public string Log(int minutes, string goal, DateTime utc, DateTime day, string subject = "")
+        public string Log(int minutes, string goal, DateTime utc, DateTime day, string subject = "", string name = null)
         {
             // The subject comes after the goal and a slash, which an escaped text never has. Servers and cats from before there were subjects take it too.
             string start = string.Join(",", utc.Ticks.ToString(CultureInfo.InvariantCulture), minutes.ToString(CultureInfo.InvariantCulture), Records.Day(day), "0,");
             string end = subject == "" ? "" : "/" + Uri.EscapeDataString(subject), words;
             // Escaped, a letter can take nine times the room, and a server refuses a record that is too long.
             while (start.Length + (words = Uri.EscapeDataString(goal)).Length + end.Length > Records.LongestValue) goal = Clip(goal, goal.Length - 1);
-            string id = "s/" + Journal.NewId();
+            string id = "s/" + (name ?? Journal.NewId());
             journal.Set(id, start + words + end);
             return id;
         }
@@ -183,12 +184,13 @@ namespace TaskbarKitty
 
         /// <param name="special">For a week that went as planned: something that isn't there yet, the rarest first.</param>
         /// <returns>What she found.</returns>
-        public int Find(DateTime day, bool special)
+        public int Find(DateTime day, bool special, string name = null)
         {
+            var rng = name == null ? this.rng : new Random(Convert.ToInt32(name.Substring(0, 7), 16));       // the same on every PC
             var have = Counts;
             int luck = rng.Next(100), what = luck < 65 ? rng.Next(Common) : luck < 93 ? rng.Next(Common, Uncommon) : rng.Next(Uncommon, Finds.Length);
             if (special) { int missing = Array.LastIndexOf(have, 0); what = missing >= 0 ? missing : rng.Next(Uncommon, Finds.Length); }
-            journal.Set("g/" + Journal.NewId(), Records.Day(day) + "," + what.ToString(CultureInfo.InvariantCulture));
+            journal.Set("g/" + (name ?? Journal.NewId()), Records.Day(day) + "," + what.ToString(CultureInfo.InvariantCulture));
             return what;
         }
 

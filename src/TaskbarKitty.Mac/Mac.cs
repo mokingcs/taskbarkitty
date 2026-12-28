@@ -207,6 +207,10 @@ namespace TaskbarKitty
 
             public void Hide() { if (Visible) { Visible = false; Send(panel, Sel("orderOut:"), 0); } }
 
+            string says;
+            /// <summary>What it says when the mouse rests on it.</summary>
+            public void Tell(string text) { if (says != text) Send(view, Sel("setToolTip:"), Text(says = text)); }
+
             /// <summary>Lets clicks through the clear parts of the picture. Call it often.</summary>
             public void CatchClicks(NSPoint mouse)
             {

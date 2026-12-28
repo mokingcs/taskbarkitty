@@ -41,6 +41,22 @@ namespace TaskbarKitty
             File.Move(file + ".new", file, true);
         }
 
+        /// <summary>How much this person studied on a day, and in the week around it.</summary>
+        public (int Day, int Week) Minutes(DateTime today)
+        {
+            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            long day = 0, week = 0;
+            lock (all)
+                foreach (var p in all)
+                {
+                    if (p.Key[0] != 's') continue;
+                    var v = p.Value.Value.Split(',');
+                    if (!Records.Day(v[2], out var d) || d < monday || d >= monday.AddDays(7) || !Records.Number(v[1], out long m)) continue;
+                    week += m; if (d == today) day += m;
+                }
+            return ((int)Math.Min(day, 24 * 60), (int)Math.Min(week, 7 * 24 * 60));
+        }
+
         string Line(string key) => all[key].Revision.ToString(CultureInfo.InvariantCulture) + " " + key + "=" + all[key].Value;
 
         /// <summary>Takes a letter from a PC and writes the answer. Throws a FormatException when it makes no sense.</summary>

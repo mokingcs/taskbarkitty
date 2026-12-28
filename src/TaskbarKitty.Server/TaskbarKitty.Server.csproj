@@ -8,6 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- What a record is and which of two stays is the same on both sides. -->
-    <Compile Include="../TaskbarKitty/Cat/Journal.cs;../TaskbarKitty/Cat/Sync.cs;../TaskbarKitty/Cat/Study.cs;../TaskbarKitty/Cat/Clocks.cs;../TaskbarKitty/Cat/Diary.cs" LinkBase="Shared" />
+    <Compile Include="../TaskbarKitty/Cat/Journal.cs;../TaskbarKitty/Cat/Sync.cs;../TaskbarKitty/Cat/Room.cs;../TaskbarKitty/Cat/Study.cs;../TaskbarKitty/Cat/Clocks.cs;../TaskbarKitty/Cat/Diary.cs" LinkBase="Shared" />
   </ItemGroup>
 </Project>

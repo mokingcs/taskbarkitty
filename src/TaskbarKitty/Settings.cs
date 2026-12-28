@@ -20,18 +20,8 @@ namespace TaskbarKitty
         }
 
         /// <summary>Which cat, remembered by name so that adding another does not change the choice.</summary>
-        public static int Cat
-        {
-            get
-            {
-                using (var k = Registry.CurrentUser.OpenSubKey(Key))
-                    return Math.Max(0, Array.IndexOf(CatArt.Cats, k?.GetValue("Cat") as string));
-            }
-            set
-            {
-                using (var k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue("Cat", CatArt.Cats[value]);
-            }
-        }
+        public static int Cat { get { return Math.Max(0, Array.IndexOf(CatArt.Cats, Get("Cat"))); } set { Set("Cat", CatArt.Cats[value]); } }
+        public static int SecondLook { get { int i = Array.IndexOf(CatArt.Cats, Get("SecondLook")); return i >= 0 ? i : CatArt.Beside(Cat); } set { Set("SecondLook", CatArt.Cats[value]); } }
         public static bool StayOnTaskbar { get { return Get("StayOnTaskbar", 0, 1) == 1; } set { Set("StayOnTaskbar", value ? 1 : 0); } }
         public static bool Pounce { get { return Get("Pounce", 1, 1) == 1; } set { Set("Pounce", value ? 1 : 0); } }
         public static bool Sounds { get { return Get("Sounds", 0, 1) == 1; } set { Set("Sounds", value ? 1 : 0); } }

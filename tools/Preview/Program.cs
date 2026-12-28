@@ -471,9 +471,16 @@ Check(pupil.Focus.Length == 25 && place.Hat == 0 && place.Cat == 0 && pupil.Stud
 panel.Got("size\n13", late); panel.Got("switch\nBox\n1", late); panel.Got("switch\nPaws\n0", late); panel.Got("quiet\n2\n23\n7\n1", late); panel.Got("stop", late.AddMinutes(20).ToUniversalTime());
 Check(place.Size == 13 && place.On.Contains("Box") && !pupil.Paws && pupil.Quiet is { Mode: QuietTimes.Kind.Hide, From: 23, Until: 7, Weekdays: true } && pupil.Last.Fish == 1, "does what is clicked");
 
-// the page with a few weeks of studying in it, to look at in any browser: app.html, and app.html#stats, #finds, #looks or #settings
+// the page with a few weeks of studying in it, to look at in any browser: app.html, and app.html#friends, #stats, #finds, #looks or #settings
 {
-    var sample = Person(new Dictionary<string, string>(), null);
+    byte[] Company(string url, string key, byte[] letter)
+    {
+        if (!url.EndsWith("/v1/room")) throw new IOException("no answer");
+        Friend F(string login, string cat, string look, Hat hat, bool female, int minutes, string subject, int today, int week) => new() { Login = login, Cat = cat, Look = look, Hat = (int)hat, Female = female, Studying = minutes > 0, Started = DateTime.UtcNow.AddMinutes(-minutes), Subject = subject, Today = today, Week = week, MayTreat = true, MayNudge = true };
+        return Encoding.ASCII.GetBytes("kittyroom1\nme=matt\n" + string.Concat(new[] { F("sam", "Pip", "Ginger", Hat.Winter, true, 72, "Biology", 95, 610), F("noor", "Smokey", "Grey", Hat.None, false, 18, "French", 30, 480), F("alex", "Inky", "Black", Hat.Party, false, 0, "", 130, 390), F("kim", "", "Cream", Hat.Bow, true, 0, "", 0, 75) }.Select(f => "friend=" + f.Text() + "\n")));
+    }
+    var sample = Person(new Dictionary<string, string>(), null, Company);
+    sample.Sync.Use("http://localhost#" + new string('k', 40));
     var fate = new Random(5);
     var today = Study.DayOf(DateTime.Now);
     foreach (string name in new[] { "Maths", "Biology", "French", "History" }) sample.Study.AddSubject(name);
@@ -485,6 +492,8 @@ Check(place.Size == 13 && place.On.Contains("Box") && !pupil.Paws && pupil.Quiet
             sample.Collection.Find(today, false);
         }
     sample.StartFocus(0, "Past exam 2024", DateTime.UtcNow.AddMinutes(-42), "Maths");
+    for (int i = 0; i < 200 && !sample.Room.Open; i++) { sample.Room.Tick(1, DateTime.Now, null, false); System.Threading.Thread.Sleep(5); }
+    Check(sample.Room.Friends.Count == 4, "has company in the sample");
     var show = new Panel(sample, new Home { Name = "Loewie" });
     show.Got("ready", DateTime.UtcNow);
     File.WriteAllText(Path.Combine(outDir, "app.html"), Panel.Page() + "<script>" + string.Concat(show.News(DateTime.Now).Select(n => "kitty." + n + ";")) + "if (location.hash) kitty.show(location.hash.slice(1));</script>");
@@ -565,6 +574,147 @@ File.AppendAllText(Path.Combine(folder, "a.txt"), "*g/half=2026-1");
 var torn = new Journal(Path.Combine(folder, "a.txt"), "x"); torn.Add("points", 1);
 Check(new Journal(Path.Combine(folder, "a.txt"), "x").Total("points") == me.Journal.Total("points") + 1, "half a line at the end does no harm");
 Directory.Delete(folder, true);
+
+// --- one timer on all your PCs, and other people
+{
+    string house = Directory.CreateTempSubdirectory("kitty").FullName;
+    var people = new People(house);
+    var rooms = new Rooms(house, people);
+    string sam = people.Add("sam"), alex = people.Add("alex");
+    var unplugged = new HashSet<string>(); bool ancient = false;
+    Func<string, string, byte[], byte[]> Line(string pc) => (url, key, letter) =>
+    {
+        if (unplugged.Contains(pc)) throw new IOException("no answer");
+        string who = people.NameOf(key) ?? throw new IOException("it doesn't know this link");
+        if (url.EndsWith("/v1/sync")) return people.StoreOf(who).Answer(letter);
+        if (ancient) throw new IOException(Room.NothingThere);
+        return rooms.Answer(who, letter, local.ToUniversalTime());
+    };
+    var memory = new Dictionary<string, Dictionary<string, string>>();
+    var heard = new Dictionary<Companion, List<string>>();
+    Companion Pc(string pc, string key)
+    {
+        if (!memory.TryGetValue(pc, out var m)) memory[pc] = m = new();
+        var c = Person(m, Path.Combine(house, pc + ".journal"), Line(pc));
+        c.Room.Card = () => Room.CardOf(pc + "'s cat", false, "Ginger", 3);
+        c.Sync.Use("https://cat.example.com/#" + key);
+        heard[c] = new();
+        return c;
+    }
+    int sitting = 0;            // seconds nobody touched the PCs
+    void Live(double minutes, params Companion[] on)
+    {
+        for (int i = 0; i < minutes * 12; i++)
+        {
+            local = local.AddSeconds(5);
+            foreach (var c in on) { var said = c.Tick(5, local, 0, sitting, false, idler, null); if (said != null) heard[c].Add(said); }
+            System.Threading.Thread.Sleep(2);
+        }
+    }
+    DateTime Utc() => local.ToUniversalTime();
+    local = new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Local);
+    Companion a = Pc("desk", sam), b = Pc("laptop", sam), friend = Pc("alex", alex);
+    Live(1, a, b, friend);
+    a.StartFocus(0, "a secret, 100%", Utc(), "Maths");
+    Live(1, a, b, friend);
+    Check(b.Focus.Running && b.Focus.Open && b.Focus.Subject == "Maths" && b.Focus.Goal == "a secret, 100%" && b.Focus.Started == a.Focus.Started, "a timer runs on all your PCs");
+    var seen1 = friend.Room.Friends.Single();
+    Check(seen1 is { Login: "sam", Name: "Sam", Cat: "desk's cat" or "laptop's cat", Look: "Ginger", Hat: 3, Studying: true, Subject: "Maths" } && friend.Room.Visiting(Utc()).Count == 1, "and a friend sees you study");
+    Check(!File.ReadAllText(Path.Combine(house, "people", "alex.room")).Contains("secret") && !Encoding.ASCII.GetString(rooms.Answer("alex", Encoding.ASCII.GetBytes("kittyroom1 2026-12-29\n"), Utc())).Contains("secret"), "but never what you want to finish");
+    Live(30, a, b, friend);
+    b.StopFocus(Utc());
+    Live(2, a, b, friend);
+    Check(!a.Focus.Running && a.Question == null && a.Study.Sessions.Count == 1 && b.Study.Sessions.Count == 1 && a.Study.Fish == 1 && a.Collection.Counts.Sum() == 1, "you can stop it on another one, and it counts once");
+    Check(friend.Room.Friends[0] is { Studying: false, Today: 31, Week: 31 } && friend.Room.Visiting(Utc()).Count == 0, "your friend sees what it came to");
+    Live(5, a, b, friend); Check(a.Study.Sessions.Count == 1, "also later on");
+
+    int points = a.Journal.Total("points");
+    a.StartFocus(25, "chapter 4", Utc(), "French");
+    Live(27, a, b, friend);
+    Check(!a.Focus.Running && !b.Focus.Running && a.Study.Sessions.Count == 2 && b.Study.Sessions.Count == 2 && a.Collection.Counts.Sum() == 2 && b.Collection.Counts.SequenceEqual(a.Collection.Counts) && a.Journal.Total("points") == points + 3, "a countdown that ends on two PCs is one session, one find and one step in friendship");
+    Check(a.Question != null && b.Question != null, "both ask how it went");
+    a.Answer(0, Utc()); Live(6, a, b, friend);
+    Check(b.Question?.StartsWith("Did you finish") != true && b.Study.Sessions[1].Outcome == Outcome.Done, "until one of them knows");
+    b.StopFocus(Utc()); Live(6, a, b, friend);
+
+    a.StartFocus(0, "", Utc(), "Maths"); Live(5, a, b);
+    Live(60, b); Live(1, a, b);                                         // the desk PC slept for an hour
+    Check(a.Focus.Running && b.Focus.Running && a.Study.Sessions.Count == 2, "it goes on while one of them sleeps");
+    a.StopFocus(Utc()); Live(6, a, b);
+    Check(a.Study.Sessions.Last().Minutes == 66 && b.Study.Sessions.Count == 3, "and all of it counts");
+    a.StartFocus(0, "", Utc(), "Maths"); Live(20, a, b); local = local.AddHours(5); Live(6, a, b);
+    Check(!a.Focus.Running && !b.Focus.Running && a.Study.Sessions.Last().Minutes is 19 or 20 && a.Study.Sessions.Count == 4 && b.Study.Sessions.Count == 4, "but not when both do");
+    b.StartFocus(0, "", Utc(), "History"); Live(3, a, b); Live(20, b); b.StopFocus(Utc()); Live(1, b);
+    b.StartFocus(0, "", Utc(), "Maths"); Live(10, b); unplugged.Add("desk"); Live(1, a, b);
+    Check(a.Focus.Subject == "History" && a.Study.Sessions.Count == 4, "after a sleep it waits a while for the network");
+    unplugged.Clear(); Live(6, a, b);
+    Check(a.Focus.Subject == "Maths" && a.Study.Sessions.Count == 5 && a.Study.Sessions.Last() is { Subject: "History", Minutes: 23 }, "and then goes along with what you did meanwhile");
+    b.StopFocus(Utc()); Live(6, a, b);
+
+    unplugged.Add("desk"); unplugged.Add("laptop");
+    int kept1 = a.Study.Sessions.Count;
+    a.StartFocus(0, "", Utc(), "Maths"); Live(10, a, b); b.StartFocus(0, "", Utc(), "French"); Live(10, a, b);
+    unplugged.Clear(); Live(8, a, b);
+    Check(a.Focus.Subject == "French" && b.Focus.Subject == "French" && a.Study.Sessions.Count == kept1 + 1 && a.Study.Sessions.Last() is { Subject: "Maths", Minutes: 10 }, "two that began apart both count, and the last one goes on");
+    a = Pc("desk", sam); rooms = new Rooms(house, people); Live(2, a, b, friend);
+    Check(a.Focus.Running && a.Focus.Subject == "French" && friend.Room.Friends[0].Subject == "French", "whoever restarts, it stays");
+
+    // treats and nudges
+    heard[a].Clear(); a.Present = null; b.Present = null;
+    friend.Room.Give("sam", false); friend.Room.Give("sam", false); friend.Room.Give("sam", true); friend.Room.Give("nobody", false);
+    Live(2, a, b, friend);
+    Check(a.Present == null && !heard[a].Any(s => s.Contains("treat")) && a.Room.Gifts.Count == 1 && !friend.Room.Friends[0].MayTreat, "a treat waits until you are done, and there is one at a time");
+    sitting = 300; a.StopFocus(Utc()); a.Present = null; Live(2, a, b, friend);
+    Check(a.Present?.What != Toss.Treat, "and until you are there");
+    sitting = 0; Live(1, a, friend);
+    a.Present = null; Live(1, a, friend);
+    Check(heard[a].Count(s => s.Contains("Alex sent a treat!")) == 1, "then your cat gets it");
+    b.Present = null; heard[b].Clear(); Live(2, a, b, friend);
+    Check(!heard[b].Any(s => s.Contains("treat")), "only once");
+    friend.Room.Give("sam", true); Live(1, a, friend);
+    Check(heard[a].Any(s => s.Contains("Alex wonders if you feel like studying.")) && idler.Pose == Pose.Meow, "a nudge is a meow");
+    heard[a].Clear(); friend.Room.Give("sam", true); Live(30, a, friend); friend.Room.Give("sam", true); Live(1, a, friend);
+    Check(heard[a].Count(s => s.Contains("wonders")) == 0, "once an hour at most");
+    Live(31, a, friend); Check(friend.Room.Friends[0].MayNudge && friend.Room.Friends[0].MayTreat, "after that you can again");
+    Check(heard[friend].Count(s => s.Contains("You share your server with Sam.")) == 1, "says once that you see each other");
+
+    foreach (string rude in new[] { "", "kittyroom1", "kittyroom1 x", "kittyroom1 2026-12-29\ncard=1", "kittyroom1 2026-12-29\ncard=a,0,b,99", "kittyroom1 2026-12-29\ntimer=1,2,3", "kittyroom1 2026-12-29\ngive=../x,sam,0", "kittyroom1 2026-12-29\ncard=" + new string('a', 70000) })
+        try { rooms.Answer("alex", Encoding.ASCII.GetBytes(rude), Utc()); Check(false, "the room took " + rude); } catch (FormatException) { }
+    foreach (string line in new[] { "a", ",,,,,,,,,,,,", "sam,x,0,,99999999999,1,1,1,x,1,1,1,1" }) if (Friend.Read(line) != null) Check(false, "a friend made of " + line);
+    Check(true, "nonsense doesn't get in");
+    people.Remove("sam"); Live(1, a, friend);
+    Check(friend.Room.Friends.Count == 0 && a.Room.Trouble != null, "somebody whose link stops is gone");
+    people.Add("sam"); ancient = true; friend.Room.Watched = true; Live(2, friend);
+    Check(!friend.Room.Open && friend.Room.Trouble.Contains("update") && friend.Sync.Status.StartsWith("Synced"), "an older server still syncs, and she says why there are no friends");
+    friend.StartFocus(0, "", Utc(), "Maths"); Live(20, friend); local = local.AddHours(2); Live(1, friend);
+    Check(!friend.Focus.Running && friend.Study.Sessions.Single().Minutes is 19 or 20, "and the timer works as it did");
+    ancient = false;
+
+    // whatever happens, two PCs end up the same and no minute counts twice
+    string kim = people.Add("kim");
+    a = Pc("one", kim); b = Pc("two", kim);
+    var start = local;
+    for (int i = 0; i < 120; i++)
+    {
+        var who = dice.Next(2) == 0 ? a : b;
+        switch (dice.Next(7))
+        {
+            case 0: case 1: who.StartFocus(dice.Next(3) * 10, "", Utc(), "s" + i); break;
+            case 2: who.StopFocus(Utc()); break;
+            case 3: unplugged.Add(dice.Next(2) == 0 ? "one" : "two"); break;
+            case 4: unplugged.Clear(); break;
+            case 5: if (dice.Next(4) == 0) rooms = new Rooms(house, people); if (who == a) a = Pc("one", kim); else b = Pc("two", kim); break;
+            default: local = local.AddMinutes(dice.Next(30)); break;
+        }
+        var awake = dice.Next(4) switch { 0 => new[] { a }, 1 => new[] { b }, _ => new[] { a, b } };
+        Live(dice.Next(1, 5), awake);
+    }
+    unplugged.Clear(); Live(5, a, b); a.StopFocus(Utc()); Live(12, a, b);
+    string All(Companion c) => string.Join("\n", c.Journal.Kind("s").OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value));
+    Check(All(a) == All(b) && a.Study.Sessions.Count > 15 && !a.Focus.Running && !b.Focus.Running && a.Focus.Shared.Text(false) == b.Focus.Shared.Text(false), "after a wild day both PCs agree on " + a.Study.Sessions.Count + " sessions");
+    Check(a.Study.Sessions.Select(s => s.Subject).Distinct().Count() == a.Study.Sessions.Count && a.Study.Sessions.Sum(s => s.Minutes) <= (local - start).TotalMinutes * 1.5, "each of them once");
+    Directory.Delete(house, true);
+}
 
 kept.Clear();
 var pal = Fresh(300);
@@ -685,7 +835,7 @@ string cats = Path.Combine(outDir, "cats");
 if (Directory.Exists(cats)) Directory.Delete(cats, true);
 CatArt.WriteTemplate(cats);
 byte[] good = File.ReadAllBytes(Path.Combine(cats, "Template", "Loewie.png"));
-Check(CatArt.FindCats(cats)!.Length == 0 && CatArt.Cats.Length == 1, "the template itself is not a cat");
+Check(CatArt.FindCats(cats)!.Length == 0 && CatArt.Cats.Length == 5, "the template itself is not a cat");
 File.WriteAllBytes(Path.Combine(cats, "Luna.png"), good);
 File.WriteAllBytes(Path.Combine(cats, "Loewie.png"), good);
 File.WriteAllBytes(Path.Combine(cats, "Half.png"), good[..(good.Length / 2)]);
@@ -693,10 +843,10 @@ File.WriteAllText(Path.Combine(cats, "Text.png"), "not a picture at all, only so
 File.WriteAllBytes(Path.Combine(cats, "Empty.png"), Array.Empty<byte>());
 File.WriteAllBytes(Path.Combine(cats, "Small.png"), Png(new uint[100], 10, 10));
 var refused = CatArt.FindCats(cats)!;
-Check(CatArt.Cats.SequenceEqual(new[] { "Loewie", "Luna" }) && refused.Length == 5, "takes a good cat from the folder and says what is wrong with the others");
+Check(CatArt.Cats.SequenceEqual(new[] { "Loewie", "Ginger", "Grey", "Black", "Cream", "Luna" }) && refused.Length == 5, "takes a good cat from the folder and says what is wrong with the others");
 Check(CatArt.FindCats(cats) == null, "doesn't read the folder again when nothing changed");
 File.Delete(Path.Combine(cats, "Luna.png"));
-Check(art.Render(Pose.Sit, 1, false, Hat.None, S, 1).SequenceEqual(art.Render(Pose.Sit, 1, false, Hat.None, S)), "a cat whose file disappears turns back into the tabby");
+Check(art.Render(Pose.Sit, 1, false, Hat.None, S, 5).SequenceEqual(art.Render(Pose.Sit, 1, false, Hat.None, S)), "a cat whose file disappears turns back into the tabby");
 Directory.Delete(cats, true);
 CatArt.FindCats(cats);
 
@@ -868,6 +1018,14 @@ static class RealServer
         if (!sync.Status.StartsWith("Synced")) throw new Exception(sync.Status);
     }
 
+    static Room Room(Sync sync, string cat) => new(_ => "", (_, _) => { }, sync, Post) { Card = () => TaskbarKitty.Room.CardOf(cat, false, "Loewie", 0) };
+
+    static void Go(Room room, TimerState? timer)
+    {
+        for (int i = 0; i < 400; i++) { room.Tick(i == 0 ? 1000 : .01, DateTime.Now, timer, false); System.Threading.Thread.Sleep(10); if (i > 20 && room.Open) break; }
+        if (!room.Open || room.Trouble != null) throw new Exception(room.Trouble);
+    }
+
     public static int Test(string[] args)
     {
         bool Check(bool ok, string what) { Console.WriteLine((ok ? "ok: " : "FAIL: ") + what); return ok; }
@@ -879,6 +1037,15 @@ static class RealServer
         Go(home.Sync);
         var work = Pc(args[1]); Go(work.Sync);
         var other = Pc(args[2]); Go(other.Sync);
+        // and the room
+        var here = Room(home.Sync, "Pip"); var there = Room(other.Sync, "Inky");
+        var timer = new TimerState { Turn = 1, Id = Journal.NewId(), Started = DateTime.UtcNow.AddMinutes(-3), Seen = DateTime.UtcNow, Goal = "secret", Subject = subject };
+        Go(there, null); Go(here, timer); Go(there, null);
+        var friend = there.Friends.Single();
+        if (!Check(friend.Cat == "Pip" && friend.Studying && friend.Subject == subject && friend.Today == 50, "a friend sees who is studying")) return 1;
+        there.Give(friend.Login, false); Go(there, null); Go(here, timer);
+        var mine = Room(work.Sync, "Pip"); Go(mine, null);
+        if (!Check(here.Gifts.Count == 1 && mine.Timer?.Id == timer.Id && mine.Timer.Goal == "secret", "a treat arrives, and the timer is on your other PC")) return 1;
         return Check(Has(work.Study), "another PC gets the session, its subject and its fish") & Check(other.Study.Sessions.Count == 0, "and somebody else doesn't") ? 0 : 1;
     }
 }
@@ -888,6 +1055,7 @@ sealed class Home : IHome
     public readonly HashSet<string> On = new();
     public string System => "Windows";
     public int Cat { get; set; }
+    public int SecondLook { get; set; }
     public int Hat { get; set; }
     public int Size { get; set; } = CatArt.Normal;
     public string Name { get; set; } = "";

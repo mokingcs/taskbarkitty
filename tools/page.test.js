@@ -57,6 +57,21 @@
     tell({ female: false });
     check(Object.keys(VIEWS).every((v) => { kitty.show(v); return !/\b(she|her|hers)\b/i.test(main.textContent.replace('You are ', '')); }), 'or a he');
 
+    kitty.show('friends');
+    check(last() === 'view\nfriends' && main.querySelector('h1').textContent === '2 friends are studying' && main.querySelectorAll('main img').length >= 4, 'shows your friends and their cats');
+    find('Send Sam a treat').click(); check(last() === 'treat\nsam', 'sends a treat');
+    find('Nudge Alex').click(); check(last() === 'nudge\nalex' && !find('Nudge Sam'), 'nudges, but nobody who is studying');
+    find('This week').click();
+    check(main.textContent.includes('Matt (you)') && main.querySelectorAll('img[alt="Most time"]').length === 1, 'has a leaderboard with one crown');
+    tell({ room: { ...S.room, friends: S.room.friends.map((f, i) => ({ ...f, name: '<b>' + i, subject: '<i>x', studying: i === 0, started: Date.now() - 1000 })) } });
+    check(main.querySelector('h1').textContent === '1 friend is studying' && !main.querySelector('b, i') && main.textContent.includes('<b>0'), 'their names are never markup');
+    find('Today').click(); tell({ room: { ...S.room, friends: S.room.friends.map((f) => ({ ...f, today: 0, studying: false })) } }); kitty.sessions([]);
+    check(main.textContent.includes('Nobody is studying right now') && main.textContent.includes('gets the crown'), 'nobody has to be ashamed of an empty day');
+    tell({ room: { ...S.room, open: false, trouble: 'Too old.' } }); check(main.textContent.includes('Too old.'), 'says why there are none');
+    tell({ room: null });
+    const link = document.getElementById('server'); link.value = 'https://a/#b'; link.dispatchEvent(new Event('input')); find('Join').click();
+    check(last() === 'server\nhttps://a/#b', 'takes a link');
+
     kitty.show('looks');
     const slider = document.getElementById('size');
     slider.dispatchEvent(new Event('pointerdown', { bubbles: true })); slider.value = 13; slider.dispatchEvent(new Event('input'));

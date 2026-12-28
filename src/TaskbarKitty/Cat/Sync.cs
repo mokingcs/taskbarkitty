@@ -58,6 +58,12 @@ namespace TaskbarKitty
 
         /// <summary>Where the server is, or empty when there is none.</summary>
         public string Address { get { return address; } }
+        internal string Key { get { return token; } }
+        internal string Link { get { return address == "" ? "" : address + "#" + token; } }
+        /// <summary>How often it worked.</summary>
+        public int Times { get; private set; }
+        /// <summary>Another PC has something new.</summary>
+        public void Hurry(double seconds) { next = Math.Min(next, seconds); }
         /// <summary>How it is going, for in a menu.</summary>
         public string Status { get; private set; } = "Not synced yet";
 
@@ -128,7 +134,7 @@ namespace TaskbarKitty
                     return first ? "I couldn't reach your server: " + a.Problem + ". I'll keep trying." : null;
                 }
                 journal.Receive(a.Store, a.Revision, sent, a.News);
-                seen = journal.Version;
+                seen = journal.Version; Times++;
                 Status = "Synced at " + now.ToString("HH:mm", CultureInfo.InvariantCulture);
                 next = journal.Unsent ? 0 : Every;
                 return first ? "Found your server! I'll remember everything on all your PCs now." : null;

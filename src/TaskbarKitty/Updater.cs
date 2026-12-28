@@ -70,7 +70,8 @@ namespace TaskbarKitty
             }
             catch (WebException e)
             {
-                throw new IOException((e.Response as HttpWebResponse)?.StatusCode == HttpStatusCode.Unauthorized ? "it doesn't know this link" : "no answer", e);
+                var code = (e.Response as HttpWebResponse)?.StatusCode;
+                throw new IOException(code == HttpStatusCode.Unauthorized ? "it doesn't know this link" : code == HttpStatusCode.NotFound ? Room.NothingThere : "no answer", e);
             }
         }
 
