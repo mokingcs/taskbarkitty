@@ -37,7 +37,7 @@ He looks for a new release on GitHub shortly after he starts and every few hours
 | **Timer** | Your subjects, each with today's time. See [Studying](#studying). |
 | **Stats** | What you studied by day, week or month, and a plan for the week. |
 | **Finds and diary** | The twelve things he can find for you, the golden fish you have earned, and how his days were. |
-| **Looks** | The cat's name, male or female, which cat it is, hat and size. |
+| **Looks** | The cat's name, male or female, which cat it is, hat, and a slider for the size. |
 | **Settings** | A basket or a cardboard box, a second cat, sounds, quiet times, clothes for the weather, updates and sync. |
 
 The sounds are of [real cats](src/TaskbarKitty/Cat/sounds/README.txt), with thanks to Joseph Sardin of BigSoundBank and Kerzoven. They are off until you switch them on.

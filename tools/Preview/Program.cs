@@ -24,6 +24,22 @@ foreach (var hat in hats)
             if (!art.Render(pose, t, false, hat, S).Skip((H - 1) * W).Any(p => p >> 24 > 100))
                 Check(false, $"{hat} {pose} floats at t={t:0.00}");
 Check(true, "every grounded pose touches the taskbar in every frame");
+for (int size = CatArt.Smallest; size <= CatArt.Largest; size++)
+    foreach (double zoom in new[] { 1, 1.25, 1.5, 1.75, 2, 2.5 })
+        foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep })
+        {
+            double k = CatArt.Scale(size, zoom), wide = CatArt.W * k, high = CatArt.H * k;
+            var px = art.Render(pose, 0, false, Hat.None, k);
+            if (wide % 1 != 0 || high % 1 != 0 || px.Length != wide * high || !px.Skip((int)((high - 1) * wide)).Any(p => p >> 24 > 100)) Check(false, $"{pose} floats at size {size}, zoom {zoom}");
+        }
+Check(CatArt.SizeWas(1) == CatArt.Normal, "also at every size of the slider, on every kind of screen");
+{
+    double k = CatArt.Scale(CatArt.Largest, 2);
+    art.Render(Pose.Sit, 0, true, Hat.Winter, k);
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    for (int i = 1; i <= 24; i++) art.Render(Pose.Sit, i / 12.0, true, Hat.Winter, k);
+    Console.WriteLine($"one picture of the largest cat on a 200% screen takes {watch.Elapsed.TotalMilliseconds / 24:0.0} ms");
+}
 
 // --- behaviour: an hour or so of cat life
 const int Half = CatArt.W; // the middle of the cat at scale 2
@@ -450,10 +466,10 @@ Check(news.Count == 4 && news[0].StartsWith("pictures(") && news[0].Contains("da
 panel.Got("start\n25\n</script>\u2028\"\\\nx", late.ToUniversalTime());
 news = panel.News(late);
 Check(pupil.Focus.Running && pupil.Focus.Length == 25 && news.Any(n => n.StartsWith("state(")) && !string.Concat(news).Contains("</"), "a subject with markup in it does no harm");
-foreach (string odd in new[] { "", "start", "start\n-5\na\nb", "start\n9999\na\nb", "answer\n7", "find\n99", "cat\n50", "hat\n8", "switch\nNothing\n1", "quiet\n1\n30\n8\n0", "target\n1", "size\n3", "???\n1" }) panel.Got(odd, late.ToUniversalTime());
+foreach (string odd in new[] { "", "start", "start\n-5\na\nb", "start\n9999\na\nb", "answer\n7", "find\n99", "cat\n50", "hat\n8", "switch\nNothing\n1", "quiet\n1\n30\n8\n0", "target\n1", "size\n3", "size\n17", "???\n1" }) panel.Got(odd, late.ToUniversalTime());
 Check(pupil.Focus.Length == 25 && place.Hat == 0 && place.Cat == 0 && pupil.Study.Target == 0 && place.On.Count == 0 && panel.News(late).Count == 0, "and nonsense is left alone");
-panel.Got("switch\nBox\n1", late); panel.Got("switch\nPaws\n0", late); panel.Got("quiet\n2\n23\n7\n1", late); panel.Got("stop", late.AddMinutes(20).ToUniversalTime());
-Check(place.On.Contains("Box") && !pupil.Paws && pupil.Quiet is { Mode: QuietTimes.Kind.Hide, From: 23, Until: 7, Weekdays: true } && pupil.Last.Fish == 1, "does what is clicked");
+panel.Got("size\n13", late); panel.Got("switch\nBox\n1", late); panel.Got("switch\nPaws\n0", late); panel.Got("quiet\n2\n23\n7\n1", late); panel.Got("stop", late.AddMinutes(20).ToUniversalTime());
+Check(place.Size == 13 && place.On.Contains("Box") && !pupil.Paws && pupil.Quiet is { Mode: QuietTimes.Kind.Hide, From: 23, Until: 7, Weekdays: true } && pupil.Last.Fish == 1, "does what is clicked");
 
 // the page with a few weeks of studying in it, to look at in any browser: app.html, and app.html#stats, #finds, #looks or #settings
 {
@@ -873,7 +889,7 @@ sealed class Home : IHome
     public string System => "Windows";
     public int Cat { get; set; }
     public int Hat { get; set; }
-    public int Size { get; set; }
+    public int Size { get; set; } = CatArt.Normal;
     public string Name { get; set; } = "";
     public string SecondName { get; set; } = "";
     public DateTime Born => new(2026, 1, 1);

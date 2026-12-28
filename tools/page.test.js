@@ -57,6 +57,13 @@
     tell({ female: false });
     check(Object.keys(VIEWS).every((v) => { kitty.show(v); return !/\b(she|her|hers)\b/i.test(main.textContent.replace('You are ', '')); }), 'or a he');
 
+    kitty.show('looks');
+    const slider = document.getElementById('size');
+    slider.dispatchEvent(new Event('pointerdown', { bubbles: true })); slider.value = 13; slider.dispatchEvent(new Event('input'));
+    check(last() === 'size\n13' && document.getElementById('percent').textContent === '163%', 'the size is a slider');
+    tell({ size: 13 }); check(document.getElementById('size') === slider, 'which stays in your hand while you drag it');
+    dispatchEvent(new Event('pointerup')); check(document.getElementById('size') !== slider && document.getElementById('size').value === '13', 'and is up to date when you let go');
+
     kitty.show('settings');
     find('Sounds').click(); check(/^switch\nSounds\n[01]$/.test(last()), 'flips a switch');
     tell({ quiet: [1, 22, 7, true] });

@@ -16,6 +16,7 @@ namespace TaskbarKitty
         string System { get; }
         int Cat { get; set; }
         int Hat { get; set; }
+        /// <summary>From CatArt.Smallest to CatArt.Largest.</summary>
         int Size { get; set; }
         string Name { get; set; }
         string SecondName { get; set; }
@@ -50,10 +51,10 @@ namespace TaskbarKitty
 
         /// <summary>What the page answered.</summary>
         public string Said { get; private set; }
-        public const string Visit = "try { for (const v of Object.keys(VIEWS)) { kitty.show(v); if (!main.querySelector('h1, .big') || nav.querySelector('[aria-current]').textContent !== VIEWS[v]) throw v; }"
+        public const string Visit = "(async () => { try { await document.fonts.load('16px Nunito'); for (const v of Object.keys(VIEWS)) { kitty.show(v); if (!main.querySelector('h1, .big') || nav.querySelector('[aria-current]').textContent !== VIEWS[v]) throw v; }"
             + " if (!main.isConnected || !document.fonts.check('16px Nunito')) throw 'lettering'; if (!pics.sit || things.finds.length !== 12) throw 'pictures'; kitty.show('timer');"
             + " const box = document.getElementById('subject'); box.value = 'Maths <b>'; box.dispatchEvent(new Event('input')); [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add').click();"
-            + " send('test', 'visited'); } catch (e) { send('test', 'failed at ' + e); }";
+            + " send('test', 'visited'); } catch (e) { send('test', 'failed at ' + e); } })(); 0";
         public const string Begin = "try { document.querySelector('[aria-label=\"Start Maths <b>\"]').click(); send('test', 'began'); } catch (e) { send('test', 'failed at ' + e); }";
 
         public Panel(Companion mind, IHome home) { this.mind = mind; this.home = home; }
@@ -97,7 +98,7 @@ namespace TaskbarKitty
                 case "find": if (n >= 0 && n < Collection.Finds.Length && mind.Collection.Counts[n] > 0) home.Show(n); break;
                 case "cat": if (n >= 0 && n < CatArt.Cats.Length) home.Cat = n; break;
                 case "hat": if (n >= 0 && n < mind.Hats.Length) home.Hat = n; break;
-                case "size": if (n >= 0 && n <= 2) home.Size = n; break;
+                case "size": if (n >= CatArt.Smallest && n <= CatArt.Largest) home.Size = n; break;
                 case "name": home.Name = Study.Clip(a, 20); break;
                 case "name2": home.SecondName = Study.Clip(a, 20); break;
                 case "female": mind.Female = n == 1; break;
@@ -159,7 +160,7 @@ namespace TaskbarKitty
                 "question", mind.Question, "answers", mind.Question == null ? new string[0] : mind.Answers,
                 "subjects", mind.Study.Subjects, "target", mind.Study.Target, "days", mind.Study.DaysThisWeek(Study.DayOf(now)),
                 "fish", mind.Study.Fish, "counts", mind.Collection.Counts, "names", Collection.Finds.Select((n, i) => Collection.Line(i, 1)), "diary", mind.Diary.Lines(now, home.Born),
-                "cats", CatArt.Cats, "cat", home.Cat, "hats", mind.Hats, "hat", home.Hat, "size", home.Size, "name", home.Name, "name2", home.SecondName, "female", mind.Female, "female2", mind.SecondFemale,
+                "cats", CatArt.Cats, "cat", home.Cat, "hats", mind.Hats, "hat", home.Hat, "size", home.Size, "sizes", new[] { CatArt.Smallest, CatArt.Normal, CatArt.Largest }, "name", home.Name, "name2", home.SecondName, "female", mind.Female, "female2", mind.SecondFemale,
                 "on", Switches.Where(s => s == "Paws" ? mind.Paws : home[s]),
                 "quiet", new object[] { (int)mind.Quiet.Mode, mind.Quiet.From, mind.Quiet.Until, mind.Quiet.Weekdays },
                 "place", mind.Weather.Place, "server", mind.Sync.Address, "sync", mind.Sync.Address == "" ? "" : mind.Sync.Status);

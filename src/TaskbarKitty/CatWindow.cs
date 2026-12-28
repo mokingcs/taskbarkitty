@@ -54,7 +54,7 @@ namespace TaskbarKitty
         static readonly Random chance = new Random();
 
         Rectangle screen;
-        int scale = 2;
+        double scale = 2;
         uint[] shown;
         int shownX, shownY;
 
@@ -122,15 +122,17 @@ namespace TaskbarKitty
                 brain.Feet = Native.TaskbarTop(main);
             }
 
-            screen = Screen.FromPoint(new Point((int)brain.X + CatArt.W * scale / 2, (int)brain.Feet - 1)).Bounds;
+            screen = Screen.FromPoint(new Point((int)(brain.X + CatArt.W * scale / 2), (int)brain.Feet - 1)).Bounds;
+            double was = scale;
             scale = ScaleOn(screen);
-            int w = CatArt.W * scale, h = CatArt.H * scale;
+            brain.X += CatArt.W * (was - scale) / 2;            // she grows from the middle
+            int w = (int)(CatArt.W * scale), h = (int)(CatArt.H * scale);
 
             if (dragging) Drag(dt);
             var monitors = Screen.AllScreens.Select(s => new Monitor
             {
                 Left = s.Bounds.Left, Top = s.Bounds.Top, Right = s.Bounds.Right,
-                Floor = Native.TaskbarTop(s), CatHeight = CatArt.CatH * ScaleOn(s.Bounds),
+                Floor = Native.TaskbarTop(s), CatHeight = (int)(CatArt.CatH * ScaleOn(s.Bounds)),
             }).ToList();
             var windows = Native.Windows();
             var climbable = stay ? new System.Collections.Generic.List<Box>() : windows;
@@ -200,7 +202,7 @@ namespace TaskbarKitty
             if (bed != null)
             {
                 var on = Screen.FromPoint(bed.At);
-                int zoom = ScaleOn(on.Bounds);
+                double zoom = ScaleOn(on.Bounds);
                 bed.Settle(art.Render(box ? Thing.Box : Thing.Bed, 0, zoom), zoom, on, Native.TaskbarTop(on));
                 // While she lies in it, the bed is part of her own picture.
                 bool used = !hidden && brain.InBed || second != null && !second.hidden && second.brain.InBed;
@@ -369,7 +371,7 @@ namespace TaskbarKitty
             else if (!wanted && second != null) { second.Close(); second = null; }
         }
 
-        int ScaleOn(Rectangle on) { return Math.Max(1, (int)Math.Round((size + 1) * Native.Zoom(on))); }
+        double ScaleOn(Rectangle on) { return CatArt.Scale(size, Native.Zoom(on)); }
 
         void Draw(int w, int h)
         {

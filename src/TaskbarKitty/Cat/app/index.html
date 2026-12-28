@@ -26,7 +26,7 @@ main{flex:1;overflow:auto;padding:28px 32px 32px}
 .r{display:flex;align-items:center;gap:12px}.w{flex-wrap:wrap}.c{display:flex;flex-direction:column;gap:12px}
 .g{display:grid;gap:36px;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));align-items:start}
 .grow{flex:1}.row{min-height:60px;border-bottom:1px solid var(--line)}.l{display:flex;flex-direction:column;gap:6px;font-weight:700}
-.dot{width:14px;height:14px;border-radius:7px;flex:none}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red);cursor:pointer}.dot{width:14px;height:14px;border-radius:7px;flex:none}
 .round{width:44px;padding:0;border-radius:22px;flex:none}.x{border:0;background:none;color:var(--mut);width:32px;height:32px;border-radius:16px;flex:none}.x:hover{background:var(--soft);color:var(--ink)}
 .big{font-size:84px;font-weight:900;line-height:1;letter-spacing:-2px}
 .sw{width:48px;height:28px;border-radius:14px;border:0;padding:3px;background:var(--off);flex:none}.sw i{display:block;width:22px;height:22px;border-radius:11px;background:#fff}.sw[aria-checked=true]{background:#b03a36}.sw[aria-checked=true] i{margin-inline-start:20px}
@@ -55,7 +55,7 @@ const VIEWS = { timer: 'Timer', stats: 'Stats', finds: 'Finds and diary', looks:
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const main = document.querySelector('main'), nav = document.querySelector('nav'), toast = document.getElementById('toast');
 let S = null, sessions = [], pics = {}, things = { finds: [] }, view = 'timer', range = 'Week', back = 0;
-let subject = null, mode = 'up', minutes = 25, drafts = {}, live = [], composing = false, late = false, hush;
+let subject = null, mode = 'up', minutes = 25, drafts = {}, live = [], composing = false, sliding = false, late = false, hush;
 
 const send = (...words) => {
   const text = words.map((w) => String(w).replace(/\n/g, ' ')).join('\n');
@@ -197,6 +197,7 @@ const views = {
   },
 
   looks() {
+    const percent = (n) => Math.round(n / S.sizes[1] * 100) + '%';
     const who = (id, title, name, female, word) => el('div', { class: 'r w', style: 'align-items:flex-end' }, el('label', { class: 'l', style: 'flex:1 1 170px' }, title, el('input', { class: 'f', id, maxlength: 20, value: name, onchange: (e) => send(id, e.target.value) })),
       el('div', { class: 'r', style: 'gap:8px', role: 'group', 'aria-label': title + ', male or female' }, pick('Male', !female, () => send(word, 0)), pick('Female', female, () => send(word, 1))));
     return el('div', { class: 'g' },
@@ -206,7 +207,8 @@ const views = {
         S.on.includes('SecondCat') ? who('name2', 'Name of the second cat', S.name2, S.female2, 'female2') : null,
         el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.cats.map((c, i) => pick(c, S.cat === i, () => send('cat', i))), button('Add your own\u2026', () => send('folder')))),
         el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Hat'), el('div', { class: 'r w', style: 'gap:8px' }, S.hats.map((h, i) => pick(h, S.hat === i, () => send('hat', i)))), S.hats.length < 9 ? el('p', { class: 'm' }, 'Good friends get a ' + (S.hats.length < 8 ? 'bow, and later a crown.' : 'crown one day.')) : null),
-        el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Size'), el('div', { class: 'r w', style: 'gap:8px' }, ['Small', 'Normal', 'Big'].map((s, i) => pick(s, S.size === i, () => send('size', i)))))));
+        el('div', { class: 'c', style: 'gap:8px' }, el('div', { class: 'r' }, el('label', { for: 'size', class: 'grow' }, el('h2', null, 'Size')), el('span', { class: 'n', id: 'percent' }, percent(S.size))),
+          el('input', { type: 'range', id: 'size', min: S.sizes[0], max: S.sizes[2], value: S.size, 'aria-valuetext': percent(S.size), oninput: (e) => { send('size', e.target.value); document.getElementById('percent').textContent = percent(e.target.value); e.target.setAttribute('aria-valuetext', percent(e.target.value)); } }))));
   },
 
   settings() {
@@ -256,6 +258,10 @@ window.kitty = { state, sessions: sessionsNow, pictures, things: thingsNow, say,
 
 addEventListener('compositionstart', () => { composing = true; });
 addEventListener('compositionend', () => { composing = false; if (late) { late = false; draw(); } });
+/* A slider that is being dragged must stay the same one. */
+const release = () => { if (sliding) { sliding = composing = false; if (late) { late = false; draw(); } } };
+addEventListener('pointerdown', (e) => { if (e.target.type === 'range') sliding = composing = true; });
+addEventListener('pointerup', release); addEventListener('pointercancel', release); addEventListener('blur', release);
 addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => e.preventDefault());

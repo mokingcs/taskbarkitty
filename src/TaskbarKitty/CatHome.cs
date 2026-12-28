@@ -50,7 +50,7 @@ namespace TaskbarKitty
         void Furnish(bool on, bool cardboard)
         {
             Settings.Box = box = cardboard;
-            PutBed(on ? bed?.At ?? new Point((int)brain.X + CatArt.W * scale / 2, (int)brain.Feet - 1) : (Point?)null);
+            PutBed(on ? bed?.At ?? new Point((int)(brain.X + CatArt.W * scale / 2), (int)brain.Feet - 1) : (Point?)null);
         }
 
         sealed class Home : IHome

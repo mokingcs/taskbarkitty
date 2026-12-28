@@ -9,13 +9,13 @@ namespace TaskbarKitty
     sealed class Canvas
     {
         /// <summary>Pixels per cat unit.</summary>
-        public readonly int K;
+        public readonly double K;
         readonly int w, h;
         readonly float[] px;            // premultiplied r, g, b, a
 
-        public Canvas(int k)
+        public Canvas(double k)
         {
-            K = k; w = CatArt.W * k; h = CatArt.H * k;
+            K = k; w = (int)(CatArt.W * k); h = (int)(CatArt.H * k);
             px = new float[w * h * 4];
         }
 
