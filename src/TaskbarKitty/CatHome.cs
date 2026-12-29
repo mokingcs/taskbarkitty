@@ -85,7 +85,7 @@ namespace TaskbarKitty
                 case "treat": PutDown(Toss.Treat, -1); break;
                 case "yarn": PutDown(Toss.Yarn, -1); mind.Did(Deed.Played); break;
                 case "mouse": PutDown(Toss.Mouse, -1); mind.Did(Deed.Played); break;
-                case "walk": brain.WalkTo(desk.Left + desk.Width * (brain.X > desk.Left + desk.Width / 2.0 ? 0.15 : 0.75)); break;
+                case "walk": brain.Stroll(desk.Left + desk.Width * (brain.X > desk.Left + desk.Width / 2.0 ? 0.15 : 0.75)); break;
                 case "meow": brain.Meow(); break;
                 case "nap": brain.Nap(true, scale); break;
             }

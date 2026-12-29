@@ -137,7 +137,7 @@ Check(Behind(8, out drops, new Box { Id = 8, Right = 1920, Bottom = 1032 }, hers
 
 var two = Ledges.Build(new[] { screens[0], new Monitor { Left = 1920, Top = 0, Right = 3840, Floor = 1000, CatHeight = 80 } }, new Box[0]);
 var walker = Dropped(two, 1800, 1000);
-walker.WalkTo(2500);
+walker.Stroll(2500);
 for (int i = 0; i < 900; i++) { walker.Update(1 / 30.0, two, 2); if (walker.X >= 2500) break; }
 Check(walker.X == 2500 && walker.Feet == 1000, "walks onto the next screen");
 
@@ -156,7 +156,7 @@ var stepped = Ledges.Build(new[] {
     new Monitor { Left = 0, Top = 0, Right = 2560, Floor = 1392, CatHeight = 80 },
     new Monitor { Left = -1920, Top = 113, Right = 0, Floor = 1145, CatHeight = 80 } }, new Box[0]);
 var jumper = new CatBrain(new Random(1)) { X = 200 - Half, Feet = 1392 };
-jumper.WalkTo(-600);
+jumper.Stroll(-600);
 bool leapt = false; double highest = 0;
 for (int i = 0; i < 900; i++)
 {
@@ -337,6 +337,27 @@ worker.Pet(); Run(worker, 1, flat);
 bool purred = worker.Pose == Pose.Happy;
 Run(worker, 30, flat);
 Check(purred && worker.Asleep, "can be petted meanwhile, and goes back to sleep");
+foreach (var what in new[] { Toss.Yarn, Toss.Mouse, Toss.Treat })
+{
+    var thrown = new Yarn(800, 1000, 0, what); worker.Toy = thrown;
+    bool awake = false;
+    for (int i = 0; i < 30 * 90 && !thrown.Done; i++) { thrown.Update(1 / 30.0, flat, 2); worker.Update(1 / 30.0, flat, 2); awake |= worker.Pose == (what == Toss.Yarn ? Pose.Crouch : what == Toss.Mouse ? Pose.Happy : Pose.Eat); }
+    worker.Toy = null; Run(worker, 30, flat);
+    Check(awake && worker.Pose == Pose.Nest, "wakes up for " + what.ToString().ToLowerInvariant() + " while you focus, and goes back to bed");
+}
+worker.LaserX = 700; Run(worker, 10, flat); bool lit = !worker.Asleep && Math.Abs(worker.X + Half - 700) < 100;
+worker.LaserX = double.NaN; Run(worker, 30, flat);
+Check(lit && worker.Pose == Pose.Nest, "and for the laser");
+worker.Stroll(300); bool walked = false; for (int i = 0; i < 30 * 30; i++) { worker.Update(1 / 30.0, flat, 2); walked |= worker.X == 300; }
+Run(worker, 60, flat);
+Check(walked && worker.Pose == Pose.Nest, "and for a walk");
+worker.Meow(); Run(worker, 1, flat); bool meowed = worker.Pose == Pose.Meow; Run(worker, 60, flat);
+Check(meowed && worker.Pose == Pose.Nest, "and for a meow");
+worker.Away = true; worker.Toy = new Yarn(800, 1032); Run(worker, 5, flat);
+Check(worker.Asleep, "but not when you have walked off");
+worker.Away = false; worker.Toy = null; Run(worker, 60, flat);
+var dozing = Fresh(); dozing.Nap(true, 2); dozing.Focus = true; dozing.Toy = new Yarn(800, 1032); Run(dozing, 2, flat);
+Check(!dozing.Asleep, "also when she was asleep before you began");
 Run(worker, 3000, flat);
 Check(worker.Asleep, "sleeps until the time is up");
 worker.Focus = false; worker.Away = true; worker.Wake();
@@ -1033,6 +1054,7 @@ Check(did.Contains(Pose.Type) && typist.Pose != Pose.Type, "paws along, and stop
 
 byte[] Sky(int code, double warm) => Encoding.UTF8.GetBytes($"{{\"current_units\":{{\"temperature_2m\":\"C\"}},\"current\":{{\"time\":\"2026-12-28T12:00\",\"temperature_2m\":{warm.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"weather_code\":{code}}}}}");
 Check(Weather.Read(Sky(61, 2.5)) == Dress.Umbrella && Weather.Read(Sky(73, -1)) == Dress.Scarf && Weather.Read(Sky(3, 4.9)) == Dress.Scarf && Weather.Read(Sky(0, 18)) == Dress.None && Weather.Read(Sky(95, 25)) == Dress.Umbrella, "an umbrella for rain, a scarf for snow and cold");
+Check(Weather.Read(Sky(51, 9)) == Dress.None && Weather.Read(Sky(51, 3)) == Dress.Scarf && Weather.Read(Sky(53, 9)) == Dress.Umbrella, "no umbrella for a drizzle too light to feel");
 kept.Clear();
 var asked = new List<string>(); string answer = ""; bool offline = false;
 var sky = new Weather(Get, Set, url => { lock (asked) asked.Add(url); if (offline) throw new IOException("offline"); return url.Contains("geocoding") ? Encoding.UTF8.GetBytes(answer) : Sky(61, 9); });

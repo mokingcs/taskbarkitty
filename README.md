@@ -62,7 +62,7 @@ The sounds are of [real cats](src/TaskbarKitty/Cat/sounds/README.txt), with than
 
 ![The Timer page, with a subject running](docs/timer.png)
 
-Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. **Rounds** are a few countdowns with a break after each, 4 of 25 minutes to begin with; they go on by themselves, and you can skip a break or stop at any time. Say what you want to finish if you like. The cat sleeps meanwhile. Press play next to another subject to go straight on with that one.
+Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. **Rounds** are a few countdowns with a break after each, 4 of 25 minutes to begin with; they go on by themselves, and you can skip a break or stop at any time. Say what you want to finish if you like. The cat sleeps meanwhile. You can still pet him, feed him and play with him: he wakes up for it, and goes back to sleep afterwards. Press play next to another subject to go straight on with that one.
 
 When you stop, or the time is up:
 
