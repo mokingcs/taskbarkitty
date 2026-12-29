@@ -52,12 +52,31 @@ namespace TaskbarKitty
                     if (p.Key[0] != 's') continue;
                     var v = p.Value.Value.Split(',');
                     if (!Records.Day(v[2], out var d) || d < monday || d >= monday.AddDays(7) || !Records.Number(v[1], out long m)) continue;
+                    if (all.TryGetValue("e/" + p.Key[2..], out var e))          // put right afterwards
+                    {
+                        var c = e.Value.Split(',');
+                        if (c[2] == "1" || !Records.Number(c[1], out m)) continue;
+                    }
                     week += m; if (d == today) day += m;
                 }
             return ((int)Math.Min(day, 24 * 60), (int)Math.Min(week, 7 * 24 * 60));
         }
 
         string Line(string key) => all[key].Revision.ToString(CultureInfo.InvariantCulture) + " " + key + "=" + all[key].Value;
+
+        /// <summary>This person doesn't want friends to see it.</summary>
+        public bool Hidden { get { lock (all) return all.TryGetValue("p/show", out var v) && v.Value.EndsWith(",0"); } }
+
+        /// <summary>The value of a record, or null.</summary>
+        public string Get(string key) { lock (all) return all.TryGetValue(key, out var v) ? v.Value : null; }
+
+        /// <summary>What was studied, the last first.</summary>
+        public List<string> Subjects()
+        {
+            lock (all)
+                return all.Where(p => p.Key[0] == 's').Select(p => p.Value.Value.Split(',')).OrderByDescending(v => long.Parse(v[0], CultureInfo.InvariantCulture)).Select(v => v[4].Split('/')).Where(w => w.Length > 1)
+                    .Select(w => Uri.UnescapeDataString(w[1])).Distinct().Take(12).ToList();
+        }
 
         /// <summary>Takes a letter from a PC and writes the answer. Throws a FormatException when it makes no sense.</summary>
         public byte[] Answer(byte[] letter)
@@ -67,6 +86,17 @@ namespace TaskbarKitty
             lock (all)
             {
                 if (store != id) since = 0;             // it last spoke to another server, or to this one before a restart: tell it everything
+                Put(records);
+                // An older cat takes the level for a record it doesn't know, and leaves it alone.
+                return Letter.Write(id, revision, all.Where(p => p.Value.Revision > since).Select(p => KeyValuePair.Create(p.Key, p.Value.Value)).Append(KeyValuePair.Create("level", Records.Level)));
+            }
+        }
+
+        /// <summary>Puts these with the rest. They must be valid.</summary>
+        public void Put(IEnumerable<KeyValuePair<string, string>> records)
+        {
+            lock (all)
+            {
                 var changed = new Dictionary<string, (string, long)>();
                 foreach (var r in records)
                 {
@@ -82,7 +112,6 @@ namespace TaskbarKitty
                     revision++;
                     foreach (var p in changed) all[p.Key] = p.Value;
                 }
-                return Letter.Write(id, revision, all.Where(p => p.Value.Revision > since).Select(p => KeyValuePair.Create(p.Key, p.Value.Value)));
             }
         }
     }

@@ -61,6 +61,8 @@ namespace TaskbarKitty
         public string Address { get { return address; } }
         internal string Key { get { return token; } }
         internal string Link { get { return address == "" ? "" : address + "#" + token; } }
+        /// <summary>The server knows everything this version of her does. False until it has said so.</summary>
+        public bool Newer { get; private set; }
         /// <summary>How often it worked.</summary>
         public int Times { get; private set; }
         /// <summary>Another PC has something new.</summary>
@@ -111,7 +113,7 @@ namespace TaskbarKitty
                 return "That is not a link I can use. It looks like https://your-server/#key. With http:// it only works for a server at home.";
             }
             if (link == "") address = token = "";
-            asking = null;                          // whatever was on its way came from another server
+            asking = null; Newer = false;           // whatever was on its way came from another server
             greet = address != ""; next = 0; Status = "Not synced yet";
             set("Server", address == "" ? "" : address + "#" + token);
             return null;
@@ -134,16 +136,17 @@ namespace TaskbarKitty
                     Status = "Not synced: " + a.Problem;
                     return first ? "I couldn't reach your server: " + a.Problem + ". I'll keep trying." : null;
                 }
+                Newer = a.News.Any(p => p.Key == "level" && p.Value == Records.Level);
                 journal.Receive(a.Store, a.Revision, sent, a.News);
                 seen = journal.Version; Times++;
                 Status = "Synced at " + now.ToString("HH:mm", CultureInfo.InvariantCulture);
-                next = journal.Unsent ? 0 : Every;
+                next = journal.UnsentTo(Newer) ? 0 : Every;
                 return first ? "Found your server! I'll remember everything on all your PCs now." : null;
             }
             if (seen != journal.Version) { seen = journal.Version; next = Math.Min(next, Soon); }       // tell it soon, though not for every pet
             if (next > 0) return null;
             next = Every;
-            sent = journal.ToSend(Most);
+            sent = journal.ToSend(Most, Newer);
             var letter = Letter.Write(journal.Store, journal.Revision, sent);
             string to = address + "/v1/sync", key = token;
             asking = Task.Run(() =>

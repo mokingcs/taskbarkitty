@@ -18,7 +18,10 @@ namespace TaskbarKitty
         public readonly Sync Sync;
         public readonly Room Room;
         public readonly TypingPace Typing = new TypingPace();
+        readonly Func<string, string> get;
         readonly Action<string, string> set;
+        double leftFor;                     // seconds you had not touched the PC when you came back to it
+        DateTime left, back;                // and when that was
         readonly List<string> toSay = new List<string>();
         bool paws;
         string greeted;
@@ -37,7 +40,7 @@ namespace TaskbarKitty
         /// <param name="post">Sends bytes to an address with a key, and gives the answer or throws an IOException.</param>
         public Companion(Func<string, string> get, Action<string, string> set, Func<string, byte[]> download, Func<string, string, byte[], byte[]> post, string journal)
         {
-            this.set = set;
+            this.get = get; this.set = set;
             string device = get("Device");
             if (device.Length != 8) set("Device", device = Journal.NewId().Substring(0, 8));
             Journal = new Journal(journal, device);
@@ -83,19 +86,134 @@ namespace TaskbarKitty
         public (Toss What, int Find)? Present;
 
         /// <summary>What came of a stretch of work.</summary>
-        public sealed class Result { public int Minutes, Fish, Find = -1; public string Goal, Subject; }
+        public sealed class Result
+        {
+            public int Minutes, Fish, Find = -1; public string Id, Goal, Subject;
+            /// <summary>How long it was until you last touched the PC, or 0 when you were there all the time, and when that was.</summary>
+            public int Until; public DateTime Left;
+        }
         /// <summary>The last stretch, until you start another or have seen enough of it.</summary>
         public Result Last;
         /// <summary>Her window is open, and shows what came of it: no need for a message as well.</summary>
         public bool Watched;
 
         /// <param name="minutes">0 goes on until you stop.</param>
-        public void StartFocus(int minutes, string goal, DateTime utc, string subject = "")
+        public void StartFocus(int minutes, string goal, DateTime utc, string subject = "", Rounds rounds = null, DateTime? begin = null)
         {
             Finish(utc, true);                      // from one subject straight to the next
             asking = null; again = false; Present = null; Last = null;
-            Focus.Start(minutes, utc, Study.Clip(goal, 80), subject);
+            Focus.Start(minutes, utc, Study.Clip(goal, 80), subject, rounds, begin);
+            leftFor = 0;
         }
+
+        /// <summary>A few stretches with breaks in between.</summary>
+        public void StartRounds(Rounds rounds, string goal, DateTime utc, string subject)
+        {
+            set("RoundsLast", string.Join(",", rounds.Of, rounds.Work, rounds.Break, rounds.Last));
+            StartFocus(rounds.Work, goal, utc, subject, rounds);
+        }
+
+        /// <summary>What you chose the last time: how many, and the minutes of work, of a break and of the last break.</summary>
+        public int[] UsualRounds
+        {
+            get
+            {
+                var p = get("RoundsLast").Split(',').Select(s => int.TryParse(s, out int n) ? n : 0).ToArray();
+                return p.Length == 4 && Rounds.Make(p[0], p[1], p[2], p[3]) != null ? p : new[] { 4, 25, 5, 15 };
+            }
+        }
+
+        /// <summary>Enough of this break. In the middle of rounds the next one begins.</summary>
+        public void EndBreak(DateTime utc) { if (Focus.More) Next(utc, utc); else Focus.EndRest(); }
+        public void EndBreak() { EndBreak(DateTime.UtcNow); }
+        public void StopRounds() { Focus.StopRounds(); }
+
+        void Next(DateTime begin, DateTime utc) { asking = null; again = false; Present = null; Last = null; leftFor = 0; Focus.NextRound(begin, utc); }
+
+        // ---- together with others ----
+
+        string hosting, invited;                    // a session of your own that the server doesn't know yet, and one you haven't answered
+        readonly HashSet<string> invitations = new HashSet<string>();
+        string partySubject = "";
+
+        /// <summary>Everybody on the server gets a message, and it starts in two minutes.</summary>
+        public void StudyTogether(int minutes, string subject) { if (Shown && Room.Newer && minutes >= Party.Least && minutes <= FocusTimer.Longest) { partySubject = subject; hosting = Room.Invite(minutes); } }
+
+        /// <returns>What went wrong, or null.</returns>
+        public string JoinParty(string id, string subject, DateTime utc)
+        {
+            var p = Room.Parties.FirstOrDefault(x => x.Id == id);
+            if (invited == id) invited = null;
+            int left = p == null ? 0 : utc < p.Start ? p.Minutes : (int)(p.End - utc).TotalMinutes;
+            if (left < Party.Least) return "That one is nearly over. Start one yourself!";
+            if (!Shown) return "You chose not to show friends when you study. Turn that on first, under Settings.";
+            int rest = p.Minutes >= 50 ? 10 : 5;
+            StartFocus(left, "", utc, subject, Rounds.Make(1, left, rest, rest), p.End.AddMinutes(-left));
+            Room.Join(id);
+            return null;
+        }
+
+        void Meet(DateTime utc, bool gone)
+        {
+            if (hosting != null && Room.Parties.Any(p => p.Id == hosting)) { string id = hosting; hosting = null; invitations.Add(id); JoinParty(id, partySubject, utc); }
+            if (invited != null && !Room.Parties.Any(p => p.Id == invited && p.Start.AddMinutes(5) > utc)) invited = null;
+            if (gone || Focus.Running || !Shown) return;
+            foreach (var p in Room.Parties.Where(p => p.From != Room.Me && !p.Who.Contains(Room.Me) && utc < p.Start && invitations.Add(p.Id)))
+            {
+                invited = p.Id;
+                toSay.Add(NameOf(p.From) + " is about to study for " + Study.Long(p.Minutes) + ". Click me to join.");
+            }
+        }
+
+        static string NameOf(string login) { return new Friend { Login = login }.Name; }
+
+        /// <summary>Whether your friends see that you study, what, and how much. Kept on the server, so that it holds for all your PCs.</summary>
+        public bool Shown
+        {
+            get { return Journal.Get("p/show")?.Split(',')[1] != "0"; }
+            set { Journal.Change("p/show", value ? "1" : "0"); Sync.Hurry(0); }
+        }
+
+        /// <summary>The week's goal of everybody together was reached: the same find for each of you, and only once.</summary>
+        void Celebrate(string week, DateTime now)
+        {
+            string id = Rounds.Name("goal " + week);
+            if (Journal.Get("g/" + id) != null || !Records.Day(week, out var day)) return;
+            int find = Collection.Find(day, false, id);
+            Present = (Toss.Gift, find);
+            toSay.Add("You all did it: this week's goal is reached! Everybody's cat found " + Collection.Finds[find] + ".");
+        }
+
+        // ---- exams ----
+
+        /// <summary>Said once a day, in the last week only. Afterwards there is a treat.</summary>
+        void Exams(DateTime now)
+        {
+            if (get("ExamTold") == Stamp(now)) return;
+            set("ExamTold", Stamp(now));
+            foreach (var e in Study.Exams.OrderBy(e => e.Value))
+            {
+                if (!Study.Subjects.Contains(e.Key)) continue;           // off the list here
+                int days = (e.Value - now.Date).Days;
+                string id = Uri.EscapeDataString(e.Key) + Records.Day(e.Value), over = get("ExamsOver");
+                if (days == 0) toSay.Add("Your " + e.Key + " exam is today. Good luck, you can do this!");
+                else if (days < 0 && days >= -3 && !over.Split(',').Contains(id)) { set("ExamsOver", string.Join(",", new[] { id }.Concat(over.Split(',')).Take(10))); toSay.Add("Your " + e.Key + " exam is behind you. Time for a treat!"); Present = (Toss.Treat, -1); }
+                else if (days > 0 && days <= 7) toSay.Add(e.Key + " exam " + (days == 1 ? "tomorrow." : "in " + days + " days."));
+            }
+        }
+
+        // ---- sounds while you study ----
+
+        /// <summary>0 none, or one of the <see cref="Ambience.Kinds"/>.</summary>
+        public int Noise { get { return Whole("Noise", 0, Ambience.Kinds.Length - 1); } set { set("Noise", value.ToString()); } }
+        /// <summary>From 0 to 100.</summary>
+        public int Loudness { get { return Whole("Loudness", 40, 100); } set { set("Loudness", value.ToString()); } }
+        double trying;
+        /// <summary>Lets you hear it for a moment.</summary>
+        public void TryNoise() { trying = 6; }
+        /// <summary>What should be heard now.</summary>
+        public int NoiseNow(DateTime now) { return trying > 0 || Focus.Running && Focus.Started <= now.ToUniversalTime() && !Quiet.Silent(now) ? Noise : 0; }
+        int Whole(string name, int fallback, int most) { return int.TryParse(get(name), out int n) && n >= 0 && n <= most ? n : fallback; }
 
         // ---- your other PCs, and other people ----
 
@@ -169,7 +287,7 @@ namespace TaskbarKitty
         public string StudyTitle(DateTime utc)
         {
             if (!Focus.Running) return Usual == "" ? "Study\u2026" : "Start " + Usual;
-            return "Stop " + (Focus.Subject == "" ? "" : Focus.Subject + " ") + "(" + (Focus.Open ? Focus.MinutesDone(utc) + " min so far)" : Focus.MinutesLeft(utc) + " min left)");
+            return "Stop " + (Focus.Subject == "" ? "" : Focus.Subject + " ") + "(" + (Focus.Open ? Focus.MinutesDone(utc) + " min so far)" : Focus.MinutesLeft(utc) + " min left" + (Focus.Plan != null && Focus.Plan.Of > 1 ? ", round " + Focus.Plan.Round + " of " + Focus.Plan.Of : "") + ")");
         }
 
         public void StopFocus(DateTime utc) { Finish(utc, false); }
@@ -190,9 +308,13 @@ namespace TaskbarKitty
             int before = Study.DaysThisWeek(day), fish = Study.FishFor(f.Minutes);
             string id = Study.Log(f.Minutes, f.Goal, f.Started, day, f.Subject, f.Id);
             if (fish > 0 && !f.Elsewhere) Did(Deed.Studied, now, fish);
-            if (f.Goal != "" && !goesOn) { asking = id; askedFor = 0; }
+            bool more = Focus.More;                 // the same goal goes on in the next round
+            if (f.Goal != "" && !goesOn && !more) { asking = id; askedFor = 0; }
             lastGoal = f.Goal; lastSubject = f.Subject; lastLength = length;
-            Last = new Result { Minutes = f.Minutes, Fish = fish, Goal = f.Goal, Subject = f.Subject };
+            Last = new Result { Id = id, Minutes = f.Minutes, Fish = fish, Goal = f.Goal, Subject = f.Subject };
+            // You forgot to stop it, or read a book: she only asks. Not after a countdown that ran out, which was meant to be that long.
+            int until = (int)(left - f.Started).TotalMinutes;
+            if (leftFor >= 600 && now.ToUniversalTime() - back < TimeSpan.FromMinutes(5) && until >= Study.Shortest && until <= f.Minutes - 10 && f.Minutes != length && !f.Late) { Last.Until = until; Last.Left = left; }
             if (f.Late) return;                     // that was a break already
 
             var said = new List<string> { Study.Long(f.Minutes) + (fish > 0 ? " done. Time for a break!" : " done.") };
@@ -205,12 +327,18 @@ namespace TaskbarKitty
                 said.Add("I earned " + (fish == 1 ? "a golden fish" : fish + " golden fish") + " and found you " + Collection.Finds[find] + ".");
                 Last.Find = find;
                 Present = (Toss.Gift, find);
-                if (!goesOn) Focus.Rest(f.Minutes >= 50 ? 10 : 5, now.ToUniversalTime());
+                if (!goesOn && !Focus.RestAsPlanned()) Focus.Rest(f.Minutes >= 50 ? 10 : 5, now.ToUniversalTime());
                 toyIn = Playtime;
             }
+            else if (!goesOn && Focus.RestAsPlanned()) said[0] = Study.Long(f.Minutes) + " done. Time for a break!";
+            if (more) said.Add("Round " + (Focus.Plan.Round + 1) + " of " + Focus.Plan.Of + " starts by itself.");
+            if (Last.Until > 0) said.Add("You last touched this PC at " + left.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + ". If you stopped then, say so under Timer.");
             if (asking != null) said.Add("Did you finish \"" + Study.Short(f.Goal) + "\"? Click me to tell.");
             if (!Watched) toSay.Add(string.Join(" ", said));
         }
+
+        /// <summary>You did stop when you last touched the PC.</summary>
+        public void StoppedThen() { if (Last != null && Last.Until > 0) { Study.Correct(Last.Id, Last.Until, Last.Subject); Last.Minutes = Last.Until; Last.Until = 0; } }
 
         /// <summary>What she is waiting to hear, or null. A click on her brings it up.</summary>
         public string Question
@@ -218,7 +346,9 @@ namespace TaskbarKitty
             get
             {
                 if (asking != null) return "Did you finish \"" + Study.Short(lastGoal) + "\"?";
-                return again ? "Ready for another round?" : null;
+                if (again) return "Ready for another round?";
+                var p = invited == null || Focus.Running ? null : Room.Parties.FirstOrDefault(x => x.Id == invited);
+                return p == null ? null : "Study with " + NameOf(p.From) + " for " + Study.Long(p.Minutes) + "?";
             }
         }
 
@@ -229,6 +359,7 @@ namespace TaskbarKitty
         {
             if (asking != null)
             {
+                if (choice == 0) foreach (var t in Study.Todos.Where(t => t.Text == lastGoal && t.Subject == lastSubject).Take(1)) Study.EndTodo(t.Id, true);
                 if (choice >= 0) Study.Tell(asking, choice == 0 ? Outcome.Done : choice == 1 ? Outcome.Partly : Outcome.NotYet);
                 if (choice == 0) lastGoal = "";         // the next round is for something else
                 asking = null;
@@ -236,7 +367,13 @@ namespace TaskbarKitty
             else if (again)
             {
                 again = false;
-                if (choice == 0) StartFocus(lastLength, lastGoal, utc, lastSubject);
+                if (choice == 0) StartFocus(lastLength, lastGoal, utc, lastSubject, Focus.Plan != null && Focus.Plan.Of > 1 ? Focus.Plan.Again() : null);
+            }
+            else if (invited != null)
+            {
+                string id = invited; invited = null;
+                string wrong = choice == 0 ? JoinParty(id, Usual, utc) : null;
+                if (wrong != null) toSay.Add(wrong);
             }
         }
 
@@ -250,10 +387,12 @@ namespace TaskbarKitty
             Typing.Measure(paws ? keys : 0, dt);
             Diary.Tick(dt, now, !gone && cat.Asleep);
 
+            if (idle >= 600) { left = now.ToUniversalTime().AddSeconds(-idle); leftFor = idle; back = now.ToUniversalTime(); }
+            if (trying > 0) trying -= dt;
             bool open = Focus.Open;
             // After a night's sleep another PC may know better how it went on.
             bool wait = Focus.Missed(now.ToUniversalTime()) && Room.Wait();
-            if (Room.Timer != null) { var t = Room.Timer; Room.Timer = null; Share(t, now.ToUniversalTime()); }
+            if (Room.Timer != null) { var t = Room.Timer; Room.Timer = null; Share(t, now.ToUniversalTime()); Focus.Hear(Room.Plan, now.ToUniversalTime()); }
             if (!wait && !Focus.Missed(now.ToUniversalTime())) Room.Waited();
             var up = wait ? null : Focus.Tick(now.ToUniversalTime());
             if (up != null)
@@ -264,19 +403,30 @@ namespace TaskbarKitty
             }
             if (Focus.TickRest(now.ToUniversalTime()))
             {
+                if (Focus.More)
+                {
+                    Next(Focus.RestEnds, now.ToUniversalTime());
+                    if (!Watched) toSay.Add("Round " + Focus.Plan.Round + " of " + Focus.Plan.Of + ". Here we go!");
+                }
+                else
+                {
                 again = true; askedFor = 0; Present = null;
                 toSay.Add("The break is over. Ready for another round? Click me to tell.");
                 cat.Meow(6);
+                }
             }
-            if (Focus.OnBreak && idle < 60 && !gone && (toyIn -= dt) <= 0) { toyIn = Playtime * 2; Present = (Toss.Yarn, 0); }
-            if (Question != null && (askedFor += dt) > Patience) { asking = null; again = false; }
+            if (Focus.OnBreak && !cat.Calm && idle < 60 && !gone && (toyIn -= dt) <= 0) { toyIn = Playtime * 2; Present = (Toss.Yarn, 0); }
+            if ((asking != null || again) && (askedFor += dt) > Patience) { asking = null; again = false; }
             // Answered on another PC.
             if (asking != null && Journal.Get(asking)?.Split(',')[3] is string known && known != "0") asking = null;
             if (dropped != null && (droppedFor += dt) > 180 && Sync.Times > droppedAt) KeepDropped();
             else if (dropped != null && droppedFor > 170) Sync.Hurry(0);
-            string room = Room.Tick(dt, now, Focus.Shared, idle > 120);
+            string room = Room.Tick(dt, now, Focus.Shared, idle > 120, Focus.Plan);
             if (room != null) toSay.Add(room);
             Unpack(idle, gone, cat);
+            Meet(now.ToUniversalTime(), gone || idle > 120);
+            if (Room.Reached != null) { string week = Room.Reached; if (!Focus.Running && Present == null) { Room.Reached = null; Celebrate(week, now); } }
+            if (now.Hour >= 5 && idle < 2 && !gone && !Focus.Running && Present == null) Exams(now);
             string synced = Sync.Tick(dt, now);
             if (synced != null) toSay.Add(synced);
             string remind = Reminders.Tick(now.ToUniversalTime());

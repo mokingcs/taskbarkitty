@@ -12,13 +12,16 @@ namespace TaskbarKitty
         /// <returns>True when a newer exe is now in place. False when there is none, or anything went wrong.</returns>
         public static bool Run(string exe, Version current)
         {
+            string found = "failed";
+            Release.State = "checking";
             try
             {
                 Release release;
                 using (var web = Client())
                 using (var json = new MemoryStream(web.DownloadData(Latest)))
                     release = Release.Newer(json, current);
-                if (release == null) return false;
+                if (release == null) { found = "latest"; return false; }
+                found = "newer";
 
                 byte[] file;
                 using (var web = Client()) file = web.DownloadData(release.Url);
@@ -26,11 +29,12 @@ namespace TaskbarKitty
 
                 // Windows lets a running exe be renamed, though not overwritten.
                 File.WriteAllBytes(exe + ".new", file);
-                if (!Release.IsNewer(exe + ".new", current)) { File.Delete(exe + ".new"); return false; }
+                if (!Release.IsNewer(exe + ".new", current)) { found = "latest"; File.Delete(exe + ".new"); return false; }
                 File.Delete(exe + ".old");
                 File.Move(exe, exe + ".old");
                 try { File.Move(exe + ".new", exe); }
                 catch { File.Move(exe + ".old", exe); throw; }
+                found = "ready";
                 return true;
             }
             catch (Exception e) when (e is WebException || e is IOException || e is UnauthorizedAccessException
@@ -38,6 +42,7 @@ namespace TaskbarKitty
             {
                 return false;               // offline, or somewhere she may not write: try again later
             }
+            finally { Release.State = found; }
         }
 
         public static void CleanUp(string exe)

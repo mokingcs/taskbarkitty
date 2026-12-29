@@ -12,7 +12,7 @@ namespace TaskbarKitty
     static class Native
     {
         public const int WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
-        public const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
+        public const int WM_MOUSEACTIVATE = 0x21, WM_HOTKEY = 0x312, MA_NOACTIVATE = 3;
 
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
         [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
@@ -24,6 +24,15 @@ namespace TaskbarKitty
         [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr h, int id, int held, int key);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int message, IntPtr a, IntPtr b);
+        [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
+        [DllImport("user32.dll")] static extern bool SystemParametersInfo(int what, int a, out int value, int save);
+
+        /// <summary>Settings > Accessibility > Visual effects > Animation effects is off.</summary>
+        public static bool LessMotion { get { const int ANIMATIONS = 0x1042; return SystemParametersInfo(ANIMATIONS, 0, out int on, 0) && on == 0; } }
+
+        [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int process);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int max);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, uint flags);

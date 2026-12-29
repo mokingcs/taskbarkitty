@@ -19,6 +19,9 @@ namespace TaskbarKitty
         {
             public string Card;
             public TimerState Timer;
+            public Rounds Plan;
+            /// <summary>The timer that was started on a phone, and the hours that clock is ahead there. No PC has to be on for it.</summary>
+            public string Phone; public int Offset;
             public DateTime Heard;                                  // from a PC with that timer
             public readonly List<(string Id, string From, bool Nudge, DateTime At)> Gifts = new();
             public readonly Dictionary<string, DateTime> Gave = new();      // "to,nudge" and when
@@ -28,7 +31,7 @@ namespace TaskbarKitty
         readonly People people;
         readonly Dictionary<string, Person> all = new();
 
-        public Rooms(string folder, People people) { this.folder = Path.Combine(folder, "people"); this.people = people; }
+        public Rooms(string folder, People people) { this.folder = Path.Combine(folder, "people"); this.people = people; ReadGoal(); }
 
         string FileOf(string name) => Path.Combine(folder, name + ".room");
 
@@ -44,6 +47,8 @@ namespace TaskbarKitty
                     var v = line[(eq + 1)..].Split(',');
                     if (line.StartsWith("card=")) p.Card = GoodCard(line[5..]);
                     else if (line.StartsWith("timer=")) p.Timer = TimerState.Read(line[6..]);
+                    else if (line.StartsWith("rounds=")) p.Plan = Rounds.Read(line[7..]);
+                    else if (line.StartsWith("phone=") && v.Length == 2 && int.TryParse(v[1], out int offset)) { p.Phone = v[0]; p.Offset = offset; }
                     else if (line.StartsWith("gift=") && v.Length == 4 && Moment.Read(v[3], out var at)) p.Gifts.Add((v[0], v[1], v[2] == "1", at));
                     else if (line.StartsWith("gave=") && v.Length == 3 && Moment.Read(v[2], out var when)) p.Gave[v[0] + "," + v[1]] = when;
                 }
@@ -55,6 +60,8 @@ namespace TaskbarKitty
             var lines = new List<string>();
             if (p.Card != null) lines.Add("card=" + p.Card);
             if (p.Timer != null) lines.Add("timer=" + p.Timer);
+            if (p.Plan != null) lines.Add("rounds=" + p.Plan);
+            if (p.Phone != null) lines.Add($"phone={p.Phone},{p.Offset}");
             lines.AddRange(p.Gifts.Select(g => $"gift={g.Id},{g.From},{(g.Nudge ? 1 : 0)},{Moment.Write(g.At)}"));
             lines.AddRange(p.Gave.Select(g => $"gave={g.Key},{Moment.Write(g.Value)}"));
             Directory.CreateDirectory(folder);
@@ -72,6 +79,103 @@ namespace TaskbarKitty
 
         static bool Busy(Person p, DateTime utc) => p.Timer is { Ended: false } t && utc - p.Heard < Gone && utc < t.Started.AddMinutes(t.Length == 0 ? FocusTimer.Longest : t.Length);
 
+        static bool GoodId(string id) => id.Length is >= 8 and <= 20 && id.All(char.IsAsciiLetterOrDigit);
+
+        // ---- a goal for the week with everybody ----
+
+        readonly List<Party> parties = new();
+        int goal;                                                   // hours, or 0
+        string reached = "";                                        // the Monday of the last week in which it was
+        string GoalFile => Path.Combine(folder, "goal");
+
+        void SaveGoal() { Directory.CreateDirectory(folder); File.WriteAllText(GoalFile + ".new", goal + "," + reached); File.Move(GoalFile + ".new", GoalFile, true); }
+
+        void ReadGoal()
+        {
+            if (!File.Exists(GoalFile)) return;
+            var p = File.ReadAllText(GoalFile).Split(',');
+            if (p.Length == 2 && int.TryParse(p[0], out int g) && g is >= 0 and <= 1000) { goal = g; reached = p[1]; }
+        }
+
+        /// <returns>The hours, the minutes of everybody together, and the week when it was reached.</returns>
+        string GoalNow(DateTime today)
+        {
+            string monday = Records.Day(today.AddDays(-(((int)today.DayOfWeek + 6) % 7)));
+            int sum = people.Names.ToList().Select(people.StoreOf).Where(s => !s.Hidden).Sum(s => s.Minutes(today).Week);
+            if (sum >= goal * 60 && string.CompareOrdinal(monday, reached) > 0) { reached = monday; SaveGoal(); }
+            return $"{goal},{sum},{(reached == monday ? monday : "")}";
+        }
+
+        // ---- a phone, which is not always there: the server looks after its timer ----
+
+        /// <summary>Keeps a timer from a phone going, and writes down what it came to when it is over.</summary>
+        /// <returns>True when something changed.</returns>
+        bool Settle(string name, Person p, DateTime utc)
+        {
+            if (p.Phone == null) return false;
+            if (p.Timer == null || p.Timer.Id != p.Phone || p.Timer.Ended) { p.Phone = null; return true; }
+            var ends = p.Timer.Started.AddMinutes(p.Timer.Length == 0 ? FocusTimer.Longest : p.Timer.Length);
+            if (utc < ends) { p.Timer.Seen = utc; p.Heard = utc; return false; }
+            End(name, p, ends);
+            return true;
+        }
+
+        void End(string name, Person p, DateTime at)
+        {
+            var t = p.Timer;
+            int minutes = (int)Math.Clamp(Math.Floor((at - t.Started).TotalMinutes + 1e-6), 0, t.Length == 0 ? FocusTimer.Longest : t.Length);
+            // Changed in one go: nobody else holds on to it.
+            p.Timer = TimerState.Read(t.ToString()); p.Timer.Ended = true; p.Timer.Seen = t.Started.AddMinutes(minutes);
+            if (p.Plan != null) p.Plan.Over = true;
+            var store = people.StoreOf(name);
+            // A PC that hears of the end leaves it to whoever ended it, so this has to be written down here.
+            if (minutes >= Study.Shortest && store.Get("s/" + t.Id) == null)
+            {
+                var book = new Journal(null, "phone");              // the same words as on a PC
+                var day = Study.DayOf(t.Started.AddMinutes(p.Offset));
+                new Study(_ => "", (_, _) => { }, book).Log(minutes, t.Goal, t.Started, day, t.Subject, t.Id);
+                if (Study.FishFor(minutes) > 0) new Collection(book, new Random()).Find(day, false, t.Id);
+                store.Put(book.Kind("s").Concat(book.Kind("g")).ToList());
+            }
+            p.Phone = null;
+        }
+
+        /// <summary>What the page on a phone shows. It is asked to do one thing at most.</summary>
+        /// <param name="offset">Minutes that the clock is ahead there.</param>
+        public object Phone(string name, string[] words, int offset, DateTime utc)
+        {
+            lock (all)
+            {
+                var me = Of(name);
+                var store = people.StoreOf(name);
+                bool changed = Settle(name, me, utc);
+                me.Offset = offset;
+                if (words[0] is "start" or "stop" && me.Timer is { Ended: false })
+                {
+                    // Without a sign of a PC for a while, it ended when they went to sleep.
+                    End(name, me, me.Phone == null && utc - me.Timer.Seen > TimeSpan.FromMinutes(10) ? me.Timer.Seen : utc); changed = true;
+                }
+                if (words[0] == "start")
+                {
+                    if (words.Length != 3 || !Records.Number(words[1], out long length) || length > FocusTimer.Longest) throw new FormatException("not a start");
+                    me.Timer = new TimerState { Turn = (me.Timer?.Turn ?? 0) + 1, Id = Journal.NewId(), Started = utc, Seen = utc, Length = (int)length, Subject = Study.Clip(words[2].Trim(), 30) };
+                    me.Plan = null; me.Phone = me.Timer.Id; me.Heard = utc; changed = true;
+                }
+                if (changed) Save(name, me);
+                var today = Study.DayOf(utc.AddMinutes(offset));
+                var (day, week) = store.Minutes(today);
+                bool on = Busy(me, utc);
+                return new
+                {
+                    name = new Friend { Login = name }.Name, now = Ms(utc), running = on, started = on ? Ms(me.Timer.Started) : 0, length = on ? me.Timer.Length : 0, subject = on ? me.Timer.Subject : "", longest = FocusTimer.Longest,
+                    today = day, week, subjects = store.Subjects(),
+                    friends = people.Names.ToList().Where(n => n != name && !people.StoreOf(n).Hidden && Of(n).Card != null && Busy(Of(n), utc)).Select(n => new { name = new Friend { Login = n }.Name, subject = Of(n).Timer.Subject, started = Ms(Of(n).Timer.Started) }).ToList(),
+                };
+            }
+        }
+
+        static long Ms(DateTime utc) => (long)(utc - DateTime.UnixEpoch).TotalMilliseconds;
+
         static bool May(Person from, string to, bool nudge, DateTime utc) => !from.Gave.TryGetValue(to + "," + (nudge ? 1 : 0), out var last) || utc - last >= (nudge ? BetweenNudges : BetweenTreats) || last > utc;
 
         /// <summary>Takes a letter from one of somebody's PCs and writes the answer. Throws a FormatException when it makes no sense.</summary>
@@ -84,7 +188,7 @@ namespace TaskbarKitty
             lock (all)
             {
                 var me = Of(name);
-                bool changed = false;
+                bool changed = Settle(name, me, utc);
                 foreach (string line in lines.Skip(1))
                 {
                     int eq = line.IndexOf('=');
@@ -105,14 +209,40 @@ namespace TaskbarKitty
                             if (me.Timer.Text(false) != before) changed = true;
                             if (!timer.Ended && timer.Id == me.Timer.Id) me.Heard = utc;
                             break;
+                        case "rounds":
+                            var plan = Rounds.Read(value) ?? throw new FormatException("not rounds");
+                            if (plan.Id != me.Timer?.Id) break;
+                            if (me.Plan?.Id == plan.Id && (me.Plan.Over || !plan.Over)) break;
+                            me.Plan = plan; changed = true;
+                            break;
+                        case "goal":
+                            if (!Records.Number(value, out long hours) || hours > 1000) throw new FormatException("not a goal");
+                            if (!people.StoreOf(name).Hidden) { goal = (int)hours; SaveGoal(); }
+                            break;
+                        case "together":
+                            var t = value.Split(',');
+                            if (t.Length != 2 || !GoodId(t[0]) || !Records.Number(t[1], out long minutes) || minutes < Party.Least || minutes > FocusTimer.Longest) throw new FormatException("not a session");
+                            parties.RemoveAll(x => utc > x.End || x.From == name && x.Id != t[0]);          // one at a time for each person
+                            if (parties.Any(x => x.Id == t[0]) || people.StoreOf(name).Hidden) break;
+                            parties.Add(new Party { Id = t[0], From = name, Minutes = (int)minutes, Start = utc.AddMinutes(Party.Lobby), Who = { name } });
+                            break;
+                        case "join":
+                            var party = parties.FirstOrDefault(x => x.Id == value);
+                            if (party != null && !party.Who.Contains(name) && !people.StoreOf(name).Hidden) party.Who.Add(name);
+                            break;
                         case "got": if (me.Gifts.RemoveAll(g => g.Id == value) > 0) changed = true; break;
                         case "give":
                             var p = value.Split(',');
-                            if (p.Length != 3 || p[0].Length > 20 || !p[0].All(char.IsAsciiLetterOrDigit) || p[2] is not ("0" or "1")) throw new FormatException("not a gift");
+                            if (p.Length != 3 || !GoodId(p[0]) || p[2] is not ("0" or "1")) throw new FormatException("not a gift");
                             bool nudge = p[2] == "1";
                             if (p[1] == name || !people.Names.Contains(p[1]) || !May(me, p[1], nudge, utc)) break;
                             var to = Of(p[1]);
-                            if (to.Card == null || to.Gifts.Count >= MostGifts || nudge && Busy(to, utc)) break;        // never wakes somebody who is studying
+                            if (to.Card == null || to.Gifts.Count >= MostGifts || nudge && Busy(to, utc))        // never wakes somebody who is studying
+                            {
+                                // Not a word about why, when they would rather not be seen.
+                                if (to.Card != null && people.StoreOf(p[1]).Hidden) { me.Gave[p[1] + "," + p[2]] = utc; changed = true; }
+                                break;
+                            }
                             to.Gifts.Add((p[0], name, nudge, utc));
                             Save(p[1], to);
                             me.Gave[p[1] + "," + p[2]] = utc; changed = true;
@@ -124,6 +254,12 @@ namespace TaskbarKitty
 
                 var s = new StringBuilder(Room.Hello).Append("\nme=").Append(name).Append('\n');
                 if (me.Timer != null) s.Append("timer=").Append(me.Timer).Append('\n');
+                if (me.Plan != null && me.Plan.Id == me.Timer?.Id) s.Append("rounds=").Append(me.Plan).Append('\n');
+                s.Append("level=").Append(Records.Level).Append('\n');
+                parties.RemoveAll(x => utc > x.End);
+                foreach (var x in parties)
+                    s.Append("together=").Append(new Party { Id = x.Id, From = x.From, Minutes = x.Minutes, Start = x.Start, Who = x.Who.Where(w => people.Names.Contains(w) && !people.StoreOf(w).Hidden && (utc < x.Start || Busy(Of(w), utc))).ToList() }).Append('\n');
+                if (goal > 0) s.Append("goal=").Append(GoalNow(today)).Append('\n');
                 foreach (var g in me.Gifts) s.Append($"gift={g.Id},{g.From},{(g.Nudge ? 1 : 0)}\n");
                 foreach (string n in people.Names.ToList())
                 {
@@ -131,8 +267,9 @@ namespace TaskbarKitty
                     var p = Of(n);
                     if (p.Card == null) continue;                   // hasn't come in yet
                     var c = p.Card.Split(',');
-                    bool busy = Busy(p, utc);
-                    var (day, week) = people.StoreOf(n).Minutes(today);
+                    var kept = people.StoreOf(n);
+                    bool busy = Busy(p, utc) && !kept.Hidden;
+                    var (day, week) = kept.Hidden ? (0, 0) : kept.Minutes(today);
                     s.Append("friend=").Append(new Friend
                     {
                         Login = n, Cat = Uri.UnescapeDataString(c[0]), Female = c[1] == "1", Look = Uri.UnescapeDataString(c[2]), Hat = int.Parse(c[3]), Studying = busy,

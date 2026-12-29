@@ -79,6 +79,60 @@
     tell({ size: 13 }); check(document.getElementById('size') === slider, 'which stays in your hand while you drag it');
     dispatchEvent(new Event('pointerup')); check(document.getElementById('size') !== slider && document.getElementById('size').value === '13', 'and is up to date when you let go');
 
+    kitty.show('play');
+    find('Give a treat').click(); check(last() === 'play\ntreat', 'feeds and plays without a mouse');
+    tell({ on: [...S.on, 'Calm'] }); check(!find('Roll a ball of yarn') && find('Pet him'), 'a calm cat runs after nothing');
+    kitty.sessions([[S.today, 'Maths', 50, '', 0, '10:00']]); kitty.show('stats'); find('Save as a file\u2026').click(); check(last() === 'csv', 'saves your time as a file');
+    tell({ on: [...S.on, 'SecondCat'] }); kitty.show('looks'); find('Party, second cat').click(); check(last() === 'hat2\n6' && fits(), 'the second cat has a hat of its own');
+    kitty.show('settings'); find('Choose keys').click();
+    const press = (set) => dispatchEvent(new KeyboardEvent('keydown', { cancelable: true, ...set }));
+    press({ key: 'Control', code: 'ControlLeft', ctrlKey: true }); check(find('Cancel'), 'waits for the whole shortcut');
+    press({ key: 's', code: 'KeyS', keyCode: 83, ctrlKey: true, altKey: true }); check(last() === 'shortcut\n3\nKeyS\n83' && find('Choose keys'), 'and passes it on');
+    find('Choose keys').click(); const before = messages.length; press({ key: 'Escape', code: 'Escape' }); check(messages.length === before && find('Choose keys'), 'Escape leaves it as it was');
+    const foot = document.querySelector('footer'), on = [...new Set([...S.on, 'AutoUpdate'])];
+    tell({ on, version: '1.2.3', update: 'latest' }); check(foot.textContent === 'Version 1.2.3 · Up to date', 'says which version it is, and that it is the latest');
+    const spot = foot.getBoundingClientRect(); check(innerWidth - spot.right < 30 && innerHeight - spot.bottom < 30 && spot.left > 0, 'at the bottom right');
+    tell({ on, update: 'ready' }); check(foot.textContent.includes('Update ready'), 'or that there is a new one');
+    tell({ on, update: '' }); check(foot.textContent.includes('Not checked'), 'and never claims to be up to date before it knows');
+    tell({ on: on.filter((s) => s !== 'AutoUpdate'), update: 'latest' }); check(foot.textContent.includes('Updates are off'), 'nor when it no longer looks');
+
+    // rounds, to-dos and exams
+    const type = (id, value, what = 'input') => { const e = document.getElementById(id); e.value = value; e.dispatchEvent(new Event(what)); };
+    tell({ running: false, last: null, rest: 0, plan: null, question: null, subjects: ['Maths', 'French'], subject: '', rounds: [4, 25, 5, 15], todos: [['t/1', 'Maths', '<b>Read</b>']], exams: [['Maths', stamp(plus(new Date(), 1))]] });
+    kitty.show('timer'); find('Rounds').click(); type('round0', 3, 'change'); type('round2', 99, 'change'); check(document.getElementById('round2').value === '60' && fits(), 'rounds fit, and have a longest break');
+    find('Start Maths').click(); check(last().startsWith('rounds\n3\n25\n60\n15\nMaths\n'), 'starts rounds');
+    check(main.textContent.includes('Exam in 1 day, ') && main.textContent.includes('1 to do'), 'says when the exam is, and what there is to do');
+    document.getElementById('foldMaths').click(); check(main.textContent.includes('<b>Read</b>') && !main.querySelector('b') && fits(), 'opens a subject, and a to-do is never markup');
+    type('todo', 'Exercise 4'); find('Add to the list').click(); check(last() === 'todo\nMaths\nExercise 4', 'adds something to do');
+    find('Start on <b>Read</b>').click(); check(last() === 'rounds\n3\n25\n60\n15\nMaths\n<b>Read</b>', 'starts with it as the goal');
+    main.querySelector('input[type=checkbox]').dispatchEvent(new Event('change')); check(last() === 'todone\nt/1', 'ticks it off');
+    type('exam', '2027-06-01'); find('Set the day of the exam').click(); check(last() === 'exam\nMaths\n2027-06-01', 'sets an exam'); find('No exam').click(); check(last() === 'exam\nMaths\n', 'or none');
+    check([...main.querySelectorAll('button, input, select')].every((e) => e.textContent.trim() || e.getAttribute('aria-label') || e.labels && e.labels.length), 'all of it has a name');
+    tell({ exams: [['Maths', stamp(plus(new Date(), -1))]] }); check(!main.textContent.includes('Exam in') && !main.textContent.includes('-1'), 'an exam that is over is gone');
+    tell({ rest: Date.now() + 200000, plan: { round: 2, of: 4, rest: 5, more: true } }); check(main.textContent.includes('Then round 3 of 4'), 'says what comes after the break');
+    find('Start the next round').click(); check(last() === 'endbreak', 'skips it'); find('Stop here').click(); check(last() === 'stoprounds', 'or stops');
+    tell({ rest: 0, plan: null, last: { minutes: 91, fish: 3, find: 1, goal: '', subject: 'Maths', until: 30, left: Date.now() - 3600000 } });
+    const offer = [...document.querySelectorAll('button')].find((e) => e.textContent.startsWith('I stopped at')); offer.click(); check(last() === 'until' && offer.textContent.includes('(30 min)'), 'offers when you stopped');
+    tell({ last: null });
+
+    // putting a session right
+    kitty.sessions([[S.today, 'Maths', 50, '', 0, '10:00', 's/1']]); kitty.show('stats'); find('Day').click(); find('Change Maths from 10:00').click(); type('fix', 35); type('fixof', 'French', 'change');
+    check(fits(), 'the row to change it fits'); find('Save').click(); check(last() === 'correct\ns/1\n35\nFrench', 'corrects a session');
+    find('Change Maths from 10:00').click(); find('Remove').click(); check(last() === 'remove\ns/1\n1', 'removes one'); find('Put it back').click(); check(last() === 'remove\ns/1\n0', 'and puts it back');
+    find('Add one you forgot').click(); type('addat', '09:15'); type('addfor', 45); check(fits(), 'the row to add one fits'); find('Add').click(); check(last() === 'log\n' + S.today + '\n09:15\n45\nMaths', 'adds one you forgot');
+
+    // everybody together
+    const all = [...new Set([...S.on, 'Shown'])];
+    tell({ on: all, room: { open: true, trouble: null, newer: true, me: 'Matt', goal: 10, minutes: 300, friends: [], parties: [{ id: 'p1', from: '<i>Sam', start: Date.now() + 90000, minutes: 50, who: ['Noor'], in: false }] } });
+    kitty.show('friends'); find('Join <i>Sam').click(); check(last().startsWith('join\np1\n') && !main.querySelector('i') && /Starts in 1:\d\d/.test(main.textContent) && fits(), 'joins a friend');
+    find('Study together for 25 minutes').click(); check(last() === 'together\n25\nMaths', 'asks others');
+    check(main.querySelector('[role=progressbar]').getAttribute('aria-valuenow') === '300' && main.textContent.includes('5 h of 10 h together'), 'shows how far all of you are');
+    type('hours', '20', 'change'); check(last() === 'goal\n20', 'sets the goal');
+    tell({ on: all.filter((s) => s !== 'Shown') }); check(main.textContent.includes('don\u2019t see that you study'), 'says that you are unseen');
+    tell({ on: all, room: { ...S.room, newer: false } }); check(!main.querySelector('[role=progressbar]') && main.textContent.includes('older one'), 'an older server can do less');
+    kitty.show('settings'); find('Show friends when I study').click(); check(last() === 'switch\nShown\n0', 'can be switched off');
+    type('noise', '1', 'change'); check(last() === 'noise\n1', 'chooses a sound'); tell({ noise: 1 }); type('loud', '65', 'change'); check(last() === 'loud\n65' && fits(), 'and how loud');
+
     kitty.show('settings');
     find('Sounds').click(); check(/^switch\nSounds\n[01]$/.test(last()), 'flips a switch');
     tell({ quiet: [1, 22, 7, true] });

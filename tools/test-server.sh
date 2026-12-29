@@ -31,6 +31,15 @@ check "nor a wrong key" "$(code -X POST -H "Authorization: Bearer 00000000000000
 check "nor nonsense" "$(code -X POST -H "Authorization: Bearer ${sam#*#}" --data-binary 'hello' $KITTY_URL/v1/sync)" 400
 check "nor too much of it" "$(head -c 5000000 /dev/zero | code -X POST -H "Authorization: Bearer ${sam#*#}" --data-binary @- $KITTY_URL/v1/sync | cut -c1)" 4
 dotnet run --project tools/Preview -- --sync "$sam" "$alex"
+# a phone
+phone() { curl -s -X POST -H "Authorization: Bearer ${alex#*#}" --data-binary "$(printf '60\n%s\n%s\n%s' "$1" "${2:-}" "${3:-}")" $KITTY_URL/v1/phone; }
+check "has a page for a phone" "$(curl -s $KITTY_URL/ | grep -c '<title>Taskbar Kitty</title>') $(code $KITTY_URL/phone.png)" "1 200"
+check "but tells a phone without a key nothing" "$(code -X POST --data-binary "$(printf '60\nlook')" $KITTY_URL/v1/phone)" 401
+check "nor takes nonsense from one" "$(code -X POST -H "Authorization: Bearer ${alex#*#}" --data-binary 'hello' $KITTY_URL/v1/phone)" 400
+check "starts from a phone" "$(phone start 25 Maths | grep -o '"running":true,.*"subject":"Maths"' | grep -c .)" 1
+stop; start; ready
+check "still runs after a restart" "$(phone look | grep -c '"running":true')" 1
+check "and stops" "$(phone stop | grep -c '"running":false')" 1
 stop; start; ready
 dotnet run --project tools/Preview -- --synced "$sam"
 new=$(tell add sam | tail -1)

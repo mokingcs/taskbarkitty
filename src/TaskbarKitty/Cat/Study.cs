@@ -22,7 +22,7 @@ namespace TaskbarKitty
         readonly Action<string, string> set;
         readonly Journal journal;
         List<Session> sessions;
-        int read = -1, target;
+        int read = -1, target, earned;
         readonly List<string> subjects = new List<string>(), gone = new List<string>();     // in your order, and the ones you took off the list
 
         public Study(Func<string, string> get, Action<string, string> set, Journal journal)
@@ -40,8 +40,8 @@ namespace TaskbarKitty
 
         static IEnumerable<string> Names(string kept) { return kept.Split(',').Where(n => n != "").Select(Uri.UnescapeDataString); }
 
-        /// <summary>What you study: your own list, and whatever your other PCs have sessions of.</summary>
-        public List<string> Subjects { get { return subjects.Concat(All.Select(s => s.Subject).Where(n => n != "" && !gone.Contains(n))).Distinct().ToList(); } }
+        /// <summary>What you study: your own list, and whatever your other PCs have sessions, plans or exams of.</summary>
+        public List<string> Subjects { get { return subjects.Concat(All.Select(s => s.Subject).Concat(Todos.Select(t => t.Subject)).Concat(Exams.Keys).Where(n => n != "" && !gone.Contains(n))).Distinct().ToList(); } }
 
         /// <returns>The name as it is kept, or null when there was none.</returns>
         public string AddSubject(string name)
@@ -86,13 +86,22 @@ namespace TaskbarKitty
             {
                 if (read == journal.Version) return sessions;
                 read = journal.Version;
-                sessions = new List<Session>();
+                sessions = new List<Session>(); earned = 0;
                 foreach (var r in journal.Kind("s"))
                 {
                     var v = r.Value.Split(',');
                     Records.Number(v[0], out long ticks); Records.Number(v[1], out long minutes); Records.Day(v[2], out var day); Records.Number(v[3], out long outcome);
                     var words = v[4].Split('/');
-                    sessions.Add(new Session { Id = r.Key, Utc = new DateTime(ticks, DateTimeKind.Utc), Minutes = (int)minutes, Day = day, Outcome = (Outcome)outcome, Goal = Uri.UnescapeDataString(words[0]), Subject = words.Length > 1 ? Uri.UnescapeDataString(words[1]) : "" });
+                    // Whatever you change, she keeps what she earned with it.
+                    earned += FishFor((int)minutes);
+                    string subject = words.Length > 1 ? words[1] : "";
+                    var change = journal.Get("e/" + r.Key.Substring(2))?.Split(',');
+                    if (change != null)
+                    {
+                        if (change[2] == "1") continue;
+                        Records.Number(change[1], out minutes); subject = change[3];
+                    }
+                    sessions.Add(new Session { Id = r.Key, Utc = new DateTime(ticks, DateTimeKind.Utc), Minutes = (int)minutes, Day = day, Outcome = (Outcome)outcome, Goal = Uri.UnescapeDataString(words[0]), Subject = Uri.UnescapeDataString(subject) });
                 }
                 sessions.Sort((a, b) => a.Utc.CompareTo(b.Utc));
                 return sessions;
@@ -103,7 +112,7 @@ namespace TaskbarKitty
         public static int FishFor(int minutes) { return minutes < Worth ? 0 : Math.Max(1, minutes / 25); }
 
         /// <summary>Fish she has earned and not eaten.</summary>
-        public int Fish { get { return Math.Max(0, All.Sum(s => FishFor(s.Minutes)) - journal.Total("fed")); } }
+        public int Fish { get { return All == null ? 0 : Math.Max(0, earned - journal.Total("fed")); } }
 
         public void Feed() { if (Fish > 0) journal.Add("fed", 1); }
 
@@ -121,12 +130,102 @@ namespace TaskbarKitty
             return id;
         }
 
+        // ---- putting a session right ----
+
+        /// <summary>It was shorter or longer, or for something else.</summary>
+        public void Correct(string id, int minutes, string subject)
+        {
+            if (journal.Get(id) == null || !id.StartsWith("s/", StringComparison.Ordinal) || minutes < Shortest || minutes > FocusTimer.Longest) return;
+            journal.Change("e/" + id.Substring(2), minutes.ToString(CultureInfo.InvariantCulture) + ",0," + Uri.EscapeDataString(Clip(subject, LongestSubject)));
+        }
+
+        /// <summary>Takes a session out of your time, or puts it back as it was.</summary>
+        public void Remove(string id, bool gone)
+        {
+            var v = journal.Get(id)?.Split(',');
+            if (v == null || !id.StartsWith("s/", StringComparison.Ordinal)) return;
+            var words = v[4].Split('/');
+            var was = journal.Get("e/" + id.Substring(2))?.Split(',') ?? new[] { "", v[1] == "0" ? "1" : v[1], "0", words.Length > 1 ? words[1] : "" };
+            journal.Change("e/" + id.Substring(2), was[1] + (gone ? ",1," : ",0,") + was[3]);
+        }
+
+        // ---- what there is to do ----
+
+        public sealed class Todo { public string Id, Subject, Text; }
+
+        /// <summary>What isn't done yet, in the order you wrote it down.</summary>
+        public List<Todo> Todos
+        {
+            get
+            {
+                return journal.Kind("t").Select(r => new { r.Key, V = r.Value.Split(',') }).Where(r => r.V[1] == "0").OrderBy(r => r.V[0].Length).ThenBy(r => r.V[0], StringComparer.Ordinal).ThenBy(r => r.Key, StringComparer.Ordinal)
+                    .Select(r => new Todo { Id = r.Key, Subject = Uri.UnescapeDataString(r.V[2]), Text = Uri.UnescapeDataString(r.V[3]) }).ToList();
+            }
+        }
+
+        public void AddTodo(string subject, string text)
+        {
+            text = Clip(text.Trim(), 80);
+            string before = "0," + Uri.EscapeDataString(Clip(subject, LongestSubject)) + ",", words;
+            if (text == "" || Todos.Count >= 200) return;
+            while (before.Length + (words = Uri.EscapeDataString(text)).Length + 25 > Records.LongestValue) text = Clip(text, text.Length - 1);
+            journal.Change("t/" + Journal.NewId(), before + words);
+        }
+
+        /// <param name="done">Else it only goes off the list.</param>
+        public void EndTodo(string id, bool done)
+        {
+            var v = journal.Get(id)?.Split(',');
+            if (v != null && id.StartsWith("t/", StringComparison.Ordinal)) journal.Change(id, (done ? "1," : "2,") + v[2] + "," + v[3]);
+        }
+
+        // ---- exams ----
+
+        /// <summary>The days of the exams that are set, by subject.</summary>
+        public Dictionary<string, DateTime> Exams
+        {
+            get
+            {
+                var all = new Dictionary<string, DateTime>();
+                foreach (var r in journal.Kind("x")) { var v = r.Value.Split(','); if (Records.Day(v[1], out var day)) all[Uri.UnescapeDataString(v[2])] = day; }
+                return all;
+            }
+        }
+
+        /// <param name="day">Null when there is none after all.</param>
+        public void SetExam(string subject, DateTime? day)
+        {
+            subject = Clip(subject, LongestSubject);
+            if (subject != "") journal.Change("x/" + Rounds.Name(subject), (day == null ? "0" : Records.Day(day.Value)) + "," + Uri.EscapeDataString(subject));
+        }
+
         public void Tell(string id, Outcome outcome)
         {
             var v = journal.Get(id)?.Split(',');
             if (v == null) return;
             v[3] = ((int)outcome).ToString(CultureInfo.InvariantCulture);
             journal.Set(id, string.Join(",", v));
+        }
+
+        /// <summary>Everything you studied, for a spreadsheet.</summary>
+        /// <param name="between">Excel wants a semicolon where numbers are written with a comma.</param>
+        public string Csv(char between)
+        {
+            string Cell(string text)
+            {
+                // A spreadsheet would run a text that begins like this as a formula.
+                string bare = text.TrimStart();
+                if (bare != "" && "=+-@".IndexOf(bare[0]) >= 0) text = "'" + text;
+                return text.IndexOfAny(new[] { between, '"', '\n', '\r', ',', ';' }) < 0 ? text : "\"" + text.Replace("\"", "\"\"") + "\"";
+            }
+            var lines = new List<string> { string.Join(between.ToString(), "Date", "Start", "Minutes", "Subject", "Goal", "Finished", "Counts for") };
+            foreach (var s in All)
+            {
+                var at = s.Utc.ToLocalTime();
+                string how = s.Goal == "" ? "" : s.Outcome == Outcome.Done ? "Yes" : s.Outcome == Outcome.Partly ? "Partly" : s.Outcome == Outcome.NotYet ? "Not yet" : "";
+                lines.Add(string.Join(between.ToString(), Records.Day(at), at.ToString("HH:mm", CultureInfo.InvariantCulture), s.Minutes.ToString(CultureInfo.InvariantCulture), Cell(s.Subject), Cell(s.Goal), how, Records.Day(s.Day)));
+            }
+            return string.Join("\r\n", lines) + "\r\n";
         }
 
         static DateTime Monday(DateTime day) { return day.Date.AddDays(-(((int)day.DayOfWeek + 6) % 7)); }

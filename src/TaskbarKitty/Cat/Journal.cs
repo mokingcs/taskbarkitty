@@ -12,11 +12,18 @@ namespace TaskbarKitty
     /// put together, in any order and as often as you like, because for every record there is one rule for which of two versions stays.
     ///   s/id           ticks,minutes,day,outcome,goal    a study session. The highest outcome stays.
     ///   g/id           day,find                          something she found
+    ///   e/id           stamp,minutes,gone,subject        what you changed about session s/id. For this one and those below the highest stamp stays.
+    ///   t/id           stamp,state,subject,text          something to do: 0 to do, 1 done, 2 taken off the list
+    ///   x/id           stamp,day,subject                 an exam, or 0 for the day when there is none
+    ///   p/show         stamp,0 or 1                      whether friends see you study
     ///   c/device/name  number                            a count that only ever goes up, one for each PC. The highest stays.
     /// </summary>
     public static class Records
     {
         public const int LongestKey = 60, LongestValue = 1000;
+        /// <summary>Which kinds of records there are. A server that knows of the newer ones says so in its answers; others would refuse the whole letter.</summary>
+        public const string Level = "2";
+        public static bool Newer(string key) { return key[0] == 'e' || key[0] == 't' || key[0] == 'x' || key[0] == 'p'; }
 
         /// <summary>Whether this is a record at all. The server takes nothing else.</summary>
         public static bool Valid(string key, string value)
@@ -31,6 +38,10 @@ namespace TaskbarKitty
                 case "g": return k.Length == 2 && v.Length == 2 && Day(v[0], out _) && Number(v[1], out _);
                 case "s": return k.Length == 2 && v.Length == 5 && Number(v[0], out long t) && t <= DateTime.MaxValue.Ticks && Number(v[1], out long m) && m <= FocusTimer.Longest
                                  && Day(v[2], out _) && Number(v[3], out long o) && o <= (int)Outcome.Done;
+                case "e": return k.Length == 2 && v.Length == 4 && Number(v[0], out _) && Number(v[1], out long em) && em >= 1 && em <= FocusTimer.Longest && (v[2] == "0" || v[2] == "1");
+                case "t": return k.Length == 2 && v.Length == 4 && Number(v[0], out _) && (v[1] == "0" || v[1] == "1" || v[1] == "2") && v[3] != "";
+                case "x": return k.Length == 2 && v.Length == 3 && Number(v[0], out _) && (v[1] == "0" || Day(v[1], out _)) && v[2] != "";
+                case "p": return key == "p/show" && v.Length == 2 && Number(v[0], out _) && (v[1] == "0" || v[1] == "1");
                 default: return false;
             }
         }
@@ -46,7 +57,7 @@ namespace TaskbarKitty
 
         static long Rank(string key, string value)
         {
-            Number(key[0] == 'c' ? value : key[0] == 's' ? value.Split(',')[3] : "0", out long n);
+            Number(key[0] == 'c' ? value : key[0] == 's' ? value.Split(',')[3] : Newer(key) ? value.Split(',')[0] : "0", out long n);
             return n;
         }
 
@@ -57,7 +68,7 @@ namespace TaskbarKitty
 
     /// <summary>
     /// The records of one person, in a text file of its own. A line is added for every change, and the file is tidied when it is opened.
-    /// "*key=value" still has to go to the server, "key=value" doesn't, and "@store,revision" is how far the server's side has been read.
+    /// "*key=value" still has to go to the server, "key=value" doesn't, and "@store,revision,level" is how far the server's side has been read.
     /// </summary>
     public sealed class Journal
     {
@@ -97,7 +108,8 @@ namespace TaskbarKitty
             if (line.StartsWith("@", StringComparison.Ordinal))
             {
                 var p = line.Substring(1).Split(',');
-                if (p.Length == 2 && Records.Number(p[1], out long r)) { Store = p[0]; Revision = r; }
+                // Without a level it was an older version of her that read it, and left out what she didn't know: start from the beginning.
+                if (p.Length == 3 && p[2] == Records.Level && Records.Number(p[1], out long r)) { Store = p[0]; Revision = r; }
                 return;
             }
             bool mine = line.StartsWith("*", StringComparison.Ordinal);
@@ -111,7 +123,7 @@ namespace TaskbarKitty
         }
 
         string Line(string key) { return (unsent.Contains(key) ? "*" : "") + key + "=" + all[key]; }
-        string Seen() { return "@" + Store + "," + Revision; }
+        string Seen() { return "@" + Store + "," + Revision + "," + Records.Level; }
 
         void Write(IEnumerable<string> lines)
         {
@@ -138,6 +150,13 @@ namespace TaskbarKitty
             Write(new[] { Line(key) });
         }
 
+        /// <summary>For a kind of record of which the last change stays: a stamp that is later than that of the one it replaces.</summary>
+        public void Change(string key, string rest)
+        {
+            Records.Number((Get(key) ?? "0").Split(',')[0], out long old);
+            Set(key, Math.Max(DateTime.UtcNow.Ticks, old + 1).ToString(CultureInfo.InvariantCulture) + "," + rest);
+        }
+
         /// <summary>A count on all PCs together.</summary>
         public int Total(string name)
         {
@@ -158,9 +177,11 @@ namespace TaskbarKitty
         // ---- the server's side ----
 
         public bool Unsent { get { return unsent.Count > 0; } }
+        /// <param name="newer">The server knows the newer kinds of records.</param>
+        public bool UnsentTo(bool newer) { return unsent.Any(k => newer || !Records.Newer(k)); }
 
         /// <summary>What the server hasn't got yet, a part at a time.</summary>
-        public Dictionary<string, string> ToSend(int most) { return unsent.Take(most).ToDictionary(k => k, k => all[k]); }
+        public Dictionary<string, string> ToSend(int most, bool newer = true) { return unsent.Where(k => newer || !Records.Newer(k)).Take(most).ToDictionary(k => k, k => all[k]); }
 
         /// <summary>Puts the server's answer into the journal.</summary>
         /// <param name="sent">What it was sent.</param>

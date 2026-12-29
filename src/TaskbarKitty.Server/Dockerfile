@@ -2,7 +2,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY TaskbarKitty/Cat/*.cs TaskbarKitty/Cat/
-COPY TaskbarKitty.Server/*.cs TaskbarKitty.Server/*.csproj TaskbarKitty.Server/
+COPY TaskbarKitty.Server/*.cs TaskbarKitty.Server/*.csproj TaskbarKitty.Server/phone.* TaskbarKitty.Server/
 RUN dotnet publish TaskbarKitty.Server -c Release -o /app && mkdir /data
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled
