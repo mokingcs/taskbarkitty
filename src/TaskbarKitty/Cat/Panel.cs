@@ -28,6 +28,8 @@ namespace TaskbarKitty
         bool this[string name] { get; set; }
         void LookForCats();
         void OpenCatsFolder();
+        /// <summary>Looks for a new version right away, also when she doesn't do so by herself.</summary>
+        void CheckForUpdate();
         void Feed();
         void Show(int find);
         /// <summary>One of the <see cref="Panel.Games"/>.</summary>
@@ -166,6 +168,7 @@ namespace TaskbarKitty
                 case "female2": mind.SecondFemale = n == 1; break;
                 case "test": Said = a; break;
                 case "folder": home.OpenCatsFolder(); break;
+                case "update": home.CheckForUpdate(); break;
                 case "switch":
                     if (p.Length != 3 || !Switches.Contains(a)) break;
                     if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else if (a == "Shown") mind.Shown = p[2] == "1"; else home[a] = p[2] == "1";

@@ -87,7 +87,7 @@ namespace TaskbarKitty
         static int hat, hat2, size = CatArt.Normal, look, look2;
         static bool calm, stay, pounce, sounds, breaks, naming, autoUpdate;
         static double nextUpdateCheck = 30;
-        static bool checking, leaving;
+        static bool checking, leaving, askedForUpdate;
         static Task<(string Version, string Problem)> update;
 
         static readonly List<Cat> cats = new List<Cat>();
@@ -323,9 +323,11 @@ namespace TaskbarKitty
                 string problem = update.IsCompletedSuccessfully ? update.Result.Problem : null;
                 if (problem != null && Settings.Get("Told") != problem) { Settings.Set("Told", problem); Say(problem); }       // once is enough
             }
-            else if (autoUpdate && now >= nextUpdateCheck)
+            else if (askedForUpdate || autoUpdate && now >= nextUpdateCheck)
             {
                 checking = true;
+                if (askedForUpdate) Settings.Set("Told", "");           // you asked, so you hear it again
+                askedForUpdate = false;
                 nextUpdateCheck = now + 6 * 60 * 60;
                 update = Task.Run(() => (Updater.Run(Current, out string problem), problem));
             }
@@ -580,6 +582,7 @@ namespace TaskbarKitty
             public DateTime Born { get { return born; } }
             public void LookForCats() { KittyApp.LookForCats(); }
             public void OpenCatsFolder() { KittyApp.OpenCatsFolder(); }
+            public void CheckForUpdate() { if (!checking) askedForUpdate = true; }
             public void Feed() { Throw(Toss.Fish); }
             public void Show(int find) { PutDown(Toss.Gift, find); }
             public bool DecimalComma { get { return Mac.DecimalComma; } }
