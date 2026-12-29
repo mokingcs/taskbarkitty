@@ -126,6 +126,7 @@ namespace TaskbarKitty
             if (updated) Say("Updated to " + Current.ToString(3) + ".");
             if (wrong != null) Complain(wrong);
             if (Settings.Unreadable) Say("I couldn't read my settings, so I leave them as they are. What you change now is forgotten when I quit.");
+            meet = Mind.New && !Settings.Unreadable && !Testing;
             Mac.Run();
         }
 
@@ -168,9 +169,12 @@ namespace TaskbarKitty
             return Ledges.Fullscreen(windows, (int)d.Left, (int)d.Top + 45, (int)d.Right, (int)d.Bottom);
         }
 
+        static bool meet;               // she is new here: her window opens by itself to say hello
+
         static void Tick()
         {
             double now = clock.Elapsed.TotalSeconds;
+            if (meet) { meet = false; OpenApp(); }
             if (now - lastTick < Pace.Resting && Resting()) return;
             double dt = Math.Min(Pace.LongestStep, now - lastTick);
             lastTick = now;

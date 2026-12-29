@@ -27,6 +27,9 @@ jobs:
       - name: Click through her window in Chrome
         if: matrix.zone == 'UTC'
         run: bash tools/test-page.sh preview
+      - name: And through the page for a phone
+        if: matrix.zone == 'UTC'
+        run: bash tools/test-phone.sh preview
       - uses: actions/upload-artifact@v4
         if: always() && matrix.zone == 'UTC'
         with:
@@ -34,6 +37,8 @@ jobs:
           path: |
             preview/app*.png
             preview/page-*.txt
+            preview/phone-*.png
+            preview/phone.txt
             preview/app.html
   server:
     runs-on: ubuntu-latest

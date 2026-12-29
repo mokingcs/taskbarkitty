@@ -92,7 +92,7 @@ namespace TaskbarKitty
     }
 
     /// <summary>Something another person sent.</summary>
-    public sealed class Gift { public string Id, From; public bool Nudge; }
+    public sealed class Gift { public string Id, From, Login; public bool Nudge; }
 
     /// <summary>A stretch of work that everybody on the server can join.</summary>
     public sealed class Party
@@ -189,13 +189,15 @@ namespace TaskbarKitty
         public List<Friend> Visiting(DateTime utc) { return visitors && On ? Friends.Where(f => Busy(f, utc)).OrderBy(f => f.Together ? 0 : 1).Take(4).ToList() : new List<Friend>(); }
         public static bool Busy(Friend f, DateTime utc) { return f.Studying && utc < f.Started.AddMinutes(f.Length == 0 ? FocusTimer.Longest : f.Length); }
 
-        public void Give(string to, bool nudge)
+        /// <returns>True when it is on its way.</returns>
+        public bool Give(string to, bool nudge)
         {
             var f = Friends.FirstOrDefault(p => p.Login == to);
-            if (f == null || !(nudge ? f.MayNudge : f.MayTreat)) return;
+            if (f == null || !(nudge ? f.MayNudge : f.MayTreat)) return false;
             if (nudge) f.MayNudge = false; else f.MayTreat = false;
             gifts.Add(Journal.NewId() + "," + to + "," + (nudge ? "1" : "0"));
             next = 0;
+            return true;
         }
 
         /// <summary>It has reached you, so the server can forget it.</summary>
@@ -322,7 +324,7 @@ namespace TaskbarKitty
                     case "gift":
                         var p = value.Split(',');
                         there.Add(p[0]);
-                        if (p.Length == 3 && p[1] != "" && !away && had.Add(p[0])) Gifts.Add(new Gift { Id = p[0], From = new Friend { Login = p[1] }.Name, Nudge = p[2] == "1" });
+                        if (p.Length == 3 && p[1] != "" && !away && had.Add(p[0])) Gifts.Add(new Gift { Id = p[0], Login = p[1], From = new Friend { Login = p[1] }.Name, Nudge = p[2] == "1" });
                         break;
                 }
             }

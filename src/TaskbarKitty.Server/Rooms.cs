@@ -184,10 +184,12 @@ namespace TaskbarKitty
                 var today = Study.DayOf(utc.AddMinutes(offset));
                 var (day, week) = store.Minutes(today);
                 bool on = Busy(me, utc);
+                var card = (me.Card ?? Room.CardOf("", false, "", 0)).Split(',');
                 return new
                 {
+                    cat = Uri.UnescapeDataString(card[0]), look = Uri.UnescapeDataString(card[2]), hat = int.Parse(card[3], System.Globalization.CultureInfo.InvariantCulture),
                     name = new Friend { Login = name }.Name, now = Ms(utc), running = on, started = on ? Ms(me.Timer.Started) : 0, length = on ? me.Timer.Length : 0, subject = on ? me.Timer.Subject : "", longest = FocusTimer.Longest,
-                    today = day, week, subjects = store.Subjects(),
+                    today = day, week, subjects = store.Subjects(today).Select(x => new { name = x.Name, today = x.Day, place = x.Place }).ToList(),
                     friends = people.Names.ToList().Where(n => n != name && !people.StoreOf(n).Hidden && Of(n).Card != null && Busy(Of(n), utc)).Select(n => new { name = new Friend { Login = n }.Name, subject = Of(n).Timer.Subject, started = Ms(Of(n).Timer.Started) }).ToList(),
                 };
             }

@@ -34,6 +34,7 @@ dotnet run --project tools/Preview -- --sync "$sam" "$alex"
 # a phone
 phone() { curl -s -X POST -H "Authorization: Bearer ${alex#*#}" --data-binary "$(printf '60\n%s\n%s\n%s' "$1" "${2:-}" "${3:-}")" $KITTY_URL/v1/phone; }
 check "has a page for a phone" "$(curl -s $KITTY_URL/ | grep -c '<title>Taskbar Kitty</title>') $(code $KITTY_URL/phone.png)" "1 200"
+check "and draws its cat" "$(curl -s "$KITTY_URL/cat.png?look=Ginger&hat=1&asleep=1" | head -c 4 | tail -c 3) $(code "$KITTY_URL/cat.png?look=../x&hat=99") $(code $KITTY_URL/nunito.woff2)" "PNG 200 200"
 check "but tells a phone without a key nothing" "$(code -X POST --data-binary "$(printf '60\nlook')" $KITTY_URL/v1/phone)" 401
 check "nor takes nonsense from one" "$(code -X POST -H "Authorization: Bearer ${alex#*#}" --data-binary 'hello' $KITTY_URL/v1/phone)" 400
 check "starts from a phone" "$(phone start 25 Maths | grep -o '"running":true,.*"subject":"Maths"' | grep -c .)" 1

@@ -4,6 +4,13 @@ A little tabby cat that lives on your Windows 11 taskbar or your Mac's Dock, cli
 
 ![Every pose with every hat](docs/poses.png)
 
+## New in 1.7.0
+
+- **[Friendship](#you-and-your-cat).** A page for how close you are, with every treat, pet and game, and what you and your friends gave each other.
+- **Look after your cat**, if you want to: food, fun, cuddles and three wishes a day.
+- **A new page [on your phone](#on-your-phone)**, with your own cat, which sleeps while you study, and today's time for each subject. Update your [server](#your-own-server) to get it.
+- **A welcome** the first time you start it, to pick a name, a coat and your subjects.
+
 ## New in 1.6.0
 
 - **Rounds.** Study in a few stretches with breaks in between, on all your PCs at once.
@@ -22,7 +29,7 @@ Versions 1.1.0 and newer on Windows, and 1.3.0 and newer on a Mac, [update by th
 
 1. Put `TaskbarKitty.exe` somewhere it can stay, such as Documents.
 2. Double-click it. If Windows says it "protected your PC", choose **More info**, then **Run anyway**. It says that because the app isn't signed.
-3. Right-click the cat, choose **Open Taskbar Kitty**, and switch on **Settings** > **Start with Windows** to have the cat back after every restart.
+3. The cat says hello in his window. Give him a name, add your subjects, and switch on **Start with Windows** to have him back after every restart. All of it can be changed later, under **Looks** and **Settings**.
 
 There is nothing else to install: the window uses Microsoft Edge WebView2, which is part of Windows 11. He doesn't need admin rights.
 
@@ -49,6 +56,7 @@ He looks for a new release on GitHub shortly after he starts and every few hours
 | In the window | What is there |
 | --- | --- |
 | **Timer** | Your subjects, each with today's time, a to-do list and the date of the exam. See [Studying](#studying). |
+| **Friendship** | How close you and your cat are, what you did together, and the treats you and your friends sent each other. See [You and your cat](#you-and-your-cat). |
 | **Friends** | Who else on your server is studying, studying together, a goal for the week, a leaderboard, and treats to send. See [Friends](#friends). |
 | **Stats** | What you studied by day, week or month, sessions to put right, a plan for the week, and **Save as a file** for Excel or Google Sheets. |
 | **Play** | Pet him, feed him and play with him, also with only the keyboard. |
@@ -78,6 +86,14 @@ Forgot to stop? If you hadn't touched the PC for a while, he offers the time you
 
 **Stats** > **Plan for the week** is for a number of days, not a streak. A day with 15 minutes counts, and the week that goes as planned brings you a find you don't have yet, the rarest first. You never hear about a day you missed.
 
+## You and your cat
+
+**Friendship** shows how close the two of you are and how far it is to the next step. It counts the treats, golden fish, pets and games you gave him. Treats, pets and games are counted from the first version that has this page.
+
+Switch on **Look after him**, there or under **Settings**, and he gets hungry, bored and cuddly while you are at the PC. He asks once when he needs something. He also has three wishes a day, and when all three come true he finds you something. It pauses while you study or are away, and you never lose anything by it. It is off until you want it.
+
+With a [server](#your-own-server) you grow closer to your friends too: from new friends to pals, good friends and best friends. Every treat you send or get counts, and a session you finish together counts for three. Your own PCs share all of these counts; how hungry he is stays on each PC.
+
 ## Friends
 
 With a [server](#your-own-server) you can study together. Paste your link under **Friends**, and you see everybody else who has one:
@@ -96,7 +112,7 @@ They see the same of you: your name on the server, your cat's name and looks, yo
 
 ## On your phone
 
-Open your link in your phone's browser to start and stop the timer there, and to see who is studying. The cats at home go to sleep with it. Add the page to your home screen to have it at hand. The phone has to be able to reach the server: in the same house, over Tailscale, or over `https://`.
+Open your link in your phone's browser to start and stop the timer there, and to see today's time for each subject and who is studying. Your cat is there too, in its own coat and hat, and sleeps while you study, like the cats at home. A cat you drew yourself shows as the tabby. Add the page to your home screen to have it at hand. The phone has to be able to reach the server: in the same house, over Tailscale, or over `https://`.
 
 ## Your own server
 
@@ -158,6 +174,7 @@ Click through the window in Chrome, and sync two PCs through a real server:
 
 ```bash
 bash tools/test-page.sh preview
+bash tools/test-phone.sh preview
 bash tools/test-server.sh
 ```
 
@@ -181,6 +198,10 @@ To put a cat in the app for everyone, add the picture to `src/TaskbarKitty/Cat/c
 ## Release
 
 Raise `<Version>` in both `TaskbarKitty.csproj` and `TaskbarKitty.Mac.csproj`, build, and publish a GitHub release tagged `v` plus that version with `TaskbarKitty.exe` and `TaskbarKitty-mac.zip` attached. The two must match: a cat won't take an exe that isn't newer than itself. Every installed copy picks it up, so only release what you've tried.
+
+## Licence
+
+Taskbar Kitty is under the [MIT licence](LICENSE): use, change and share it, as long as you keep the notice. The [sounds](src/TaskbarKitty/Cat/sounds/README.txt), the lettering and WebView2 have licences of their own.
 
 ## Thanks
 

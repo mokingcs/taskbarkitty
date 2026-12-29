@@ -57,6 +57,34 @@
     tell({ female: false });
     check(Object.keys(VIEWS).every((v) => { kitty.show(v); return !/\b(she|her|hers)\b/i.test(main.textContent.replace('You are ', '')); }), 'or a he');
 
+    // the two of you, and your friends
+    kitty.show('bond');
+    check(main.querySelector('h1').textContent === 'You and Loewie' || main.querySelector('h1').textContent.startsWith('You and '), 'shows how close you are');
+    check([...main.querySelectorAll('[role=progressbar]')].every((e) => e.getAttribute('aria-label') && +e.getAttribute('aria-valuenow') <= +e.getAttribute('aria-valuemax')), 'with bars that say what they are');
+    check(S.bond.wishes.length === 3 && S.bond.wishes.every(([text]) => main.textContent.includes(text)), 'with the wishes for today');
+    find('Pet').click(); check(last() === 'play\npet' && document.querySelectorAll('.heart').length === 3, 'pets, with hearts');
+    find('Send Sam a treat').click(); check(last() === 'treat\nsam' && main.textContent.includes('You sent 9 treats and got 7'), 'counts treats between friends');
+    tell({ bond: { ...S.bond, needs: [['Food', 5]], mood: 'Would like some attention' } }); check(main.textContent.includes('Food5%'), 'shows what is needed');
+    tell({ on: S.on.filter((s) => s !== 'Care') }); check(!main.textContent.includes('Wishes for today'), 'not when you leave that off'); find('Switch it on').click(); check(last() === 'switch\nCare\n1', 'and can be switched on');
+
+    check(Object.keys(VIEWS).every((v) => { kitty.show(v); return !main.textContent.includes('[object'); }), 'shows no page half made');
+
+    // the first time
+    const usual = { name: S.name, subjects: S.subjects, room: S.room };
+    tell({ welcome: true, name: '', subjects: [], running: false });
+    check(main.textContent.includes('Hi! I just moved in.') && fits(), 'says hello the first time');
+    const hello = document.getElementById('hello'); hello.value = 'Miso'; hello.dispatchEvent(new Event('input')); find('Next').click();
+    check(last() === 'name\nMiso' && main.textContent.includes('What are you studying?') && fits(), 'takes a name');
+    const first = document.getElementById('first'); first.value = 'Maths'; first.dispatchEvent(new Event('input')); find('Next').click();
+    check(last() === 'subject\nMaths' && fits(), 'and a subject, also when you forget to press Add');
+    find('Look after me').click(); check(/^switch\nCare\n[01]$/.test(last()), 'asks how you want it');
+    find('Let\u2019s go').click(); check(messages.slice(-2).join() === 'welcomed,view\ntimer' && view === 'timer', 'and goes to the timer');
+    tell({ welcome: true }); check(view === 'timer', 'only once'); tell({ welcome: false, last: null, rest: 0, ...usual });
+
+    // the keyboard stays where it was
+    find('Countdown').focus(); find('Countdown').click(); check(document.activeElement === find('Countdown'), 'a button you press keeps the keyboard');
+    tell({ fish: 12 }); check(document.activeElement === find('Countdown'), 'also when news comes in');
+
     kitty.show('friends');
     check(last() === 'view\nfriends' && main.querySelector('h1').textContent === '2 friends are studying' && main.querySelectorAll('main img').length >= 4, 'shows your friends and their cats');
     find('Send Sam a treat').click(); check(last() === 'treat\nsam', 'sends a treat');

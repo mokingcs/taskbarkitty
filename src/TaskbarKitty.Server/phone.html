@@ -6,20 +6,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kitty">
-<meta name="theme-color" content="#a33430">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#a33430" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#6f2624" media="(prefers-color-scheme:dark)">
 <link rel="icon" href="phone.png"><link rel="apple-touch-icon" href="phone.png">
 <title>Taskbar Kitty</title>
 <style>
-:root{color-scheme:light dark;--bg:#fff;--soft:#f3f2f4;--ink:#221d24;--mut:#5f5963;--line:#dedbe0;--red:#b03a36}
-@media(prefers-color-scheme:dark){:root{--bg:#211d25;--soft:#2e2933;--ink:#f6f2f6;--mut:#b9b1bd;--line:#443d4a;--red:#ef8f86}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.4 system-ui,sans-serif}
+@font-face{font-family:Nunito;font-weight:500 900;src:url(nunito.woff2)}
+:root{color-scheme:light dark;--bg:#fff;--soft:#f3f2f4;--ink:#221d24;--mut:#5f5963;--line:#dedbe0;--rail:#a33430}
+@media(prefers-color-scheme:dark){:root{--bg:#211d25;--soft:#2e2933;--ink:#f6f2f6;--mut:#b9b1bd;--line:#443d4a;--rail:#6f2624}}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.4 Nunito,ui-rounded,system-ui,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 main{max-width:480px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
-h1,h2,p{margin:0}h1{font-size:28px;line-height:1.15}h2{font-size:18px;margin-top:12px}.m{color:var(--mut);font-size:15px}
-button,input{font:inherit;color:inherit;min-height:48px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
-button{font-weight:700;cursor:pointer}button:disabled{opacity:.6}.p{background:#b03a36;border-color:#b03a36;color:#fff}[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-input{flex:1;min-width:0}:focus-visible{outline:3px solid #2f6ea8;outline-offset:2px}
-.r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.s{text-align:start;overflow-wrap:anywhere}
-.big{font-size:64px;font-weight:800;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0;overflow-wrap:anywhere}h1{font-size:clamp(28px,9.2vw,36px);line-height:1.1;font-weight:900}h2{font-size:19px;font-weight:800;margin-top:12px}.m{color:var(--mut);font-size:15px}
+button,input{font:inherit;color:inherit;min-height:50px;padding:10px 16px;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
+button{font-weight:700;cursor:pointer;touch-action:manipulation}button:active{opacity:.75}button:disabled{opacity:.6}.p{background:#b03a36;border-color:#b03a36;color:#fff}
+input{flex:1}:focus-visible{outline:3px solid #2f6ea8;outline-offset:2px}
+.r{display:flex;gap:10px;align-items:center}.grow{flex:1;overflow-wrap:anywhere}
+/* Red from edge to edge, also behind the clock of the phone. */
+.top{margin:calc(-24px - env(safe-area-inset-top)) calc(50% - 50vw) 4px;padding:calc(20px + env(safe-area-inset-top)) calc(50vw - 50%) 0;background:var(--rail);color:#fff}.top .m{color:#ffffffd9}
+.hello{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-height:140px}.hello>div{padding-bottom:20px}.hello img{width:104px;height:140px;object-fit:contain;object-position:bottom;flex:none;display:block}
+.now{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding-bottom:24px}.now h1{font-size:24px}.now .bar{width:100%;height:10px;border-radius:5px;background:#ffffff33;margin-top:6px}.now .bar div{height:100%;border-radius:5px;background:#fff}
+.big{font-size:clamp(56px,22vw,96px);font-weight:900;line-height:1;letter-spacing:-2px;font-variant-numeric:tabular-nums}
+.nest{align-self:center;width:min(250px,70vw);height:180px;object-fit:contain;object-position:bottom;display:block}.stop{min-height:60px;font-size:19px}
+.seg{display:grid;grid-template-columns:4fr 3fr 3fr;gap:4px;padding:4px;border-radius:16px;background:var(--soft)}
+.seg button{min-height:44px;padding:4px;border:0;border-radius:12px;background:none}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.day{display:flex;gap:3px;height:12px}.day div{border-radius:4px;min-width:6px}
+.list{display:flex;flex-direction:column;margin-top:-8px}.row{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:start}.row .m{flex:none;font-weight:500}
+.dot{width:14px;height:14px;border-radius:7px;flex:none}.go{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);display:grid;place-items:center;flex:none}
 </style>
 </head>
 <body>
@@ -36,6 +48,12 @@ const el = (tag, set, ...kids) => {
   e.append(...kids.flat().filter((k) => k != null && k !== false));
   return e;
 };
+const COLORS = ['#b03a36', '#2f6ea8', '#d99a26', '#6a5599', '#3d8f86', '#85604a', '#c46a8f', '#6f7f35'];     // as in the app
+const color = (s) => COLORS[s.place % COLORS.length];
+/* The same picture every time, or it would blink whenever something changes. */
+const cats = {};
+const cat = (asleep) => { const src = 'cat.png?' + new URLSearchParams({ look: S.look, hat: S.hat, asleep }); return cats[src] ??= el('img', { src, alt: '', class: asleep ? 'nest' : false }); };
+const play = () => { const t = document.createElement('template'); t.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2l10 6-10 6z"/></svg>'; return el('span', { class: 'go', 'aria-hidden': 'true' }, t.content.firstChild); };
 const pad = (n) => String(n).padStart(2, '0');
 const long = (m) => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 const clock = (s) => Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
@@ -61,21 +79,25 @@ function draw() {
   if (!S) return main.replaceChildren(el('h1', null, trouble ? 'Hm.' : 'One moment\u2026'), say ?? '', trouble ? el('button', { onclick: () => ask() }, 'Try again') : '');
   const start = (name) => ask('start', minutes, name), kids = [];
   if (S.running) {
-    const big = el('div', { class: 'big', role: 'timer' }), today = el('p', { class: 'm' });
+    const big = el('div', { class: 'big', role: 'timer' }), today = el('p', { class: 'm' }), fill = el('div');
     tick = () => {
       if (S.length && since(S.started) > S.length * 60 + 2) { tick = null; ask(); return; }
       big.textContent = clock(S.length ? S.length * 60 - done() : done()); today.textContent = long(S.today + Math.floor(done() / 60)) + ' today';
+      if (S.length) fill.style.width = Math.min(100, done() / S.length / 0.6) + '%';
     };
-    kids.push(el('h1', null, S.subject || 'Studying'), big, today, el('button', { class: 'p', disabled: busy, onclick: () => ask('stop') }, 'Stop'), el('p', { class: 'm' }, 'Your cat is asleep at home, on every PC that is on.'));
+    kids.push(el('div', { class: 'top' }, el('div', { class: 'now' }, el('h1', null, S.subject || 'Studying'), big, S.length ? el('div', { class: 'bar' }, fill) : null, today)), cat(1),
+      el('button', { class: 'p stop', disabled: busy, onclick: () => ask('stop') }, 'Stop'), el('p', { class: 'm', style: 'text-align:center' }, (S.cat || 'Your cat') + ' is asleep at home, on every PC that is on.'));
   } else {
-    kids.push(el('h1', null, 'What are we studying?'), el('p', { class: 'm' }, (S.today ? long(S.today) + ' today, ' : 'Nothing yet today, ') + long(S.week) + ' this week'),
-      el('div', { class: 'r', role: 'group', 'aria-label': 'Kind of timer' }, [[0, 'Stopwatch'], [25, '25 min'], [50, '50 min']].map(([m, t]) => el('button', { 'aria-pressed': String(minutes === m), onclick: () => { minutes = m; draw(); } }, t))),
-      S.subjects.map((n) => el('button', { class: 's', disabled: busy, onclick: () => start(n) }, 'Start ' + n)),
+    const named = S.subjects.reduce((sum, s) => sum + s.today, 0), part = (m, c) => m > 0 ? el('div', { style: 'flex:' + m + ' 0 0;background:' + c }) : null;
+    kids.push(el('div', { class: 'top' }, el('div', { class: 'hello' }, el('div', null, el('p', { class: 'm' }, 'Studied today'), el('h1', null, S.today ? long(S.today) : 'Nothing yet'), el('p', { class: 'm' }, long(S.week) + ' this week')), cat(0))),
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Kind of timer' }, [[0, 'Stopwatch'], [25, '25 min'], [50, '50 min']].map(([m, t]) => el('button', { 'aria-pressed': String(minutes === m), onclick: () => { minutes = m; draw(); } }, t))),
+      S.today ? el('div', { class: 'day', 'aria-hidden': 'true' }, S.subjects.map((s) => part(s.today, color(s))), part(S.today - named, '#77707c')) : null,
+      el('div', { class: 'list' }, S.subjects.map((s) => el('button', { class: 'row', disabled: busy, 'aria-label': 'Start ' + s.name + ', ' + (s.today ? long(s.today) + ' today' : 'not yet today'), onclick: () => start(s.name) }, el('span', { class: 'dot', style: 'background:' + color(s) }), el('span', { class: 'grow' }, s.name), el('span', { class: 'm' }, s.today ? long(s.today) : 'Not yet'), play()))),
       el('div', { class: 'r' }, el('input', { id: 'new', maxlength: 30, placeholder: S.subjects.length ? 'Something else' : 'Your subject', 'aria-label': 'Subject', value: typed, oninput: (e) => { typed = e.target.value; } }), el('button', { class: 'p', disabled: busy, onclick: () => start(typed) }, 'Start')));
   }
-  const friends = S.friends.map((f) => { const t = el('span', { class: 'm' }); const go = () => { t.textContent = ' ' + (f.subject ? f.subject + ', ' : '') + long(Math.floor(since(f.started) / 60)); }; go(); return el('p', null, el('strong', null, f.name), t); });
-  if (friends.length) kids.push(el('h2', null, 'Studying now'), ...friends);
-  main.replaceChildren(...(say ? [say] : []), ...kids);
+  const friends = S.friends.map((f) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('strong', null, f.name), f.subject ? el('div', { class: 'm' }, f.subject) : null), el('span', { class: 'm' }, long(Math.floor(since(f.started) / 60)))));
+  if (friends.length) kids.push(el('h2', null, 'Studying now'), el('div', { class: 'list' }, friends));
+  main.replaceChildren(...kids.filter(Boolean).flatMap((k, i) => i === 0 && say ? [k, say] : [k]));
   if (tick) tick();
   if (at === 'new') { const again = document.getElementById('new'); if (again) { again.focus(); again.setSelectionRange(from, from); } }
 }

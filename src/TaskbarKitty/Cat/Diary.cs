@@ -40,6 +40,15 @@ namespace TaskbarKitty
         /// <summary>0 for a new cat, up to 4 for best friends.</summary>
         public int Bond { get { int points = journal.Total("points"); return Steps.Count(s => points >= s) - 1; } }
 
+        public string BondName { get { return Bonds[Bond]; } }
+        public int Points { get { return journal.Total("points"); } }
+        /// <summary>The points where this step began, and where the next one does, or 0 after the last.</summary>
+        public int[] Step { get { int b = Bond; return new[] { Steps[b], b + 1 < Steps.Length ? Steps[b + 1] : 0 }; } }
+        /// <summary>Today, on this PC.</summary>
+        public int Pets { get { return pets; } }
+        public int Treats { get { return treats; } }
+        public int Games { get { return games; } }
+
         /// <returns>What she has to say when this made you closer friends, or null.</returns>
         public string Note(Deed what, DateTime today, int times = 1)
         {
@@ -48,6 +57,8 @@ namespace TaskbarKitty
             if (what == Deed.Petted) { if (++pets > MostPets) worth = 0; }
             else if (what == Deed.Ate || what == Deed.Feasted) treats++;
             else if (what == Deed.Played) games++;
+            // All of them ever, for the page about the two of you. The golden fish are counted already.
+            if (what == Deed.Petted || what == Deed.Played || what == Deed.Ate) journal.Add(what == Deed.Petted ? "pets" : what == Deed.Played ? "games" : "treats", 1);
             worth = Math.Min(worth, MostADay - earned);
             if (worth > 0) { earned += worth; journal.Add("points", worth); }
             Save();
