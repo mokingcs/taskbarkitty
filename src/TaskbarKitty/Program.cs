@@ -34,7 +34,7 @@ namespace TaskbarKitty
                     cat.OpenedAgain = again;
                     cat.Show();
                     if (updated) cat.TellWhatsNew();
-                    if (Testing) cat.TestApp();
+                    if (Testing) cat.TestApp(); else cat.Meet();
                     Application.Run(cat);
                     restart = cat.Restart;
                 }

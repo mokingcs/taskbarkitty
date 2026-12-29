@@ -39,6 +39,9 @@ namespace TaskbarKitty
 
         async void OpenFriends() { await OpenWindow("friends"); }
 
+        /// <summary>The first time she is here, her window opens by itself to say hello.</summary>
+        public void Meet() { if (mind.New) OpenApp(); }
+
         async void OpenApp() { await OpenWindow(); }
 
         /// <returns>What went wrong, or null.</returns>

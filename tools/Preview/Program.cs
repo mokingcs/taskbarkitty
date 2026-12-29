@@ -597,6 +597,42 @@ for (int kind = 1; kind < Ambience.Kinds.Length; kind++)
     c.StopFocus(at.AddMinutes(20).ToUniversalTime()); Check(c.Focus.OnBreak && c.NoiseNow(at) == 0, "nor in the break");
 }
 
+// looking after her, which is only for who wants to
+{
+    var m = new Dictionary<string, string>(); var c = Person(m, null); var cat = Fresh(); cat.Did = c.Did;
+    var at = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Local); var heardHer = new List<string>();
+    void Hours(double hours, double idle = 0, bool gone = false) { for (int i = 0; i < hours * 360; i++) { at = at.AddSeconds(10); var s = c.Tick(10, at, 0, idle, gone, cat, null); if (s != null) heardHer.Add(s); } }
+    Hours(12); Check(c.Care.Full.All(f => f == 70) && heardHer.Count == 0, "asks for nothing unless you look after her");
+    c.Care.On = true; Hours(5, 600); Hours(5, 0, true); Check(c.Care.Full.All(f => f == 70), "nor misses anything while you are away");
+    c.StartFocus(170, "", at.ToUniversalTime(), "Maths"); Hours(2.5); Check(c.Care.Full.All(f => f == 70), "or study"); c.StopFocus(at.ToUniversalTime()); heardHer.Clear();
+    int bond0 = c.Diary.Points;
+    Hours(12); Check(c.Care.Full.All(f => f == 0) && heardHer.Count(s => s.Contains("tummy")) == 1 && heardHer.Count(s => s.Contains("bored")) == 1 && heardHer.Count(s => s.Contains("cuddle")) == 1, "asks once for each thing");
+    Check(c.Diary.Points == bond0 && c.Care.Mood(false).StartsWith("Would like"), "and likes you no less");
+    Check(Person(m, null).Care is { On: true } still && still.Full.All(f => f == 0), "remembers it after a restart");
+    c.Did(Deed.Feasted); c.Did(Deed.Played); for (int i = 0; i < 4; i++) c.Did(Deed.Petted);
+    Check(c.Care.Full is [100, 40, 100], "food, play and cuddles help");
+    var book2 = new Diary(_ => "", (_, _) => { }, new Journal(null, "x"));
+    Check(Enumerable.Range(0, 12).All(d => new[] { true, false }.All(calm => c.Care.Wishes(at.AddDays(d), book2, 0, true, calm) is { Count: 3 } w && w.All(x => !x.Done && x.Of > 0) && w.Select(x => x.Text).Distinct().Count() == 3 && !(calm && w.Any(x => x.Text.Contains("Play"))))), "has three different wishes every day");
+}
+{
+    var c = Person(new Dictionary<string, string>(), null); var at = DateTime.Today.AddHours(12); c.Care.On = true;
+    var cat = Fresh(); var heardHer = new List<string>();
+    void Wait2() { for (int i = 0; i < 10; i++) { at = at.AddSeconds(1); var s = c.Tick(1, at, 0, 0, false, cat, null); if (s != null) heardHer.Add(s); } }
+    Wait2(); for (int i = 0; i < 5; i++) c.Did(Deed.Petted); c.Did(Deed.Ate); c.Did(Deed.Ate); c.Did(Deed.Played); c.Did(Deed.Played); Wait2();
+    Check(!c.Granted(at) && c.Collection.Counts.Sum() == 0, "two wishes are not three");
+    c.Study.Log(25, "", at.ToUniversalTime(), at.Date); Wait2(); Wait2();
+    Check(c.Granted(at) && c.Collection.Counts.Sum() == 1 && c.Present?.What == Toss.Gift && heardHer.Count(s => s.Contains("wishes came true")) == 1, "all three bring a find, once");
+    Check(c.Journal.Total("pets") == 5 && c.Journal.Total("treats") == 2 && c.Journal.Total("games") == 2, "and everything you give is counted");
+}
+{
+    var m = new Dictionary<string, string>(); var c = Person(m, null);
+    Check(c.New && Person(m, null).New, "a new cat wants to be introduced, also after a restart"); c.Welcomed(); Check(!c.New && !Person(m, null).New, "and only once");
+    Check(!Person(new Dictionary<string, string> { ["Born"] = "2026-01-01" }, null).New && !Person(new Dictionary<string, string> { ["Device"] = "abcdefgh" }, null).New && !Person(new Dictionary<string, string> { ["Friendship"] = "70" }, null).New, "one that you know already doesn't");
+    var pals = new Buddies(c.Journal); string first1 = pals.Note("gave", "sam-b"), second1 = pals.Note("got", "sam-b"), third1 = pals.Note("gave", "sam-b");
+    Check(first1 == null && second1 == null && third1 == "You and Sam-b are pals now!" && pals.Gave("sam-b") == 2 && pals.Got("sam-b") == 1 && pals.Gave("sam") == 0 && pals.GaveAll == 2 && pals.GotAll == 1, "friends grow closer with treats");
+    pals.Note("with", "sam-b"); Check(pals.Points("sam-b") == 6 && pals.Step("sam-b") is [3, 15] && c.Journal.Kind("c").All(r => Records.Valid(r.Key, r.Value)), "and more with a session together");
+}
+
 // the page with a few weeks of studying in it, to look at in any browser: app.html, and app.html#friends, #stats, #finds, #looks or #settings
 {
     byte[] Company(string url, string key, byte[] letter)
@@ -621,6 +657,10 @@ for (int kind = 1; kind < Ambience.Kinds.Length; kind++)
     sample.StartFocus(0, "Past exam 2024", DateTime.UtcNow.AddMinutes(-42), "Maths");
     for (int i = 0; i < 200 && !sample.Room.Open; i++) { sample.Room.Tick(1, DateTime.Now, null, false); System.Threading.Thread.Sleep(5); }
     Check(sample.Room.Friends.Count == 4, "has company in the sample");
+    sample.Welcomed(); sample.Care.On = true;
+    for (int i = 0; i < 46; i++) sample.Did(i % 3 == 0 ? Deed.Ate : i % 3 == 1 ? Deed.Petted : Deed.Played);
+    foreach (var (who, gave, got, with) in new[] { ("sam", 9, 7, 5), ("noor", 4, 6, 1), ("alex", 2, 1, 0) })
+    { for (int i = 0; i < gave; i++) sample.Buddies.Note("gave", who); for (int i = 0; i < got; i++) sample.Buddies.Note("got", who); for (int i = 0; i < with; i++) sample.Buddies.Note("with", who); }
     var show = new Panel(sample, new Home { Name = "Loewie" });
     show.Got("ready", DateTime.UtcNow);
     File.WriteAllText(Path.Combine(outDir, "app.html"), Panel.Page() + "<script>" + string.Concat(show.News(DateTime.Now).Select(n => "kitty." + n + ";")) + "if (location.hash) kitty.show(location.hash.slice(1));</script>");
@@ -866,6 +906,7 @@ Directory.Delete(folder, true);
     sitting = 0; Live(1, a, friend);
     a.Present = null; Live(1, a, friend);
     Check(heard[a].Count(s => s.Contains("Alex sent a treat!")) == 1, "then your cat gets it");
+    Check(a.Buddies.Got("alex") == 1 && b.Buddies.Got("alex") == 0, "and it is counted where it arrived");
     b.Present = null; heard[b].Clear(); Live(2, a, b, friend);
     Check(!heard[b].Any(s => s.Contains("treat")), "only once");
     Live(11, a, b, friend); friend.Room.Give("sam", false); Live(1, friend);

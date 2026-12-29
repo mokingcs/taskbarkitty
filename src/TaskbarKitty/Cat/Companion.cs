@@ -17,6 +17,8 @@ namespace TaskbarKitty
         public readonly Collection Collection;
         public readonly Sync Sync;
         public readonly Room Room;
+        public readonly Care Care;
+        public readonly Buddies Buddies;
         public readonly TypingPace Typing = new TypingPace();
         readonly Func<string, string> get;
         readonly Action<string, string> set;
@@ -42,6 +44,7 @@ namespace TaskbarKitty
         {
             this.get = get; this.set = set;
             string device = get("Device");
+            bool fresh = device == "" && get("Today") == "" && (get("Born") == "" || get("Born") == Stamp(DateTime.Today));
             if (device.Length != 8) set("Device", device = Journal.NewId().Substring(0, 8));
             Journal = new Journal(journal, device);
             Study = new Study(get, set, Journal);
@@ -56,6 +59,47 @@ namespace TaskbarKitty
             Weather = new Weather(get, set, download);
             paws = get("Typing") != "0";
             greeted = get("Greeted");
+            Care = new Care(get, set);
+            Buddies = new Buddies(Journal);
+            if (get("Counted") == "") set("Counted", Stamp(DateTime.Today));
+            // Settings that got lost don't make her a new cat.
+            if (fresh && Study.Sessions.Count == 0 && Diary.Points == 0) set("Welcome", "1");
+        }
+
+        /// <summary>She has just moved in, and you haven't been introduced yet.</summary>
+        public bool New { get { return get("Welcome") == "1"; } }
+        public void Welcomed() { if (New) set("Welcome", "0"); }
+        /// <summary>The day from which treats, pets and games are counted here.</summary>
+        public string Counted { get { return get("Counted"); } }
+
+        /// <summary>Sends a friend a treat or a nudge.</summary>
+        public void Give(string to, bool nudge)
+        {
+            if (!Room.Give(to, nudge) || nudge) return;
+            Care.SentTreat(DateTime.Today);
+            Closer("gave", to);
+        }
+
+        void Closer(string what, string login) { string said = Buddies.Note(what, login); if (said != null) toSay.Add(said); }
+
+        /// <summary>Today's wishes, which there are only when you look after her.</summary>
+        public List<Care.Wish> Wishes(DateTime now, bool calm)
+        {
+            int studied = Study.Sessions.Where(s => s.Day >= now.Date.AddDays(-1) && s.Utc.ToLocalTime().Date == now.Date).Sum(s => s.Minutes);
+            return Care.Wishes(now, Diary, studied, Room.Friends.Count > 0, calm);
+        }
+        public bool Granted(DateTime now) { return Journal.Get("g/" + Care.Reward(now)) != null; }
+
+        // Who was still there with you after a quarter of an hour.
+        readonly HashSet<string> company = new HashSet<string>();
+        string companyIn;
+        double lookIn;                      // seconds until she looks at her wishes again
+
+        void Accompany(DateTime utc)
+        {
+            string id = Focus.Shared?.Id;
+            if (companyIn != id) { company.Clear(); companyIn = id; }
+            if (Focus.Running && utc - Focus.Started >= TimeSpan.FromMinutes(Study.Worth)) foreach (var f in Room.Friends) if (f.Together && Room.Busy(f, utc)) company.Add(f.Login);
         }
 
         /// <summary>She paws along with fast typing.</summary>
@@ -76,6 +120,7 @@ namespace TaskbarKitty
         void Did(Deed what, DateTime now, int times = 1)
         {
             if (what == Deed.Feasted) Study.Feed();
+            Care.Note(what);
             string said = Diary.Note(what, now, times);
             if (said != null) toSay.Add(said);
         }
@@ -270,7 +315,7 @@ namespace TaskbarKitty
             if (Present != null) return;
             Room.Accept(gift);
             if (gift.Nudge) { cat.Meow(6); toSay.Add(gift.From + " wonders if you feel like studying."); }
-            else { Present = (Toss.Treat, -1); toSay.Add(gift.From + " sent a treat!"); }
+            else { Present = (Toss.Treat, -1); toSay.Add(gift.From + " sent a treat!"); Closer("got", gift.Login); }
         }
 
         /// <summary>What you studied last, or the first on your list, or empty.</summary>
@@ -308,6 +353,8 @@ namespace TaskbarKitty
             int before = Study.DaysThisWeek(day), fish = Study.FishFor(f.Minutes);
             string id = Study.Log(f.Minutes, f.Goal, f.Started, day, f.Subject, f.Id);
             if (fish > 0 && !f.Elsewhere) Did(Deed.Studied, now, fish);
+            if (companyIn == f.Id && !f.Elsewhere && f.Minutes >= Study.Worth) foreach (string login in company) Closer("with", login);
+            company.Clear();
             bool more = Focus.More;                 // the same goal goes on in the next round
             if (f.Goal != "" && !goesOn && !more) { asking = id; askedFor = 0; }
             lastGoal = f.Goal; lastSubject = f.Subject; lastLength = length;
@@ -394,6 +441,7 @@ namespace TaskbarKitty
             bool wait = Focus.Missed(now.ToUniversalTime()) && Room.Wait();
             if (Room.Timer != null) { var t = Room.Timer; Room.Timer = null; Share(t, now.ToUniversalTime()); Focus.Hear(Room.Plan, now.ToUniversalTime()); }
             if (!wait && !Focus.Missed(now.ToUniversalTime())) Room.Waited();
+            Accompany(now.ToUniversalTime());
             var up = wait ? null : Focus.Tick(now.ToUniversalTime());
             if (up != null)
             {
@@ -427,6 +475,19 @@ namespace TaskbarKitty
             Meet(now.ToUniversalTime(), gone || idle > 120);
             if (Room.Reached != null) { string week = Room.Reached; if (!Focus.Running && Present == null) { Room.Reached = null; Celebrate(week, now); } }
             if (now.Hour >= 5 && idle < 2 && !gone && !Focus.Running && Present == null) Exams(now);
+            if (Care.On)
+            {
+                bool there = idle < 120 && !gone && !Focus.Running;
+                string wants = Care.Tick(dt, there, cat.Calm, Quiet.Silent(now));
+                if (wants != null) { cat.Meow(4); if (!Watched) toSay.Add(wants); }
+                if ((lookIn -= dt) <= 0) lookIn = 2;
+                if (there && lookIn == 2 && Present == null && !Granted(now) && Wishes(now, cat.Calm).All(w => w.Done))
+                {
+                    int find = Collection.Find(now.Date, false, Care.Reward(now));
+                    Present = (Toss.Gift, find);
+                    toSay.Add("All my wishes came true today! I found you " + Collection.Finds[find] + ".");
+                }
+            }
             string synced = Sync.Tick(dt, now);
             if (synced != null) toSay.Add(synced);
             string saved = Journal.Tick(dt);

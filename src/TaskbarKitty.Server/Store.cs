@@ -41,25 +41,35 @@ namespace TaskbarKitty
             File.Move(file + ".new", file, true);
         }
 
-        /// <summary>How much this person studied on a day, and in the week around it.</summary>
-        public (int Day, int Week) Minutes(DateTime today)
+        /// <summary>Every session, the first one first, as it was put right afterwards.</summary>
+        List<(DateTime Day, int Minutes, string Subject)> Sessions()
         {
-            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
-            long day = 0, week = 0;
+            var found = new List<(long At, DateTime Day, int Minutes, string Subject)>();
             lock (all)
                 foreach (var p in all)
                 {
                     if (p.Key[0] != 's') continue;
                     var v = p.Value.Value.Split(',');
-                    if (!Records.Day(v[2], out var d) || d < monday || d >= monday.AddDays(7) || !Records.Number(v[1], out long m)) continue;
-                    if (all.TryGetValue("e/" + p.Key[2..], out var e))          // put right afterwards
+                    if (!Records.Number(v[0], out long at) || !Records.Day(v[2], out var day) || !Records.Number(v[1], out long minutes)) continue;
+                    var words = v[4].Split('/');
+                    string subject = words.Length > 1 ? words[1] : "";
+                    if (all.TryGetValue("e/" + p.Key[2..], out var e))
                     {
                         var c = e.Value.Split(',');
-                        if (c[2] == "1" || !Records.Number(c[1], out m)) continue;
+                        if (c[2] == "1" || !Records.Number(c[1], out minutes)) continue;
+                        subject = c[3];
                     }
-                    week += m; if (d == today) day += m;
+                    found.Add((at, day, (int)minutes, Uri.UnescapeDataString(subject)));
                 }
-            return ((int)Math.Min(day, 24 * 60), (int)Math.Min(week, 7 * 24 * 60));
+            return found.OrderBy(s => s.At).Select(s => (s.Day, s.Minutes, s.Subject)).ToList();
+        }
+
+        /// <summary>How much this person studied on a day, and in the week around it.</summary>
+        public (int Day, int Week) Minutes(DateTime today)
+        {
+            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            var week = Sessions().Where(s => s.Day >= monday && s.Day < monday.AddDays(7)).ToList();
+            return (Math.Min(week.Where(s => s.Day == today).Sum(s => s.Minutes), 24 * 60), Math.Min(week.Sum(s => s.Minutes), 7 * 24 * 60));
         }
 
         string Line(string key) => all[key].Revision.ToString(CultureInfo.InvariantCulture) + " " + key + "=" + all[key].Value;
@@ -70,12 +80,13 @@ namespace TaskbarKitty
         /// <summary>The value of a record, or null.</summary>
         public string Get(string key) { lock (all) return all.TryGetValue(key, out var v) ? v.Value : null; }
 
-        /// <summary>What was studied, the last first.</summary>
-        public List<string> Subjects()
+        /// <summary>What was studied, the last first, with the minutes on a day. The place is when it was first studied, so that a subject keeps its colour.</summary>
+        public List<(string Name, int Day, int Place)> Subjects(DateTime today)
         {
-            lock (all)
-                return all.Where(p => p.Key[0] == 's').Select(p => p.Value.Value.Split(',')).OrderByDescending(v => long.Parse(v[0], CultureInfo.InvariantCulture)).Select(v => v[4].Split('/')).Where(w => w.Length > 1)
-                    .Select(w => Uri.UnescapeDataString(w[1])).Distinct().Take(12).ToList();
+            var sessions = Sessions().Where(s => s.Subject != "").ToList();
+            var places = sessions.Select(s => s.Subject).Distinct().ToList();
+            return sessions.AsEnumerable().Reverse().Select(s => s.Subject).Distinct().Take(12)
+                .Select(n => (n, sessions.Where(s => s.Subject == n && s.Day == today).Sum(s => s.Minutes), places.IndexOf(n))).ToList();
         }
 
         /// <summary>Takes a letter from a PC and writes the answer. Throws a FormatException when it makes no sense.</summary>

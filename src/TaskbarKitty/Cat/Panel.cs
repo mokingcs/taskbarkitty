@@ -50,7 +50,7 @@ namespace TaskbarKitty
     /// </summary>
     sealed class Panel
     {
-        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Visitors", "Sounds", "BreakReminder", "AutoUpdate", "StartUp", "Calm", "Shown" };
+        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Visitors", "Sounds", "BreakReminder", "AutoUpdate", "StartUp", "Calm", "Shown", "Care" };
         public static readonly string[] Games = { "pet", "treat", "yarn", "mouse", "walk", "meow", "nap" };
 
         readonly Companion mind;
@@ -148,9 +148,10 @@ namespace TaskbarKitty
                 case "find": if (n >= 0 && n < Collection.Finds.Length && mind.Collection.Counts[n] > 0) home.Show(n); break;
                 case "cat": if (n >= 0 && n < CatArt.Cats.Length) home.Cat = n; break;
                 case "cat2": if (n >= 0 && n < CatArt.Cats.Length) home.SecondLook = n; break;
-                case "treat": mind.Room.Give(a, false); break;
-                case "nudge": mind.Room.Give(a, true); break;
-                case "view": mind.Room.Watched = a == "friends"; break;
+                case "treat": mind.Give(a, false); break;
+                case "nudge": mind.Give(a, true); break;
+                case "welcomed": mind.Welcomed(); break;
+                case "view": mind.Room.Watched = a == "friends" || a == "bond"; break;
                 case "hat": if (n >= 0 && n < mind.Hats.Length) home.Hat = n; break;
                 case "hat2": if (n >= 0 && n < mind.Hats.Length) home.SecondHat = n; break;
                 case "play": if (Games.Contains(a)) home.Play(a); break;
@@ -171,7 +172,7 @@ namespace TaskbarKitty
                 case "update": home.CheckForUpdate(); break;
                 case "switch":
                     if (p.Length != 3 || !Switches.Contains(a)) break;
-                    if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else if (a == "Shown") mind.Shown = p[2] == "1"; else home[a] = p[2] == "1";
+                    if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else if (a == "Shown") mind.Shown = p[2] == "1"; else if (a == "Care") mind.Care.On = p[2] == "1"; else home[a] = p[2] == "1";
                     break;
                 case "quiet":
                     if (n >= 0 && n <= 2 && p.Length == 5 && int.TryParse(p[2], out int from) && int.TryParse(p[3], out int until) && from >= 0 && from < 24 && until >= 0 && until < 24)
@@ -201,8 +202,8 @@ namespace TaskbarKitty
             {
                 bool first = looks == null;
                 looks = looksNow;
-                news.Add("pictures(" + Json(Set("sit", Picture(art.Render(Pose.Sit, 1, false, hat, 6, home.Cat, mind.Weather.Wear), 6), "sit2", two ? Picture(art.Render(Pose.Sit, 1, false, hat2, 6, home.SecondLook, mind.Weather.Wear), 6) : "", "nest", Picture(art.Render(Pose.Nest, 9.5, false, hat, 6, home.Cat), 6))) + ")");
-                if (first) news.Add("things(" + Json(Set("fish", Picture(art.Render(Thing.Fish, 0, 8), 8), "crown", Picture(art.Render(Thing.Crown, 0, 8), 8), "finds", Collection.Finds.Select((f, i) => Picture(art.Render(Thing.Gift, i, 8), 8)))) + ")");
+                news.Add("pictures(" + Json(Set("sit", Picture.Url(art.Render(Pose.Sit, 1, false, hat, 6, home.Cat, mind.Weather.Wear), 6), "sit2", two ? Picture.Url(art.Render(Pose.Sit, 1, false, hat2, 6, home.SecondLook, mind.Weather.Wear), 6) : "", "nest", Picture.Url(art.Render(Pose.Nest, 9.5, false, hat, 6, home.Cat), 6))) + ")");
+                if (first) news.Add("things(" + Json(Set("fish", Picture.Url(art.Render(Thing.Fish, 0, 8), 8), "crown", Picture.Url(art.Render(Thing.Crown, 0, 8), 8), "finds", Collection.Finds.Select((f, i) => Picture.Url(art.Render(Thing.Gift, i, 8), 8)))) + ")");
             }
             if (journal != mind.Journal.Version)
             {
@@ -212,7 +213,7 @@ namespace TaskbarKitty
             foreach (var f in mind.Room.Friends)
                 foreach (bool asleep in new[] { false, true })
                     if ((asleep == Room.Busy(f, now.ToUniversalTime())) && faces.Add(Face(f, asleep)))
-                        news.Add("face(" + Json(Face(f, asleep)) + "," + Json(Picture(asleep ? art.Render(f, 0, 0, 3) : art.Render(Pose.Sit, 1, false, (Hat)f.Hat, 3, CatArt.Look(f.Look)), 3)) + ")");
+                        news.Add("face(" + Json(Face(f, asleep)) + "," + Json(Picture.Url(asleep ? art.Render(f, 0, 0, 3) : art.Render(Pose.Sit, 1, false, (Hat)f.Hat, 3, CatArt.Look(f.Look)), 3)) + ")");
             string stateNow = Json(State(now));
             if (stateNow != state) news.Add("state(" + (state = stateNow) + ")");
             news.AddRange(calls);
@@ -231,8 +232,19 @@ namespace TaskbarKitty
                 "trouble", room.Trouble, "open", room.Open, "me", new Friend { Login = room.Me }.Name, "friends", room.Friends.Select(f =>
             {
                 bool busy = Room.Busy(f, utc);
-                return Set("login", f.Login, "name", f.Name, "cat", f.Cat, "face", Face(f, busy), "studying", busy, "started", Since1970(f.Started), "length", f.Length, "subject", f.Subject, "today", f.Today, "week", f.Week, "together", f.Together, "treat", f.MayTreat, "nudge", f.MayNudge && !busy);
+                return Set("login", f.Login, "name", f.Name, "cat", f.Cat, "face", Face(f, busy), "studying", busy, "started", Since1970(f.Started), "length", f.Length, "subject", f.Subject, "today", f.Today, "week", f.Week, "together", f.Together, "gave", mind.Buddies.Gave(f.Login), "got", mind.Buddies.Got(f.Login), "with", mind.Buddies.With(f.Login), "bond", mind.Buddies.Bond(f.Login), "points", mind.Buddies.Points(f.Login), "step", mind.Buddies.Step(f.Login), "treat", f.MayTreat, "nudge", f.MayNudge && !busy);
             }));
+        }
+
+        /// <summary>How the two of you are getting on, and what she would like.</summary>
+        object Bond(DateTime now)
+        {
+            bool calm = home["Calm"];
+            var d = mind.Diary; var j = mind.Journal;
+            return Set("name", d.BondName, "level", d.Bond, "points", d.Points, "step", d.Step, "days", Math.Max(0, (int)(now.Date - home.Born.Date).TotalDays), "since", mind.Counted,
+                "treats", j.Total("treats"), "fish", j.Total("fed"), "pets", j.Total("pets"), "games", j.Total("games"), "gave", mind.Buddies.GaveAll, "got", mind.Buddies.GotAll,
+                "mood", mind.Care.Mood(calm), "needs", Care.Needs.Select((n, i) => new object[] { n, mind.Care.Full[i] }).Where((n, i) => !calm || i != 1),
+                "granted", mind.Granted(now), "wishes", mind.Wishes(now, calm).Select(w => new object[] { w.Text, w.Have, w.Of }));
         }
 
         object State(DateTime now)
@@ -251,9 +263,9 @@ namespace TaskbarKitty
                 "subjects", mind.Study.Subjects, "target", mind.Study.Target, "days", mind.Study.DaysThisWeek(Study.DayOf(now)),
                 "fish", mind.Study.Fish, "counts", mind.Collection.Counts, "names", Collection.Finds.Select((n, i) => Collection.Line(i, 1)), "diary", mind.Diary.Lines(now, home.Born),
                 "cats", CatArt.Cats, "cat", home.Cat, "cat2", home.SecondLook, "hats", mind.Hats, "hat", home.Hat, "hat2", home.SecondHat, "keys", home.Keys?.Title(home.System == "Mac") ?? "", "size", home.Size, "sizes", new[] { CatArt.Smallest, CatArt.Normal, CatArt.Largest }, "name", home.Name, "name2", home.SecondName, "female", mind.Female, "female2", mind.SecondFemale,
-                "on", Switches.Where(s => s == "Paws" ? mind.Paws : s == "Visitors" ? mind.Room.Visitors : s == "Shown" ? mind.Shown : home[s]),
+                "on", Switches.Where(s => s == "Paws" ? mind.Paws : s == "Visitors" ? mind.Room.Visitors : s == "Shown" ? mind.Shown : s == "Care" ? mind.Care.On : home[s]),
                 "quiet", new object[] { (int)mind.Quiet.Mode, mind.Quiet.From, mind.Quiet.Until, mind.Quiet.Weekdays },
-                "room", Friends(now.ToUniversalTime()), "place", mind.Weather.Place, "server", mind.Sync.Address, "sync", mind.Sync.Address == "" ? "" : mind.Sync.Status);
+                "welcome", mind.New, "bond", Bond(now), "room", Friends(now.ToUniversalTime()), "place", mind.Weather.Place, "server", mind.Sync.Address, "sync", mind.Sync.Address == "" ? "" : mind.Sync.Status);
         }
 
         static long Since1970(DateTime utc) { return utc == default(DateTime) ? 0 : (long)(utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
@@ -282,54 +294,6 @@ namespace TaskbarKitty
                 return s.Append('"').ToString();
             }
             return "[" + string.Join(",", ((IEnumerable)o).Cast<object>().Select(Json)) + "]";
-        }
-
-        // ---- pictures ----
-
-        /// <summary>Cuts the empty edges off one of her pictures.</summary>
-        static string Picture(uint[] px, int scale)
-        {
-            int w = CatArt.W * scale, h = px.Length / w, x0 = w, x1 = 0, y0 = h, y1 = 0;
-            for (int i = 0; i < px.Length; i++)
-                if (px[i] >> 24 > 8) { int x = i % w, y = i / w; x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
-            if (x1 < x0) return "";
-            int wide = x1 - x0 + 1, high = y1 - y0 + 1;
-            var cut = new uint[wide * high];
-            for (int y = 0; y < high; y++) Array.Copy(px, (y + y0) * w + x0, cut, y * wide, wide);
-            return "data:image/png;base64," + Convert.ToBase64String(Png(cut, wide, high));
-        }
-
-        internal static byte[] Png(uint[] argb, int w, int h)
-        {
-            var raw = new byte[h * (w * 4 + 1)];
-            for (int y = 0, o = 0; y < h; y++)
-            {
-                o++;                                                    // no filter
-                for (int x = 0; x < w; x++) { uint c = argb[y * w + x]; raw[o++] = (byte)(c >> 16); raw[o++] = (byte)(c >> 8); raw[o++] = (byte)c; raw[o++] = (byte)(c >> 24); }
-            }
-            uint a = 1, b = 0;
-            foreach (byte v in raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
-            var data = new MemoryStream();
-            data.WriteByte(0x78); data.WriteByte(0x9C);
-            using (var z = new DeflateStream(data, CompressionMode.Compress, true)) z.Write(raw, 0, raw.Length);
-            data.Write(Big(b << 16 | a), 0, 4);
-
-            var png = new MemoryStream();
-            png.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 0, 8);
-            Chunk(png, "IHDR", Big((uint)w).Concat(Big((uint)h)).Concat(new byte[] { 8, 6, 0, 0, 0 }).ToArray());
-            Chunk(png, "IDAT", data.ToArray());
-            Chunk(png, "IEND", new byte[0]);
-            return png.ToArray();
-        }
-
-        static byte[] Big(uint n) { return new[] { (byte)(n >> 24), (byte)(n >> 16), (byte)(n >> 8), (byte)n }; }
-
-        static void Chunk(Stream to, string type, byte[] data)
-        {
-            var body = Encoding.ASCII.GetBytes(type).Concat(data).ToArray();
-            uint crc = 0xFFFFFFFF;
-            foreach (byte v in body) { crc ^= v; for (int k = 0; k < 8; k++) crc = (crc & 1) != 0 ? crc >> 1 ^ 0xEDB88320 : crc >> 1; }
-            to.Write(Big((uint)data.Length), 0, 4); to.Write(body, 0, body.Length); to.Write(Big(~crc), 0, 4);
         }
     }
 }

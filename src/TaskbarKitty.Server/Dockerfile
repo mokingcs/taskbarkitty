@@ -1,7 +1,8 @@
 # Build from the src folder, as compose.yaml does: the server shares some code with the cat.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY TaskbarKitty/Cat/*.cs TaskbarKitty/Cat/
+COPY TaskbarKitty/Cat/*.cs TaskbarKitty/Cat/*.png TaskbarKitty/Cat/
+COPY TaskbarKitty/Cat/app/nunito.woff2 TaskbarKitty/Cat/app/
 COPY TaskbarKitty.Server/*.cs TaskbarKitty.Server/*.csproj TaskbarKitty.Server/phone.* TaskbarKitty.Server/
 RUN dotnet publish TaskbarKitty.Server -c Release -o /app && mkdir /data
 

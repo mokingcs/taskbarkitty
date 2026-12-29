@@ -38,6 +38,9 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red);cursor
 .d1{background:#f8dcd9;color:#221d24}.d2{background:#e9a29c;color:#221d24}.d3{background:#94302d;color:#fff}
 .finds{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px 10px}.finds button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-height:96px;border:0;border-radius:12px;background:none;padding:6px}.finds button:enabled:hover{background:var(--soft)}.finds img{height:52px}.finds button:disabled img{filter:brightness(0);opacity:.2}
 @media(prefers-color-scheme:dark){.finds button:disabled img{filter:brightness(0) invert(1)}}
+.bar{height:14px;border-radius:7px;background:var(--soft);overflow:hidden}.bar div{height:100%;border-radius:7px}.box{padding:16px 18px;border-radius:14px;background:var(--soft)}
+.nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.nums strong{display:block;font-size:28px;line-height:1.15;font-weight:900}
+.heart{position:fixed;pointer-events:none;color:#b03a36;animation:up .9s ease-out forwards}@keyframes up{to{transform:translateY(-70px);opacity:0}}@media(prefers-reduced-motion:reduce){.heart{display:none}}
 #toast{position:fixed;right:20px;bottom:44px;max-width:340px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 18px;font-weight:700}
 @media(max-width:760px){body{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:6px}nav button{flex:none}main{padding:20px 16px 48px}.big{font-size:64px}}
 </style>
@@ -51,17 +54,18 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red);cursor
 'use strict';
 const COLORS = ['#b03a36', '#2f6ea8', '#d99a26', '#6a5599', '#3d8f86', '#85604a', '#c46a8f', '#6f7f35'];
 const ICONS = {
+  bond: 'M12 20S3.500 15 3.500 8.800A4.600 4.600 0 0 1 12 6.300a4.600 4.600 0 0 1 8.500 2.500C20.500 15 12 20 12 20z',
   timer: 'M12 8v5l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', stats: 'M4 20V11M10 20V4M16 20v-7M22 20H2',
   friends: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6M18 14.500c2.100.8 3.500 2.700 3.500 5.500',
   play: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5 7c5 1 9 5 10 13M9 4c5 2 9 6 11 11',
   finds: 'M12 3l2.7 5.8 6.3.7-4.7 4.2 1.3 6.3L12 16.800 6.400 20l1.300-6.300L3 9.500l6.300-.7z', looks: 'M4 10V3l5 4h6l5-4v7c0 6-3 10-8 10S4 16 4 10zM9 12v.01M15 12v.01M12 15.500v.01',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'
 };
-const VIEWS = { timer: 'Timer', friends: 'Friends', stats: 'Stats', play: 'Play', finds: 'Finds and diary', looks: 'Looks', settings: 'Settings' };
+const VIEWS = { timer: 'Timer', bond: 'Friendship', friends: 'Friends', stats: 'Stats', play: 'Play', finds: 'Finds and diary', looks: 'Looks', settings: 'Settings' };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const main = document.querySelector('main'), foot = document.querySelector('footer'), nav = document.querySelector('nav'), toast = document.getElementById('toast');
 let S = null, sessions = [], pics = {}, things = { finds: [] }, faces = {}, board = 'today', view = 'timer', range = 'Week', back = 0;
-let subject = null, mode = 'up', minutes = 25, drafts = {}, rounds = null, unfolded = null, fixing = null, adding = false, removed = null, live = [], composing = false, sliding = false, late = false, held = null, typing = null, settling, catching = false, hush;
+let subject = null, mode = 'up', minutes = 25, drafts = {}, rounds = null, unfolded = null, fixing = null, adding = false, removed = null, live = [], composing = false, sliding = false, late = false, step = 0, met = false, held = null, typing = null, settling, catching = false, hush;
 
 const send = (...words) => {
   const text = words.map((w) => String(w).replace(/\n/g, ' ')).join('\n');
@@ -116,7 +120,73 @@ const nice = (date) => day(date).toLocaleDateString('en', { day: 'numeric', mont
 const which = (id, value, change) => { const all = [...new Set([...S.subjects, value])].filter(Boolean), s = el('select', { class: 'f', id, 'aria-label': 'Subject', style: 'flex:1 1 130px;width:auto', onchange: (e) => change(e.target.value) }, el('option', { value: '' }, 'Without a subject'), all.map((n) => el('option', { value: n }, n))); s.value = value; return s; };
 const image = (src, what, height) => src ? el('img', { src, alt: what, style: 'display:block;height:' + height + 'px', draggable: 'false' }) : null;
 
+/* How far it is, for the eye and for a screen reader. */
+const bar = (label, now, most, fill) => el('div', { class: 'bar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': most, 'aria-valuenow': now }, el('div', { style: 'background:' + (fill || '#b03a36') + ';width:' + Math.min(100, most ? now / most * 100 : 100) + '%' }));
+const closer = (label, points, [from, to]) => bar(label, to ? points - from : 1, to ? to - from : 1);
+/* A few hearts from where you clicked. */
+const hearts = (e) => { const r = e.currentTarget.getBoundingClientRect(); for (let i = 0; i < 3; i++) { const h = el('div', { class: 'heart', 'aria-hidden': 'true', style: 'left:' + (r.left + r.width * (i + 1) / 4 - 8) + 'px;top:' + (r.top - 6) + 'px;animation-delay:' + i * .12 + 's' }, icon('M8 14S1.500 10 1.500 5.700A3.200 3.200 0 0 1 8 4.300a3.200 3.200 0 0 1 6.500 1.400C14.500 10 8 14 8 14z', true)); document.body.append(h); setTimeout(() => h.remove(), 1200); } };
+const times = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
+
 const views = {
+  /* Only until you have been introduced. */
+  welcome() {
+    const leave = () => { step = 0; show('timer'); };
+    const keep = () => { if (drafts.hello != null) { send('name', drafts.hello.trim()); delete drafts.hello; } };
+    const add = () => { const name = (drafts.first ?? '').trim(); if (!name) return; send('subject', name); drafts.first = ''; };
+    const go = (n) => () => { if (step === 0) keep(); if (step === 1) add(); step = n; draw(); main.querySelector('h1').focus(); };
+    const title = (text) => el('h1', { tabindex: -1, style: 'outline:0' }, text);
+    const flip = (key, name, note) => { const on = S.on.includes(key); return el('div', { class: 'r row', style: 'padding:6px 0' }, el('div', { class: 'grow' }, el('strong', null, name), el('div', { class: 'm' }, note)), el('button', { class: 'sw', id: 'hi' + key, role: 'switch', 'aria-checked': String(on), 'aria-label': name, onclick: () => send('switch', key, on ? 0 : 1) }, el('i'))); };
+    const next = (n) => button('Next', go(n), { class: 'b p' }), before = (n) => button('Back', go(n));
+    const parts = [
+      () => [title('Hi! I just moved in.'), el('p', null, 'I live on your ' + (S.system === 'Mac' ? 'Dock' : 'taskbar') + ', and I like company while you study. What will you call me?'),
+        el('label', { class: 'l' }, 'Name', field('hello', { maxlength: 20, value: drafts.hello ?? S.name, placeholder: 'You can also do this later', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) go(1)(); } })),
+        el('div', { class: 'r w', style: 'gap:8px', role: 'group', 'aria-label': 'Male or female' }, pick('Male', !S.female, () => send('female', 0)), pick('Female', S.female, () => send('female', 1))),
+        el('div', { class: 'r w', style: 'gap:8px', role: 'group', 'aria-label': 'Coat' }, S.cats.map((c, i) => pick(c, S.cat === i, () => send('cat', i)))),
+        el('div', { class: 'r w' }, next(1), button('Skip', leave))],
+      () => [title('What are you studying?'), el('p', null, 'Add a subject or two. I sleep next to you while the timer runs, and find you something when you are done.'),
+        S.subjects.length ? el('div', { class: 'r w', style: 'gap:8px' }, S.subjects.map((n) => el('span', { class: 'r', style: 'gap:8px;padding:8px 14px;border-radius:12px;background:var(--soft);overflow-wrap:anywhere' }, el('span', { class: 'dot', style: 'background:' + color(n) }), n))) : null,
+        el('div', { class: 'r' }, field('first', { maxlength: 30, placeholder: 'Such as Maths', 'aria-label': 'Subject', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) add(); } }), button('Add', add)),
+        el('div', { class: 'r w' }, before(0), next(2))],
+      () => [title('How shall we live together?'), el('div', null,
+          flip('Care', 'Look after me', 'I get hungry, bored and cuddly, and have three wishes a day. Nothing bad happens if you are busy'),
+          flip('StartUp', S.system === 'Mac' ? 'Open at login' : 'Start with Windows', 'So that I am there after a restart'), flip('Sounds', 'Sounds', 'Real meows and purrs')),
+        el('p', { class: 'm' }, 'Click me to pet me, drag me to pick me up, and right-click me for the menu. All of this can be changed later, under Settings.'),
+        el('div', { class: 'r w' }, before(1), button('Let\u2019s go', leave, { class: 'b p' }))]];
+    return el('div', { class: 'g', style: 'align-items:center;min-height:460px' }, el('div', { class: 'c', style: 'gap:18px' }, el('p', { class: 'm' }, 'Step ' + (step + 1) + ' of 3'), parts[step]()), el('div', { style: 'justify-self:center' }, image(pics.sit, 'Your cat', 280)));
+  },
+
+  bond() {
+    const b = S.bond, calm = S.on.includes('Calm'), care = S.on.includes('Care'), who = S.name || him();
+    const num = (n, what) => el('div', null, el('strong', { class: 'n' }, String(n)), el('span', { class: 'm' }, what));
+    const act = (what, title) => button(title, (e) => { hearts(e); send('play', what); });
+    const [, to] = b.step, prize = b.level < 2 ? '. Once you are friends, ' + he() + ' has a bow to wear' : '. Best friends have a crown to wear';
+    const colors = { Food: '#d99a26', Fun: '#2f6ea8', Cuddles: '#c46a8f' };
+    const friends = S.room && S.room.open ? S.room.friends : [];
+    return el('div', null, el('h1', null, 'You and ' + who),
+      el('div', { class: 'g', style: 'margin-top:20px' },
+        el('div', { class: 'c', style: 'gap:16px' },
+          el('div', { style: 'display:flex;justify-content:center;background:var(--sky);border-radius:14px;padding:20px 20px 0' }, image(pics.sit, 'Your cat', 220)),
+          el('div', { class: 'r w', style: 'gap:8px' }, act('pet', 'Pet'), act('treat', 'Treat'), button('Golden fish' + (S.fish ? ' (' + S.fish + ')' : ''), (e) => { hearts(e); send('feed'); }, { disabled: !S.fish, title: 'Every 25 minutes of studying earn one' }), calm ? null : act('yarn', 'Play')),
+          el('div', { class: 'c', style: 'gap:6px' }, el('h2', null, b.name), closer('Friendship with ' + who, b.points, b.step),
+            el('p', { class: 'm' }, to ? times(to - b.points, 'point') + ' to the next step' + prize + '. Petting, feeding, playing and studying all count, up to 15 a day.' : 'It doesn\u2019t get any closer than this.'))),
+        el('div', { class: 'c', style: 'gap:20px' },
+          care ? el('div', { class: 'box c' }, el('div', { class: 'r', style: 'justify-content:space-between' }, el('h2', null, 'How ' + he() + ' is doing'), el('span', { class: 'm' }, b.mood)),
+              b.needs.map(([n, full]) => el('div', { class: 'r' }, el('span', { style: 'width:70px;flex:none' }, n), el('div', { class: 'grow', style: 'background:var(--bg);border-radius:7px' }, bar(n, full, 100, colors[n])), el('span', { class: 'n m', style: 'width:42px;text-align:end' }, full + '%'))))
+            : el('div', { class: 'box c' }, el('h2', null, 'Look after ' + him()), el('p', null, He() + ' gets hungry, bored and cuddly, and has three wishes a day. It pauses while you study or are away, and you never lose anything by it.'), button('Switch it on', () => send('switch', 'Care', 1), { class: 'b p', style: 'align-self:flex-start' })),
+          care ? el('div', { class: 'c', style: 'gap:6px' }, el('h2', null, 'Wishes for today'), b.granted ? el('p', null, 'All came true! ' + He() + ' found you something for it.') : [...b.wishes.map(([text, have, of]) => el('div', { class: 'r', style: 'min-height:34px' }, el('span', { 'aria-hidden': 'true', style: 'width:20px;font-weight:900;color:var(--red)' }, have >= of ? '\u2713' : '\u25cb'), el('span', { class: 'grow' }, text), el('span', { class: 'n m' }, have >= of ? 'Done' : have + ' of ' + of))), el('p', { class: 'm' }, 'When all three come true, ' + he() + ' finds you something.')]) : null,
+          el('div', { class: 'c' }, el('h2', null, 'What you did together'), el('div', { class: 'nums' }, num(b.treats, b.treats === 1 ? 'treat given' : 'treats given'), num(b.fish, 'golden fish given'), num(b.pets, b.pets === 1 ? 'time petted' : 'times petted'), num(b.games, b.games === 1 ? 'game played' : 'games played'), num(b.days, b.days === 1 ? 'day together' : 'days together'), num(total('', '9999') < 60 ? total('', '9999') + ' min' : Math.floor(total('', '9999') / 60) + ' h', 'studied')),
+            b.since ? el('p', { class: 'm' }, 'Treats, pets and games are counted from ' + nice(b.since) + '.') : null))),
+      el('div', { class: 'c', style: 'margin-top:28px;padding-top:22px;border-top:1px solid var(--line);gap:16px' }, el('h2', null, 'You and your friends'),
+        S.room || b.gave || b.got ? el('div', { class: 'nums' }, num(b.gave, (b.gave === 1 ? 'treat' : 'treats') + ' sent to friends'), num(b.got, (b.got === 1 ? 'treat' : 'treats') + ' from friends')) : null,
+        friends.length ? el('div', { class: 'g', style: 'gap:0 36px' }, friends.map((f) => el('div', { class: 'r row', style: 'padding:12px 0' },
+            el('div', { style: 'width:72px;height:66px;flex:none;display:flex;align-items:flex-end;justify-content:center' }, faces[f.face] ? el('img', { src: faces[f.face], alt: '', style: 'max-width:72px;max-height:66px' }) : null),
+            el('div', { class: 'grow c', style: 'gap:4px;overflow-wrap:anywhere' }, el('div', null, el('strong', null, f.name), el('span', { class: 'm' }, ' ' + f.bond)), closer('Friendship with ' + f.name, f.points, f.step),
+              el('div', { class: 'm' }, 'You sent ' + times(f.gave, 'treat') + ' and got ' + f.got + '. ' + (f.with ? 'Studied together ' + times(f.with, 'time') + '.' : 'Not studied together yet.'))),
+            button(f.treat ? 'Treat' : 'Sent', (e) => { hearts(e); send('treat', f.login); say(f.name + ' gets it in the next break.'); }, { disabled: !f.treat, 'aria-label': 'Send ' + f.name + ' a treat' }))))
+          : el('div', { class: 'c' }, el('p', null, S.room ? S.room.trouble || (S.room.open ? 'Nobody else is here yet.' : 'Looking for your friends\u2026') : 'With a shared server you can send each other treats, study together, and grow closer.'), button(S.room ? 'Open Friends' : 'Study with friends', () => show('friends'), { style: 'align-self:flex-start' })),
+        friends.length ? el('p', { class: 'm' }, 'Treats you send each other bring you closer. A session you finish together counts for three.') : null));
+  },
+
   timer() {
     const names = S.subjects;
     if (subject == null || !names.includes(subject)) subject = names.includes(S.subject) ? S.subject : names[0] ?? '';
@@ -308,7 +378,7 @@ const views = {
     const place = () => { send('weather', drafts.place ?? S.place); delete drafts.place; }, server = () => { send('server', drafts.server ?? ''); delete drafts.server; };
     return el('div', null, el('h1', null, 'Settings'), el('div', { class: 'g', style: 'margin-top:22px;gap:32px 40px' },
       group('At ' + his() + ' place', row('Bed', 'Basket', 'For long naps. Drag it where you like'), row('Box', 'Cardboard box', 'Instead of the basket. Also good to sit in'), row('SecondCat', 'Second cat', 'Company, with a name of its own')),
-      group('What ' + he() + ' does', row('Calm', 'Calm', 'Sits, lies and sleeps, but doesn\u2019t run, climb or pounce. On by itself when ' + (mac ? 'macOS reduces motion' : 'Windows shows no animations')), row('StayOnTaskbar', mac ? 'Stay on the Dock' : 'Stay on the taskbar', 'Keeps ' + him() + ' off your windows'), row('Pounce', 'Pounce on the mouse', 'When you rest it near ' + him()), row('Paws', 'Paw along when I type', He() + ' counts keys, never which ones'), row('Sounds', 'Sounds', 'Real meows and purrs'), S.room ? row('Visitors', 'Friends\u2019 cats come over', 'They sleep near the ' + (mac ? 'end of the Dock' : 'clock') + ' while their people study') : null),
+      group('What ' + he() + ' does', row('Care', 'Look after ' + him(), He() + ' gets hungry, bored and cuddly, and has three wishes a day. See Friendship'), row('Calm', 'Calm', 'Sits, lies and sleeps, but doesn\u2019t run, climb or pounce. On by itself when ' + (mac ? 'macOS reduces motion' : 'Windows shows no animations')), row('StayOnTaskbar', mac ? 'Stay on the Dock' : 'Stay on the taskbar', 'Keeps ' + him() + ' off your windows'), row('Pounce', 'Pounce on the mouse', 'When you rest it near ' + him()), row('Paws', 'Paw along when I type', He() + ' counts keys, never which ones'), row('Sounds', 'Sounds', 'Real meows and purrs'), S.room ? row('Visitors', 'Friends\u2019 cats come over', 'They sleep near the ' + (mac ? 'end of the Dock' : 'clock') + ' while their people study') : null),
       group(mac ? 'This Mac' : 'This PC', row('StartUp', mac ? 'Open at login' : 'Start with Windows', 'So that ' + he() + ' is there after a restart'), row('AutoUpdate', 'Update automatically', 'Asks GitHub every few hours'), row('BreakReminder', 'Break reminder', 'After 50 minutes without a pause'),
         el('div', { class: 'r row w', style: 'padding:6px 0' }, el('div', { style: 'flex:1 1 200px' }, el('strong', null, 'Keyboard shortcut' + (S.keys ? ': ' + S.keys : '')), el('div', { class: 'm', role: 'status' }, catching ? 'Now hold two of ' + (mac ? '\u2303, \u2325, \u21e7 and \u2318' : 'Ctrl, Alt and Shift') + ', and press a letter or a number. Escape cancels.' : 'Starts your last subject or stops, from any program')),
           button(catching ? 'Cancel' : S.keys ? 'Change' : 'Choose keys', () => { catching = !catching; draw(); }, { id: 'keys' }), S.keys && !catching ? button('Off', () => send('shortcut', ''), { 'aria-label': 'Keyboard shortcut off' }) : null)),
@@ -336,14 +406,17 @@ function draw() {
   if (composing || held || typing) { late = true; return; }
   late = false;
   const at = document.activeElement, id = at && at.id, from = at && at.type === 'text' ? at.selectionStart : null, to = from == null ? null : at.selectionEnd, typed = at && (id === 'name' || id === 'name2') ? at.value : null, y = main.scrollTop;
+  /* Without a name of its own, it is the one with the same words, or the same place among those. */
+  const words = (e) => e.tagName + (e.getAttribute('aria-label') || e.textContent), like = (e) => [...main.querySelectorAll('button')].filter((b) => words(b) === e);
+  const what = at && !id && main.contains(at) && at.tagName === 'BUTTON' ? words(at) : null, nth = what ? like(what).indexOf(at) : 0;
   live = [];
   nav.replaceChildren(...Object.keys(VIEWS).map((v) => el('button', { id: 'nav' + v, 'aria-current': v === view ? 'page' : null, onclick: () => show(v) }, icon(ICONS[v]), VIEWS[v])));
   main.replaceChildren(views[view]());
   main.scrollTop = y;
-  const again = id && document.getElementById(id);
+  const again = id ? document.getElementById(id) : what ? like(what)[nth] : null;
   if (again) { again.focus({ preventScroll: true }); if (typed != null) again.value = typed; if (from != null) again.setSelectionRange(from, to); }
 }
-function show(v) { if (!views[v]) return; view = v; catching = adding = false; fixing = removed = null; send('view', v); back = 0; main.scrollTop = 0; draw(); }
+function show(v) { if (!views[v]) return; if (view === 'welcome' && v !== view) send('welcomed'); view = v; catching = adding = false; fixing = removed = null; send('view', v); back = 0; main.scrollTop = 0; draw(); }
 
 const UPDATES = { checking: 'Checking for updates…', latest: 'Up to date', ready: 'Update ready: close this window to get it', newer: 'A newer version is out', failed: "Couldn't check for updates" };
 /* These stay the same ones, so that news never takes the button away from under the mouse. */
@@ -355,10 +428,10 @@ function versionLine() {
   checkNow.disabled = S.update === 'checking'; checkNow.hidden = S.update === 'ready';
   line.textContent = 'Version ' + S.version + ' · ' + (off ? 'Updates are off' : UPDATES[S.update] || 'Not checked for updates yet');
 }
-function state(s) { S = s; versionLine(); draw(); }
+function state(s) { S = s; if (s.welcome && !met) { met = true; show('welcome'); } versionLine(); draw(); }
 function sessionsNow(s) { sessions = s; draw(); }
 function pictures(p) { pics = p; draw(); }
-function face(name, picture) { faces[name] = picture; if (view === 'friends') draw(); }
+function face(name, picture) { faces[name] = picture; if (view === 'friends' || view === 'bond') draw(); }
 function thingsNow(t) { things = t; draw(); }
 window.kitty = { state, sessions: sessionsNow, pictures, face, things: thingsNow, say, show };
 
