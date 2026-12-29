@@ -99,7 +99,7 @@ namespace TaskbarKitty
         static List<Display> displays;
         static List<Box> windows = new List<Box>();
         static List<NSRect> menuBars = new List<NSRect>();
-        static double lastTick, nextLook, nextWindows;
+        static double lastTick, nextLook, lastWindows = -1;
 
         /// <summary>Points per cat unit. The pictures are drawn sharper than that on a Retina screen.</summary>
         public static double Scale { get { return CatArt.Scale(size); } }
@@ -125,6 +125,7 @@ namespace TaskbarKitty
             if (kept != null) { if (Mac.UseKeys(kept, StartOrStop)) keys = kept; else Say("Another program uses " + kept.Title(true) + ". Choose other keys under Settings."); }
             if (updated) Say("Updated to " + Current.ToString(3) + ".");
             if (wrong != null) Complain(wrong);
+            if (Settings.Unreadable) Say("I couldn't read my settings, so I leave them as they are. What you change now is forgotten when I quit.");
             Mac.Run();
         }
 
@@ -169,7 +170,9 @@ namespace TaskbarKitty
 
         static void Tick()
         {
-            double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.1, now - lastTick);     // no giant leap after the Mac wakes up
+            double now = clock.Elapsed.TotalSeconds;
+            if (now - lastTick < Pace.Resting && Resting()) return;
+            double dt = Math.Min(Pace.LongestStep, now - lastTick);
             lastTick = now;
             if (now >= nextLook)
             {
@@ -179,9 +182,10 @@ namespace TaskbarKitty
                 work.Measure(free, all, 2);
                 lowBattery = Mac.LowBattery();
                 calm = Settings.On("Calm", !Testing && Mac.LessMotion);
+                Settings.Retry();
             }
             if (displays.Count == 0) return;                        // the lid is closed
-            if (now >= nextWindows) { nextWindows = now + .06; windows = Mac.Windows(out menuBars); }
+            if (now - lastWindows >= Pace.Windows(!stay && !calm && !SentAway, cats.Any(c => c.Brain.InAir), cats.Any(c => c.Brain.OnWindow), Mac.ButtonDown())) { lastWindows = now; windows = Mac.Windows(out menuBars); }
 
             if (!Testing) Update(now);
             if (now >= nextNews) { nextNews = now + .25; Tell(); }
@@ -196,6 +200,17 @@ namespace TaskbarKitty
             foreach (var cat in cats) Move(cat, dt, idle, mouse, ledges, covered);
             Mac.Hum(Mind.NoiseNow(DateTime.Now), Mind.Loudness);
             if (Testing && (!steps.MoveNext())) { Console.WriteLine("self-test passed"); Console.Out.Flush(); Environment.Exit(0); }
+        }
+
+        static NSPoint lastMouse;
+
+        /// <summary>Nothing moves, so there is no need to look thirty times a second. The mouse does count: she has to be there before it clicks.</summary>
+        static bool Resting()
+        {
+            var mouse = Mac.Mouse();
+            bool moved = mouse.X != lastMouse.X || mouse.Y != lastMouse.Y;
+            lastMouse = mouse;
+            return !moved && toy == null && laserLeft <= 0 && !Mac.ButtonDown() && cats.All(c => c.Brain.Still || !c.Window.Visible);
         }
 
         static Hat Wear { get { return Worn(hat); } }

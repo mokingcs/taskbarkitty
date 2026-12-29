@@ -429,6 +429,8 @@ namespace TaskbarKitty
             if (now.Hour >= 5 && idle < 2 && !gone && !Focus.Running && Present == null) Exams(now);
             string synced = Sync.Tick(dt, now);
             if (synced != null) toSay.Add(synced);
+            string saved = Journal.Tick(dt);
+            if (saved != null) toSay.Add(saved);
             string remind = Reminders.Tick(now.ToUniversalTime());
             if (remind != null) { toSay.Add(remind); cat.Meow(6); }
             string weather = Weather.Tick(dt);

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -9,34 +8,14 @@ namespace TaskbarKitty
     static class Settings
     {
         public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "TaskbarKitty");
-        static readonly string file = Path.Combine(Folder, "settings.txt");
-        static readonly Dictionary<string, string> all = Read();
+        static readonly SettingsFile all = new SettingsFile(KittyApp.Testing ? null : Path.Combine(Folder, "settings.txt"));
 
-        static Dictionary<string, string> Read()
-        {
-            if (KittyApp.Testing) return new Dictionary<string, string>();
-            try
-            {
-                return File.ReadAllLines(file).Select(l => l.Split('=', 2)).Where(p => p.Length == 2)
-                           .GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return new Dictionary<string, string>(); }
-        }
-
-        public static string Get(string name) { return all.TryGetValue(name, out string v) ? v : ""; }
-
-        public static void Set(string name, string value)
-        {
-            all[name] = value.Replace("\n", " ").Replace("\r", " ");
-            if (KittyApp.Testing) return;
-            try
-            {
-                Directory.CreateDirectory(Folder);
-                File.WriteAllLines(file + ".new", all.Select(p => p.Key + "=" + p.Value));
-                File.Move(file + ".new", file, true);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }     // she still does as asked until she quits
-        }
+        /// <summary>They are there, but can't be read: what changes now is forgotten when she quits.</summary>
+        public static bool Unreadable { get { return all.Unreadable; } }
+        public static string Get(string name) { return all.Get(name); }
+        public static void Set(string name, string value) { all.Set(name, value); }
+        /// <summary>Tries again what couldn't be written. Call it now and then.</summary>
+        public static void Retry() { all.Retry(); }
 
         public static int Number(string name, int fallback, int max) { return int.TryParse(Get(name), out int v) && v >= 0 && v <= max ? v : fallback; }
         public static bool On(string name, bool fallback = false) { return Number(name, fallback ? 1 : 0, 1) == 1; }

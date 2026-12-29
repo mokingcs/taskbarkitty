@@ -11,7 +11,7 @@ namespace TaskbarKitty
         readonly CatArt art = new CatArt();
         readonly CatBrain brain = new CatBrain(new Random());
         readonly Timer timer = new Timer { Interval = 33 };
-        readonly Stopwatch clock = Stopwatch.StartNew();
+        static readonly Stopwatch clock = Stopwatch.StartNew();
         readonly NotifyIcon tray;           // only the first cat has one
         readonly CatWindow first;           // null for the first cat herself
         CatWindow second;
@@ -46,6 +46,9 @@ namespace TaskbarKitty
         /// <summary>Which cat this one is.</summary>
         int Who { get { return first == null ? cat : cat2; } }
         double lastTick, lastOnTop;
+        static System.Collections.Generic.List<Box> windows = new System.Collections.Generic.List<Box>();     // both cats look at the same ones
+        static double lastWindows = -1;
+        int keyPresses;                     // since the last full tick
         bool placed, hidden;
         string called;                      // her own name, or empty
         static bool naming;
@@ -113,7 +116,9 @@ namespace TaskbarKitty
         void Tick()
         {
             double now = clock.Elapsed.TotalSeconds;
-            double dt = Math.Min(0.1, now - lastTick);      // no giant leap after the laptop wakes up
+            if (first == null) keyPresses += Native.KeyPresses();       // Windows only tells about the last one, so look often
+            if (now - lastTick < Pace.Resting && Resting) return;
+            double dt = Math.Min(Pace.LongestStep, now - lastTick);
             lastTick = now;
             if (OpenedAgain != null && OpenedAgain.WaitOne(0)) OpenApp();
 
@@ -138,7 +143,12 @@ namespace TaskbarKitty
                 Left = s.Bounds.Left, Top = s.Bounds.Top, Right = s.Bounds.Right,
                 Floor = Native.TaskbarTop(s), CatHeight = (int)(CatArt.CatH * ScaleOn(s.Bounds)),
             }).ToList();
-            var windows = Native.Windows();
+            var friend = (first ?? second)?.brain;
+            if (now - lastWindows >= Pace.Windows(!stay && !calm && !SentAway, brain.InAir || friend?.InAir == true, brain.OnWindow || friend?.OnWindow == true, MouseButtons != MouseButtons.None))
+            {
+                lastWindows = now;
+                windows = Native.Windows();
+            }
             var climbable = stay || calm ? new System.Collections.Generic.List<Box>() : windows;
             var ledges = Ledges.Build(monitors, climbable);
             brain.Covered = Ledges.Build(monitors, climbable, true);
@@ -173,6 +183,9 @@ namespace TaskbarKitty
             if (now - lastOnTop > 1 && !menu.Visible) { lastOnTop = now; Native.KeepOnTop(Handle); }
             Draw(w, h);
         }
+
+        /// <summary>Nothing moves, so there is no need to look thirty times a second.</summary>
+        bool Resting { get { return placed && yarn == null && laserLeft <= 0 && MouseButtons == MouseButtons.None && (hidden || brain.Still); } }
 
         /// <summary>Meows and purrs as she starts to, and stops purring when she does.</summary>
         void Speak(bool quiet)
@@ -243,7 +256,8 @@ namespace TaskbarKitty
                 if (laserLeft <= 0) dot.Hide(); else PointLaser();
             }
 
-            string said = mind.Tick(dt, DateTime.Now, Native.KeyPresses(), idle, SentAway || hidden, brain, second?.brain);
+            string said = mind.Tick(dt, DateTime.Now, keyPresses, idle, SentAway || hidden, brain, second?.brain);
+            keyPresses = 0;
             if (said != null) Say(said);
             if (mind.Present != null && yarn == null)
             {
