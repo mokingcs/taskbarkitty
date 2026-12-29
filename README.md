@@ -62,7 +62,7 @@ The sounds are of [real cats](src/TaskbarKitty/Cat/sounds/README.txt), with than
 
 ![The Timer page, with a subject running](docs/timer.png)
 
-Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. **Rounds** are a few countdowns with a break after each, 4 of 25 minutes to begin with; they go on by themselves, and you can skip a break or stop at any time. Say what you want to finish if you like. The cat sleeps meanwhile. Press play next to another subject to go straight on with that one.
+Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. **Rounds** are a few countdowns with a break after each, 4 of 25 minutes to begin with; they go on by themselves, and you can skip a break or stop at any time. Say what you want to finish if you like. The cat sleeps meanwhile. You can still pet him, feed him and play with him: he wakes up for it, and goes back to sleep afterwards. Press play next to another subject to go straight on with that one.
 
 When you stop, or the time is up:
 
@@ -173,7 +173,7 @@ bash src/TaskbarKitty.Mac/build.sh
 
 1. In the window, choose **Looks** > **Add your own**. That opens a folder with a template and these steps.
 2. Copy `Template/Loewie.png` into the folder as `Name.png`. The file name is the name in the menu.
-3. Replace each drawing with the new cat's, keeping the picture's size and each drawing's place, size and facing. The hats and eyelids are in the same picture. Save as an 8-bit RGBA PNG.
+3. Replace each drawing with the new cat's, keeping each drawing's place, size and facing. The whole picture can be larger or smaller, up to 4 times as wide and high, as long as it keeps its shape. The hats and eyelids are in the same picture. Save as an 8-bit RGBA PNG.
 4. Choose the new cat under **Looks**. If something is wrong with the picture, a message says what.
 
 To put a cat in the app for everyone, add the picture to `src/TaskbarKitty/Cat/cats` instead, run the check above, look at `preview/tricks.png` and build.

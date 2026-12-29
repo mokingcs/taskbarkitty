@@ -108,7 +108,8 @@ namespace TaskbarKitty
             var now = Parse(json).Element("current");
             if (!Number((string)now?.Element("weather_code"), out double code) || !Number((string)now.Element("temperature_2m"), out double warm)) throw new FormatException();
             bool snow = code >= 71 && code <= 77 || code == 85 || code == 86;
-            if (code >= 51 && !snow) return Dress.Umbrella;         // drizzle, rain, showers and thunder
+            // 51, the lightest drizzle, is a forecast of next to nothing: mostly it is dry outside.
+            if (code > 51 && !snow) return Dress.Umbrella;          // drizzle, rain, showers and thunder
             return snow || warm <= 5 ? Dress.Scarf : Dress.None;
         }
     }

@@ -38,7 +38,7 @@ namespace TaskbarKitty
                 // Towards the far end of the whole desktop, across every screen on the way.
                 var desk = SystemInformation.VirtualScreen;
                 double middle = desk.Left + desk.Width / 2.0;
-                brain.WalkTo(desk.Left + desk.Width * (brain.X > middle ? 0.15 : 0.75));
+                brain.Stroll(desk.Left + desk.Width * (brain.X > middle ? 0.15 : 0.75));
             });
             int wild = play.Count;
             menu.Opening += (s, e) => { for (int i = games; i < wild; i++) play[i].Available = !calm; };

@@ -22,6 +22,7 @@ namespace TaskbarKitty
         bool running;
         double toBed;               // how long she will stay in the bed she is walking to, 0 when she isn't
         bool peek;                  // she only wants to sit in it
+        bool outing;                // you sent her on this walk
         bool focusNap, meowNext;    // asleep because you are working; and what she does after stretching
 
         public Pose Pose { get; private set; }
@@ -42,7 +43,7 @@ namespace TaskbarKitty
         public bool BedTaken;
         /// <summary>It is a cardboard box, which is for sitting in too.</summary>
         public bool BedIsBox;
-        /// <summary>You are working against the clock, so she sleeps.</summary>
+        /// <summary>You are working against the clock, so she sleeps, except when you play with her.</summary>
         public bool Focus;
         /// <summary>She sits, lies and sleeps, and only walks to her bed or to something to eat.</summary>
         public bool Calm;
@@ -132,7 +133,7 @@ namespace TaskbarKitty
 
             if (Focus)
             {
-                bool free = Pose == Pose.Sit || Pose == Pose.Groom || Pose == Pose.Boxed || Pose == Pose.Type || Pose == Pose.Walk && toBed == 0;
+                bool free = Pose == Pose.Sit || Pose == Pose.Groom || Pose == Pose.Boxed || Pose == Pose.Type || Pose == Pose.Walk && toBed == 0 && !outing;
                 if (free && Toy == null && double.IsNaN(LaserX)) { Forget(); focusNap = true; LongNap(double.MaxValue, scale); return; }
             }
             else if (focusNap)
@@ -261,10 +262,10 @@ namespace TaskbarKitty
         /// <summary>True while the window she is on is still there, only behind another one.</summary>
         bool Cling(double half) { return Covered != null && ground != null && ground.Id > 0 && Ride(Covered, half); }
 
-        /// <summary>Chases the ball of yarn when it is at her level, and bats it away when she reaches it.</summary>
+        /// <summary>Chases the ball of yarn when it is at her level, and bats it away when she reaches it. While you work she wakes up for it.</summary>
         bool Play(double half, double scale)
         {
-            if (Pose == Pose.Stretch || Asleep || Math.Abs(Toy.Y - Feet) > 40 * scale) return false;
+            if (Pose == Pose.Stretch || Asleep && (!Focus || Away) || Math.Abs(Toy.Y - Feet) > 40 * scale) return false;
             double gap = Toy.X - (X + half);
             if (Toy.Runs) Toy.Flee(X + half, scale);
             if (Math.Abs(gap) <= 27 * scale)            // just over half of her, or she can't reach a screen's corner
@@ -406,7 +407,7 @@ namespace TaskbarKitty
 
         bool BedIsNear(double scale) { return ground != null && ground.Id < 0 && !BedTaken && !double.IsNaN(BedX) && Math.Abs(BedY - Feet) <= scale; }
 
-        void Forget() { wall = 0; toBed = 0; peek = false; plan = Plan.None; running = false; }
+        void Forget() { wall = 0; toBed = 0; peek = outing = false; plan = Plan.None; running = false; }
 
         /// <summary>Walks up to the mouse, when it is somewhere above what she is on.</summary>
         bool Come(Plan why, double scale)
@@ -558,7 +559,7 @@ namespace TaskbarKitty
         public bool OnWindow { get { return ground != null && ground.Id > 0; } }
         public bool InAir { get { return Pose == Pose.Held || Pose == Pose.Fall || Pose == Pose.Parachute || Pose == Pose.Leap || Pose == Pose.Dive || Pose == Pose.Climb; } }
 
-        public void WalkTo(double x)
+        void WalkTo(double x)
         {
             if (InAir) return;
             Forget();
@@ -566,6 +567,9 @@ namespace TaskbarKitty
             FaceLeft = x < X;
             Enter(Pose.Walk, 0);
         }
+
+        /// <summary>A walk you send her on. She finishes it, also while you work.</summary>
+        public void Stroll(double x) { if (InAir) return; WalkTo(x); outing = true; }
 
         public void Pet() { if (InAir) return; Enter(Pose.Happy, 3); Did?.Invoke(Deed.Petted); }
         public void Meow(double seconds = 2) { if (!InAir) Enter(Pose.Meow, seconds); }

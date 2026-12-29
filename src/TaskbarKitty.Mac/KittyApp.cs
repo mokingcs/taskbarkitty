@@ -471,7 +471,7 @@ namespace TaskbarKitty
             if (!calm) play.Add("Go for a walk", () =>
             {
                 double left = displays.Min(d => d.Left), wide = displays.Max(d => d.Right) - left;
-                brain.WalkTo(left + wide * (brain.X > left + wide / 2 ? .15 : .75));
+                brain.Stroll(left + wide * (brain.X > left + wide / 2 ? .15 : .75));
             });
             play.Add("Meow", () => brain.Meow());
             play.Add("Short nap", () => brain.Nap(false, Scale));
@@ -605,7 +605,7 @@ namespace TaskbarKitty
                     case "treat": PutDown(Toss.Treat, -1); break;
                     case "yarn": PutDown(Toss.Yarn, -1); Mind.Did(Deed.Played); break;
                     case "mouse": PutDown(Toss.Mouse, -1); Mind.Did(Deed.Played); break;
-                    case "walk": brain.WalkTo(left + wide * (brain.X > left + wide / 2 ? .15 : .75)); break;
+                    case "walk": brain.Stroll(left + wide * (brain.X > left + wide / 2 ? .15 : .75)); break;
                     case "meow": brain.Meow(); break;
                     case "nap": brain.Nap(true, Scale); break;
                 }
