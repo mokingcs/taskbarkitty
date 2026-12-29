@@ -115,6 +115,17 @@
     const offer = [...document.querySelectorAll('button')].find((e) => e.textContent.startsWith('I stopped at')); offer.click(); check(last() === 'until' && offer.textContent.includes('(30 min)'), 'offers when you stopped');
     tell({ last: null });
 
+    // nothing you do is lost when news comes in halfway
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    kitty.show('timer'); find('Countdown').click();
+    let box = document.getElementById('minutes'); box.focus(); box.value = '7'; box.dispatchEvent(new Event('input', { bubbles: true })); tell({ fish: 9 });
+    check(document.getElementById('minutes') === box && box.value === '7', 'news leaves the number you are typing alone');
+    const go = find('Start Maths'); go.dispatchEvent(new Event('pointerdown', { bubbles: true })); box.dispatchEvent(new Event('change')); tell({ fish: 10 });
+    check(go.isConnected, 'and the button under your mouse'); dispatchEvent(new Event('pointerup')); go.click(); check(last().startsWith('start\n7\nMaths'), 'which then starts with that number');
+    await wait(50); check(!go.isConnected && document.getElementById('minutes').value === '7', 'and the page catches up');
+    box = document.getElementById('minutes'); box.value = '9'; box.dispatchEvent(new Event('input', { bubbles: true })); find('Start Maths').click(); check(last().startsWith('start\n9\n'), 'also when you go straight to the button');
+    box = document.getElementById('minutes'); box.value = '11'; box.dispatchEvent(new Event('input', { bubbles: true })); tell({ fish: 11 }); await wait(5200); check(document.getElementById('minutes') !== box && document.getElementById('minutes').value === '11', 'and a number you leave there is used');
+
     // putting a session right
     kitty.sessions([[S.today, 'Maths', 50, '', 0, '10:00', 's/1']]); kitty.show('stats'); find('Day').click(); find('Change Maths from 10:00').click(); type('fix', 35); type('fixof', 'French', 'change');
     check(fits(), 'the row to change it fits'); find('Save').click(); check(last() === 'correct\ns/1\n35\nFrench', 'corrects a session');

@@ -31,7 +31,7 @@ namespace TaskbarKitty
         readonly People people;
         readonly Dictionary<string, Person> all = new();
 
-        public Rooms(string folder, People people) { this.folder = Path.Combine(folder, "people"); this.people = people; ReadGoal(); }
+        public Rooms(string folder, People people) { this.folder = Path.Combine(folder, "people"); this.people = people; ReadGoal(); ReadParties(); }
 
         string FileOf(string name) => Path.Combine(folder, name + ".room");
 
@@ -77,7 +77,8 @@ namespace TaskbarKitty
             return Room.CardOf(Room.Clean(p[0], Room.LongestName), p[1] == "1", Room.Clean(p[2], 60), (int)hat);
         }
 
-        static bool Busy(Person p, DateTime utc) => p.Timer is { Ended: false } t && utc - p.Heard < Gone && utc < t.Started.AddMinutes(t.Length == 0 ? FocusTimer.Longest : t.Length);
+        /// <summary>With the timer running and a sign of life. A phone in a pocket gives none: the server looks after that one.</summary>
+        static bool Busy(Person p, DateTime utc) => p.Timer is { Ended: false } t && (utc - p.Heard < Gone || p.Phone == t.Id) && utc < t.Started.AddMinutes(t.Length == 0 ? FocusTimer.Longest : t.Length);
 
         static bool GoodId(string id) => id.Length is >= 8 and <= 20 && id.All(char.IsAsciiLetterOrDigit);
 
@@ -86,6 +87,20 @@ namespace TaskbarKitty
         readonly List<Party> parties = new();
         int goal;                                                   // hours, or 0
         string reached = "";                                        // the Monday of the last week in which it was
+        string PartiesFile => Path.Combine(folder, "parties");
+
+        void SaveParties() { Directory.CreateDirectory(folder); File.WriteAllLines(PartiesFile + ".new", parties.Select(p => p.ToString())); File.Move(PartiesFile + ".new", PartiesFile, true); }
+        void ReadParties() { if (File.Exists(PartiesFile)) parties.AddRange(File.ReadAllLines(PartiesFile).Select(Party.Read).Where(p => p != null)); }
+
+        /// <returns>What others may know of it, or null when everybody in it would rather not be seen.</returns>
+        Party Seen(Party x, DateTime utc)
+        {
+            bool Shows(string n) => people.Names.Contains(n) && !people.StoreOf(n).Hidden;
+            var who = x.Who.Where(w => Shows(w) && (utc < x.Start || Busy(Of(w), utc))).ToList();
+            string from = Shows(x.From) ? x.From : who.FirstOrDefault();
+            return from == null ? null : new Party { Id = x.Id, From = from, Minutes = x.Minutes, Start = x.Start, Who = who };
+        }
+
         string GoalFile => Path.Combine(folder, "goal");
 
         void SaveGoal() { Directory.CreateDirectory(folder); File.WriteAllText(GoalFile + ".new", goal + "," + reached); File.Move(GoalFile + ".new", GoalFile, true); }
@@ -107,6 +122,9 @@ namespace TaskbarKitty
         }
 
         // ---- a phone, which is not always there: the server looks after its timer ----
+
+        /// <summary>For everybody, or friends would only hear of it once that phone is looked at again.</summary>
+        void SettleAll(DateTime utc) { foreach (string n in people.Names.ToList()) { var p = Of(n); if (Settle(n, p, utc)) Save(n, p); } }
 
         /// <summary>Keeps a timer from a phone going, and writes down what it came to when it is over.</summary>
         /// <returns>True when something changed.</returns>
@@ -148,7 +166,8 @@ namespace TaskbarKitty
             {
                 var me = Of(name);
                 var store = people.StoreOf(name);
-                bool changed = Settle(name, me, utc);
+                bool changed = false;
+                SettleAll(utc);
                 me.Offset = offset;
                 if (words[0] is "start" or "stop" && me.Timer is { Ended: false })
                 {
@@ -188,7 +207,8 @@ namespace TaskbarKitty
             lock (all)
             {
                 var me = Of(name);
-                bool changed = Settle(name, me, utc);
+                bool changed = false;
+                SettleAll(utc);
                 foreach (string line in lines.Skip(1))
                 {
                     int eq = line.IndexOf('=');
@@ -225,10 +245,11 @@ namespace TaskbarKitty
                             parties.RemoveAll(x => utc > x.End || x.From == name && x.Id != t[0]);          // one at a time for each person
                             if (parties.Any(x => x.Id == t[0]) || people.StoreOf(name).Hidden) break;
                             parties.Add(new Party { Id = t[0], From = name, Minutes = (int)minutes, Start = utc.AddMinutes(Party.Lobby), Who = { name } });
+                            SaveParties();
                             break;
                         case "join":
                             var party = parties.FirstOrDefault(x => x.Id == value);
-                            if (party != null && !party.Who.Contains(name) && !people.StoreOf(name).Hidden) party.Who.Add(name);
+                            if (party != null && !party.Who.Contains(name) && !people.StoreOf(name).Hidden) { party.Who.Add(name); SaveParties(); }
                             break;
                         case "got": if (me.Gifts.RemoveAll(g => g.Id == value) > 0) changed = true; break;
                         case "give":
@@ -257,8 +278,7 @@ namespace TaskbarKitty
                 if (me.Plan != null && me.Plan.Id == me.Timer?.Id) s.Append("rounds=").Append(me.Plan).Append('\n');
                 s.Append("level=").Append(Records.Level).Append('\n');
                 parties.RemoveAll(x => utc > x.End);
-                foreach (var x in parties)
-                    s.Append("together=").Append(new Party { Id = x.Id, From = x.From, Minutes = x.Minutes, Start = x.Start, Who = x.Who.Where(w => people.Names.Contains(w) && !people.StoreOf(w).Hidden && (utc < x.Start || Busy(Of(w), utc))).ToList() }).Append('\n');
+                foreach (var x in parties.Select(x => Seen(x, utc)).Where(x => x != null)) s.Append("together=").Append(x).Append('\n');
                 if (goal > 0) s.Append("goal=").Append(GoalNow(today)).Append('\n');
                 foreach (var g in me.Gifts) s.Append($"gift={g.Id},{g.From},{(g.Nudge ? 1 : 0)}\n");
                 foreach (string n in people.Names.ToList())

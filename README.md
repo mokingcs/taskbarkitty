@@ -4,15 +4,17 @@ A little tabby cat that lives on your Windows 11 taskbar or your Mac's Dock, cli
 
 ![Every pose with every hat](docs/poses.png)
 
-## New in 1.5.0
+## New in 1.6.0
 
-- **A window of his own.** Right-click him and choose **Open Taskbar Kitty** for timers, stats, finds, looks and settings. The menu is short now.
-- **Subjects**, each with a stopwatch or a countdown, and what you studied by day, week and month.
-- **[Friends](#friends).** See who is studying, share a leaderboard, and send treats and nudges. Their cats come to sleep on your taskbar.
-- **One timer on all your PCs.** Start it on one and stop it on another.
-- **Four more coats**, a slider for the size, and male or female.
+- **Rounds.** Study in a few stretches with breaks in between, on all your PCs at once.
+- **To-dos and exams** for each subject, and sessions you can change, remove or add afterwards.
+- **[Study together](#friends).** Start a session your friends can join, share a goal for the week, or study without being seen.
+- **[On your phone](#on-your-phone).** Start and stop the timer there, through your own server.
+- **Rain, a fireplace or purring** while you study.
+- **In the taskbar and the Dock.** The window opens when you start the app again, and says at the bottom right whether you have the latest version.
+- **A keyboard shortcut** to start and stop, a **calm** cat, playing without a mouse, your study time as a file, and a coat and hat for the second cat.
 
-Versions 1.1.0 and newer on Windows, and 1.3.0 and newer on a Mac, [update by themselves](#updates) and keep everything you had. If you run a [server](#your-own-server), update that by hand, and first. From then on everybody with a link to it sees each other's cat, subject and study time.
+Versions 1.1.0 and newer on Windows, and 1.3.0 and newer on a Mac, [update by themselves](#updates) and keep everything you had. If you run a [server](#your-own-server), update that by hand, and first. Everybody with a link to it sees each other's cat, subject and study time, unless you switch that off.
 
 ![The Friends page, with who is studying and the leaderboard](docs/friends.png)
 
