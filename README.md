@@ -173,7 +173,7 @@ bash src/TaskbarKitty.Mac/build.sh
 
 1. In the window, choose **Looks** > **Add your own**. That opens a folder with a template and these steps.
 2. Copy `Template/Loewie.png` into the folder as `Name.png`. The file name is the name in the menu.
-3. Replace each drawing with the new cat's, keeping the picture's size and each drawing's place, size and facing. The hats and eyelids are in the same picture. Save as an 8-bit RGBA PNG.
+3. Replace each drawing with the new cat's, keeping each drawing's place, size and facing. The whole picture can be larger or smaller, up to 4 times as wide and high, as long as it keeps its shape. The hats and eyelids are in the same picture. Save as an 8-bit RGBA PNG.
 4. Choose the new cat under **Looks**. If something is wrong with the picture, a message says what.
 
 To put a cat in the app for everyone, add the picture to `src/TaskbarKitty/Cat/cats` instead, run the check above, look at `preview/tricks.png` and build.

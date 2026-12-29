@@ -90,7 +90,7 @@ namespace TaskbarKitty
             using (var to = System.IO.File.Create(System.IO.Path.Combine(template, "Loewie.png"))) from.CopyTo(to);
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "How to add a cat.txt"), string.Join(Environment.NewLine,
                 "1. Copy Template/Loewie.png into this folder and give it the cat's name, such as Luna.png.",
-                "2. Replace each drawing with the new cat's. Keep the picture the same size, and every drawing in the same place, the same size and facing the same way.",
+                "2. Replace each drawing with the new cat's. Keep every drawing in the same place, the same size and facing the same way. The whole picture can be larger or smaller, as long as it keeps its shape.",
                 "3. Save it as an ordinary 8-bit PNG with a see-through background.",
                 "4. Right-click the cat, open Taskbar Kitty and choose the new one under Looks. There is no need to restart.", ""));
         }

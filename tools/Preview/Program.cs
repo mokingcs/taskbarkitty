@@ -1132,6 +1132,21 @@ Check(CatArt.Cats.SequenceEqual(new[] { "Loewie", "Ginger", "Grey", "Black", "Cr
 Check(CatArt.FindCats(cats) == null, "doesn't read the folder again when nothing changed");
 File.Delete(Path.Combine(cats, "Luna.png"));
 Check(art.Render(Pose.Sit, 1, false, Hat.None, S, 5).SequenceEqual(art.Render(Pose.Sit, 1, false, Hat.None, S)), "a cat whose file disappears turns back into the tabby");
+foreach (string f in Directory.GetFiles(cats, "*.png")) File.Delete(f);
+// the same picture in blocks of 2 by 2, so that each size holds exactly as much
+byte[] Sheet(double size) { int w = (int)(760 * size), h = (int)(1106 * size); return Png(Enumerable.Range(0, w * h).Select(i => { int x = (int)(i % w / size / 2), y = (int)(i / w / size / 2); return (uint)(x * 5 % 4 * 85) << 24 | (uint)(x * 37 % 256) << 16 | (uint)(y * 53 % 256) << 8 | (uint)((x + y) * 11 % 256); }).ToArray(), w, h); }
+File.WriteAllBytes(Path.Combine(cats, "A.png"), Sheet(1));
+File.WriteAllBytes(Path.Combine(cats, "Double.png"), Sheet(2));
+File.WriteAllBytes(Path.Combine(cats, "Halved.png"), Sheet(.5));
+File.WriteAllBytes(Path.Combine(cats, "Odd.png"), Png(Enumerable.Repeat(0xff804020, 1664 * 2420).ToArray(), 1664, 2420));
+File.WriteAllBytes(Path.Combine(cats, "Wide.png"), Png(new uint[1106 * 1106], 1106, 1106));
+File.WriteAllBytes(Path.Combine(cats, "Huge.png"), Png(new uint[3800 * 5530], 3800, 5530));
+refused = CatArt.FindCats(cats)!;
+Check(CatArt.Cats.Skip(5).SequenceEqual(new[] { "A", "Double", "Halved", "Odd" }) && refused.Length == 2 && refused[0].Contains("too large") && refused[1].Contains("shape"), "takes a picture of another size, but not of another shape or a giant one");
+uint[] exact = art.Render(Pose.Sit, 1, false, Hat.None, S, 5);
+bool Alike(int cat) => art.Render(Pose.Sit, 1, false, Hat.None, S, cat).Zip(exact).All(p => new[] { 0, 8, 16, 24 }.All(b => Math.Abs((int)(p.First >> b & 255) - (int)(p.Second >> b & 255)) <= 1));
+Check(exact.Distinct().Count() > 100 && Alike(6) && Alike(7), "and makes it fit, without changing how the cat looks");
+Check(art.Render(Pose.Sit, 1, false, Hat.None, S, 8).Any(p => p == 0xff804020), "also when it isn't a whole number of times larger");
 Directory.Delete(cats, true);
 CatArt.FindCats(cats);
 

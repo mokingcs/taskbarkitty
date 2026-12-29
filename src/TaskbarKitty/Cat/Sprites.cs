@@ -76,7 +76,7 @@ namespace TaskbarKitty
         }
 
         const string Extra = "cats.";
-        const int SheetW = 760, SheetH = 1106;
+        const int SheetW = 760, SheetH = 1106, Largest = 4;      // a sheet can be this many times larger, and is made to fit
 
         static List<Source> BuiltIn()
         {
@@ -157,7 +157,8 @@ namespace TaskbarKitty
                 {
                     w = Int(f, at + 8); h = Int(f, at + 12);
                     if (f[at + 16] != 8 || f[at + 17] != 6 || f[at + 20] != 0) throw new InvalidDataException("the picture must be a plain 8-bit RGBA PNG");
-                    if (cat && (w != SheetW || h != SheetH)) throw new InvalidDataException("the picture must be " + SheetW + " by " + SheetH + " pixels, like Loewie.png");
+                    if (cat && (w <= 0 || h <= 0 || Math.Abs((double)w * SheetH / ((double)h * SheetW) - 1) > .02)) throw new InvalidDataException("the picture is " + w + " by " + h + " pixels, which is another shape than Loewie.png. Make it " + SheetW + " by " + SheetH + ", or another size with the same shape");
+                    if (cat && w > SheetW * Largest) throw new InvalidDataException("the picture is too large. It can be up to " + SheetW * Largest + " by " + SheetH * Largest + " pixels");
                 }
                 else if (type == "IDAT") packed.Write(f, at + 8, len);
                 at += len + 12;
@@ -168,7 +169,6 @@ namespace TaskbarKitty
             var raw = new MemoryStream();
             using (var z = new DeflateStream(packed, CompressionMode.Decompress)) z.CopyTo(raw);
             byte[] d = raw.ToArray();
-            px = new float[w * h * 4];
             int row = w * 4;
             for (int y = 0; y < h; y++)
             {
@@ -179,6 +179,13 @@ namespace TaskbarKitty
                     int guess = filter == 1 ? left : filter == 2 ? up : filter == 3 ? (left + up) / 2 : filter == 4 ? Paeth(left, up, corner) : 0;
                     d[start + i] = (byte)(d[start + i] + guess);
                 }
+            }
+            if (cat && (w != SheetW || h != SheetH)) { px = Fit(d, w, h); w = SheetW; h = SheetH; return; }
+
+            px = new float[w * h * 4];
+            for (int y = 0; y < h; y++)
+            {
+                int start = y * (row + 1) + 1;
                 for (int x = 0; x < w; x++)
                 {
                     int s = start + x * 4, o = (y * w + x) * 4;
@@ -194,6 +201,31 @@ namespace TaskbarKitty
                     px[o] = r * a; px[o + 1] = g * a; px[o + 2] = b * a; px[o + 3] = a;
                 }
             }
+        }
+
+        /// <summary>A sheet of another size, made to fit: every pixel is the average of what it covers.</summary>
+        /// <param name="d">Rows of r, g, b, a, each with a byte in front.</param>
+        static float[] Fit(byte[] d, int w, int h)
+        {
+            var to = new float[SheetW * SheetH * 4];
+            double across = (double)w / SheetW, down = (double)h / SheetH;
+            for (int y = 0; y < SheetH; y++)
+                for (int x = 0; x < SheetW; x++)
+                {
+                    double left = x * across, right = Math.Min(w, left + across), top = y * down, bottom = Math.Min(h, top + down);
+                    double r = 0, g = 0, b = 0, a = 0;
+                    for (int j = (int)top; j < bottom; j++)
+                        for (int i = (int)left; i < right; i++)
+                        {
+                            int s = j * (w * 4 + 1) + 1 + i * 4;
+                            double part = (Math.Min(right, i + 1) - Math.Max(left, i)) * (Math.Min(bottom, j + 1) - Math.Max(top, j)) * d[s + 3];
+                            r += d[s] * part; g += d[s + 1] * part; b += d[s + 2] * part; a += part;
+                        }
+                    double all = across * down * 255;
+                    int o = (y * SheetW + x) * 4;
+                    to[o] = (float)(r / all / 255); to[o + 1] = (float)(g / all / 255); to[o + 2] = (float)(b / all / 255); to[o + 3] = (float)(a / all);
+                }
+            return to;
         }
 
         static int Int(byte[] b, int i) { return b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3]; }
