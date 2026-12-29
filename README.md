@@ -42,24 +42,25 @@ He looks for a new release on GitHub shortly after he starts and every few hours
 - **Click** him to pet him.
 - **Drag** him to pick him up, then let go to drop or throw him. From high up he floats back down in his basket, under a little parachute.
 - **Right-click** him, or his icon near the clock, for the menu: start or stop studying, give a treat, play, set a reminder, or hide him for a while.
-- **Open Taskbar Kitty**, in that menu, for everything else.
+- **Open Taskbar Kitty**, in that menu, for everything else. Starting the app again while he is there opens it too. The window has its own button in the taskbar, or icon in the Dock, for as long as it is open.
 
 | In the window | What is there |
 | --- | --- |
-| **Timer** | Your subjects, each with today's time. See [Studying](#studying). |
-| **Friends** | Who else on your server is studying, a leaderboard, and treats to send. See [Friends](#friends). |
-| **Stats** | What you studied by day, week or month, and a plan for the week. |
+| **Timer** | Your subjects, each with today's time, a to-do list and the date of the exam. See [Studying](#studying). |
+| **Friends** | Who else on your server is studying, studying together, a goal for the week, a leaderboard, and treats to send. See [Friends](#friends). |
+| **Stats** | What you studied by day, week or month, sessions to put right, a plan for the week, and **Save as a file** for Excel or Google Sheets. |
+| **Play** | Pet him, feed him and play with him, also with only the keyboard. |
 | **Finds and diary** | The twelve things he can find for you, the golden fish you have earned, and how his days were. |
-| **Looks** | The cat's name, male or female, one of five coats or a cat of your own, hat, and a slider for the size. |
-| **Settings** | A basket or a cardboard box, a second cat, sounds, quiet times, clothes for the weather, updates and your server. |
+| **Looks** | The cat's name, male or female, one of five coats or a cat of your own, hat, and a slider for the size. A second cat has a coat and a hat of its own. |
+| **Settings** | A basket or a cardboard box, a second cat, a calm cat that doesn't run, climb or pounce, a keyboard shortcut to start and stop, sounds, rain, a fire or purring while you study, whether friends see you study, quiet times, clothes for the weather, updates and your server. |
 
-The sounds are of [real cats](src/TaskbarKitty/Cat/sounds/README.txt), with thanks to Joseph Sardin of BigSoundBank and Kerzoven. They are off until you switch them on.
+The sounds are of [real cats](src/TaskbarKitty/Cat/sounds/README.txt), with thanks to Joseph Sardin of BigSoundBank and Kerzoven. They are off until you switch them on. So are the rain and the fire, which the app makes itself.
 
 ## Studying
 
 ![The Timer page, with a subject running](docs/timer.png)
 
-Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. Say what you want to finish if you like. The cat sleeps meanwhile. Press play next to another subject to go straight on with that one.
+Add your subjects under **Timer**, and press play next to one. The **Stopwatch** counts up until you stop, for at most 3 hours. The **Countdown** runs for as long as you choose. **Rounds** are a few countdowns with a break after each, 4 of 25 minutes to begin with; they go on by themselves, and you can skip a break or stop at any time. Say what you want to finish if you like. The cat sleeps meanwhile. Press play next to another subject to go straight on with that one.
 
 When you stop, or the time is up:
 
@@ -68,6 +69,10 @@ When you stop, or the time is up:
 - there is a break of 5 minutes, or 10 after 50 minutes of work, in which the cat wants to play.
 
 Everything from 1 minute on counts for your totals. Time in which the PC was off or asleep doesn't. A new day starts at 5:00, so a late evening belongs to the day it began on.
+
+Click a subject for its **to-do list** and its **exam**. Press play next to something to do and it becomes what you want to finish: say yes afterwards, and it is ticked off. What isn't done simply stays. In the last week before an exam he mentions it once a day, and on the day he wishes you luck.
+
+Forgot to stop? If you hadn't touched the PC for a while, he offers the time you last did. Under **Stats** > **Day** you can change or remove a session, or add one you forgot. He keeps the fish he earned.
 
 **Stats** > **Plan for the week** is for a number of days, not a streak. A day with 15 minutes counts, and the week that goes as planned brings you a find you don't have yet, the rarest first. You never hear about a day you missed.
 
@@ -81,11 +86,19 @@ With a [server](#your-own-server) you can study together. Paste your link under 
 
 **Send a treat** and their cat gets it in the next break. **Nudge** somebody who isn't studying, once an hour at most, and their cat meows at them.
 
-They see the same of you: your name on the server, your cat's name and looks, your subject and your study time. What you want to finish is not shown to them. Of a cat you drew yourself, they see the tabby.
+**Study together**: choose how long, and everybody gets a message and can join. It starts after two minutes, with the same time and the same break for everybody, and your cats lie close together. Leaving early is fine.
+
+**This week, all of us** is a goal in hours that everybody's time adds to. It shows the total, not who did how much. When you get there, every cat finds the same thing.
+
+They see the same of you: your name on the server, your cat's name and looks, your subject and your study time. What you want to finish is not shown to them. Of a cat you drew yourself, they see the tabby. Switch off **Settings** > **Show friends when I study** and they see your cat, but not that you study, what, or how long. Your time doesn't count for the week's goal then.
+
+## On your phone
+
+Open your link in your phone's browser to start and stop the timer there, and to see who is studying. The cats at home go to sleep with it. Add the page to your home screen to have it at hand. The phone has to be able to reach the server: in the same house, over Tailscale, or over `https://`.
 
 ## Your own server
 
-It keeps your PCs the same and shows you your friends. One timer runs on all your PCs: start it on one and stop it on another, and it counts once. What you achieve is the same everywhere too: study sessions with their subjects and goals, finds, fish and friendship. His looks, name and settings, the reminders and the week's plan stay on each PC. This goes through a small server of your own, at home for instance, and nowhere else. Without one everything stays on the PC.
+It keeps your PCs the same and shows you your friends. One timer runs on all your PCs: start it on one and stop it on another, and it counts once. What you achieve is the same everywhere too: study sessions with their subjects and goals, to-do lists, exams, finds, fish and friendship. His looks, name and settings, the reminders and the week's plan stay on each PC. This goes through a small server of your own, at home for instance, and nowhere else. Without one everything stays on the PC.
 
 You need Docker on the server:
 
@@ -103,7 +116,7 @@ The last line makes a link for one person. On each PC, paste it under **Friends*
 - Everyone with a link sees each other under [Friends](#friends): make one only for people who should. For separate groups, run a server for each. The app shows nobody what somebody else wants to finish, but whoever runs the server can read its files.
 - Plain `http://` is only accepted for a server at home or on Tailscale. To reach it from anywhere else, use Tailscale, or put a reverse proxy with `https://` in front of it. Don't open port 8080 to the internet.
 - Everything is in the volume `kittysync_kitty`: `people.txt` and two small text files for each person. Stop the server before you put back a backup. If the volume is lost, the PCs fill a new server again once they have a new link.
-- To update: `git pull`, then `docker compose up -d --build`. Update the server before the cats: they still sync with an older one, but have no friends and no shared timer until then.
+- To update: `git pull`, then `docker compose up -d --build`. Update the server before the cats: they still sync with an older one, but some things, such as friends, to-dos on all your PCs or a goal for the week, wait until then.
 
 ## What he notices
 

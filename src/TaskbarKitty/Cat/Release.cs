@@ -13,6 +13,9 @@ namespace TaskbarKitty
     {
         const string Downloads = "https://github.com/mokingcs/taskbarkitty/releases/download/";
 
+        /// <summary>What the last look at GitHub came to, for her window: "checking", "latest", "ready" once it is in place, "newer" when she can't take it, "failed", or nothing yet.</summary>
+        public static volatile string State = "";
+
         public Version Version;
         public string Url, Sha256;
 

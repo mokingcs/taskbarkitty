@@ -62,6 +62,8 @@ namespace TaskbarKitty
         public string Login;
         public string Cat, Look, Subject;
         public bool Female, Studying, MayTreat, MayNudge;
+        /// <summary>You are studying together.</summary>
+        public bool Together;
         public int Hat, Length, Today, Week;
         public DateTime Started;
         public string Name { get { return Login.Length == 0 ? "" : char.ToUpperInvariant(Login[0]) + Login.Substring(1); } }
@@ -92,6 +94,27 @@ namespace TaskbarKitty
     /// <summary>Something another person sent.</summary>
     public sealed class Gift { public string Id, From; public bool Nudge; }
 
+    /// <summary>A stretch of work that everybody on the server can join.</summary>
+    public sealed class Party
+    {
+        /// <summary>How long before the start others can say yes, and the least that must be left to still join.</summary>
+        public const int Lobby = 2, Least = 5;
+        public string Id, From;
+        public DateTime Start;
+        public int Minutes;
+        public List<string> Who = new List<string>();
+        public DateTime End { get { return Start.AddMinutes(Minutes); } }
+
+        public override string ToString() { return string.Join(",", Id, From, Moment.Write(Start), Minutes.ToString(CultureInfo.InvariantCulture), string.Join("+", Who)); }
+
+        public static Party Read(string text)
+        {
+            var p = text.Split(',');
+            if (p.Length != 5 || p[0].Length < 8 || p[0].Length > 20 || p[1] == "" || !Moment.Read(p[2], out var start) || !Records.Number(p[3], out long minutes) || minutes < Least || minutes > FocusTimer.Longest) return null;
+            return new Party { Id = p[0], From = p[1], Start = start, Minutes = (int)minutes, Who = p[4].Split('+').Where(w => w != "").Take(50).ToList() };
+        }
+    }
+
     /// <summary>
     /// What happens right now: your timer on all your PCs, who else is studying, and what they send you. It is asked of the same server
     /// as the <see cref="Sync"/>, but apart from it, as none of this is worth keeping. A server from before there were rooms doesn't know it.
@@ -117,7 +140,7 @@ namespace TaskbarKitty
         DateTime ticked;
         bool visitors, tooOld, wasAway, stale;
 
-        sealed class Answer { public string Problem; public string[] Lines; public List<string> Got, Gifts; }
+        sealed class Answer { public string Problem; public string[] Lines; public List<string> Got, Gifts, Asked; }
 
         public Room(Func<string, string> get, Action<string, string> set, Sync sync, Func<string, string, byte[], byte[]> post)
         {
@@ -139,14 +162,31 @@ namespace TaskbarKitty
         public string Me { get; private set; } = "";
         /// <summary>What the server made of the timer. Set back to null by who looked at it.</summary>
         public TimerState Timer;
+        /// <summary>The rounds that timer is a part of, or null.</summary>
+        public Rounds Plan;
         public readonly List<Gift> Gifts = new List<Gift>();
+        /// <summary>The server knows of goals and of studying together.</summary>
+        public bool Newer { get; private set; }
+        /// <summary>What you all want to reach this week, in hours, or 0, and the minutes you have.</summary>
+        public int Goal { get; private set; }
+        public int GoalMinutes { get; private set; }
+        /// <summary>The week in which it was reached, or null. Set back to null by who looked at it.</summary>
+        public string Reached;
+        public List<Party> Parties { get; private set; } = new List<Party>();
+        readonly List<string> ask = new List<string>();                     // whole lines, on their way
+
+        public void SetGoal(int hours) { Goal = hours; Ask("goal=" + hours.ToString(CultureInfo.InvariantCulture)); }
+        /// <returns>The name of what will be there once the server has answered.</returns>
+        public string Invite(int minutes) { string id = Journal.NewId(); Ask("together=" + id + "," + minutes.ToString(CultureInfo.InvariantCulture)); return id; }
+        public void Join(string id) { Ask("join=" + id); }
+        void Ask(string line) { ask.Add(line); next = 0; }
         /// <summary>The page with friends is open.</summary>
         public bool Watched;
         /// <summary>Friends' cats come and sleep on your taskbar while they study.</summary>
         public bool Visitors { get { return visitors; } set { visitors = value; set("Visitors", value ? "1" : "0"); } }
 
         /// <summary>The cats that are visiting.</summary>
-        public List<Friend> Visiting(DateTime utc) { return visitors && On ? Friends.Where(f => Busy(f, utc)).Take(4).ToList() : new List<Friend>(); }
+        public List<Friend> Visiting(DateTime utc) { return visitors && On ? Friends.Where(f => Busy(f, utc)).OrderBy(f => f.Together ? 0 : 1).Take(4).ToList() : new List<Friend>(); }
         public static bool Busy(Friend f, DateTime utc) { return f.Studying && utc < f.Started.AddMinutes(f.Length == 0 ? FocusTimer.Longest : f.Length); }
 
         public void Give(string to, bool nudge)
@@ -181,12 +221,13 @@ namespace TaskbarKitty
         /// <param name="mine">Your timer as this PC knows it, or null.</param>
         /// <param name="away">Nobody is at this PC.</param>
         /// <returns>Something to say, or null.</returns>
-        public string Tick(double dt, DateTime now, TimerState mine, bool away)
+        public string Tick(double dt, DateTime now, TimerState mine, bool away, Rounds plan = null)
         {
             if (waiting > 0) waiting = Math.Max(0, waiting - dt);
             if (link != sync.Link)
             {
                 link = sync.Link; asking = null; next = 1; Open = tooOld = false; Trouble = null; Me = ""; Friends = new List<Friend>(); Gifts.Clear(); gifts.Clear(); got.Clear(); sentCard = "";
+                ask.Clear(); Parties = new List<Party>(); Newer = false; Goal = GoalMinutes = 0; Reached = null;
             }
             if (!On) return null;
             next -= dt;
@@ -211,14 +252,15 @@ namespace TaskbarKitty
                 }
                 foreach (string id in a.Got) got.Remove(id);
                 foreach (string g in a.Gifts) gifts.Remove(g);
+                foreach (string l in a.Asked) ask.Remove(l);
                 Read(a.Lines, stale);
                 Open = true; Trouble = null; tooOld = false;
-                next = got.Count + gifts.Count > 0 || stale && !away ? 0 : Watched ? Watching : away && (mine == null || mine.Ended) ? Seldom : Often;
+                next = got.Count + gifts.Count + ask.Count > 0 || stale && !away ? 0 : Watched ? Watching : away && (mine == null || mine.Ended) ? Seldom : Often;
                 if (Friends.Count == 0 || get("RoomTold") == "1") return null;
                 set("RoomTold", "1");
                 return "You share your server with " + Names(Friends) + ". You can now see each other's cat, subject and study time, but never what you typed as a goal. Look under Friends.";
             }
-            string card = Card(), timer = mine == null ? "" : mine.Text(false);
+            string card = Card(), timer = mine == null ? "" : mine.Text(false) + plan;
             if (card != sentCard || timer != sentTimer) next = Math.Min(next, 1);
             if (Watched) next = Math.Min(next, Watching);
             if (next > 0) return null;
@@ -226,6 +268,9 @@ namespace TaskbarKitty
             next = Often; sentCard = card; sentTimer = timer;
             var letter = new StringBuilder(Hello).Append(' ').Append(Records.Day(Study.DayOf(now))).Append("\ncard=").Append(card).Append('\n');
             if (mine != null) letter.Append("timer=").Append(mine).Append('\n');
+            if (mine != null && plan != null && plan.Id == mine.Id) letter.Append("rounds=").Append(plan).Append('\n');
+            var asked = ask.Take(10).ToList();
+            foreach (string l in asked) letter.Append(l).Append('\n');
             var told = got.Take(50).ToList(); var given = gifts.Take(20).ToList();
             foreach (string id in told) letter.Append("got=").Append(id).Append('\n');
             foreach (string g in given) letter.Append("give=").Append(g).Append('\n');
@@ -236,7 +281,7 @@ namespace TaskbarKitty
                 try
                 {
                     var lines = Encoding.ASCII.GetString(post(to, key, bytes)).Split('\n');
-                    return lines[0] == Hello ? new Answer { Lines = lines, Got = told, Gifts = given } : new Answer { Problem = "there is something else at that address" };
+                    return lines[0] == Hello ? new Answer { Lines = lines, Got = told, Gifts = given, Asked = asked } : new Answer { Problem = "there is something else at that address" };
                 }
                 catch (IOException e) { return new Answer { Problem = e.Message }; }
             });
@@ -253,6 +298,8 @@ namespace TaskbarKitty
         {
             var there = new HashSet<string>();
             var friends = new List<Friend>();
+            var parties = new List<Party>(); bool newer = false; int goal = 0, reachedMinutes = 0;
+            Plan = null;
             foreach (string line in lines.Skip(1))
             {
                 int eq = line.IndexOf('=');
@@ -262,6 +309,15 @@ namespace TaskbarKitty
                 {
                     case "me": Me = value; break;
                     case "timer": Timer = TimerState.Read(value); break;
+                    case "rounds": Plan = Rounds.Read(value); break;
+                    case "level": newer = value == Records.Level; break;
+                    case "together": var party = Party.Read(value); if (party != null && parties.Count < 20) parties.Add(party); break;
+                    case "goal":
+                        var w = value.Split(',');
+                        if (w.Length != 3 || !Records.Number(w[0], out long hours) || !Records.Number(w[1], out long minutes) || hours > 1000 || minutes > 1000000) break;
+                        goal = (int)hours; reachedMinutes = (int)minutes;
+                        if (Records.Day(w[2], out _)) Reached = w[2];
+                        break;
                     case "friend": var f = Friend.Read(value); if (f != null && friends.Count < 200) friends.Add(f); break;
                     case "gift":
                         var p = value.Split(',');
@@ -278,6 +334,9 @@ namespace TaskbarKitty
             }
             Gifts.RemoveAll(g => !there.Contains(g.Id));              // another PC was first
             Friends = friends;
+            Newer = newer; Parties = parties; GoalMinutes = reachedMinutes;
+            if (!ask.Any(l => l.StartsWith("goal=", StringComparison.Ordinal))) Goal = goal;
+            foreach (var f in friends) f.Together = parties.Any(p => p.Who.Contains(Me) && p.Who.Contains(f.Login));
             waiting = waiting > 0 ? 0 : waiting;
         }
     }

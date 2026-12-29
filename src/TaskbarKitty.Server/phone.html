@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kitty">
+<meta name="theme-color" content="#a33430">
+<link rel="icon" href="phone.png"><link rel="apple-touch-icon" href="phone.png">
+<title>Taskbar Kitty</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--soft:#f3f2f4;--ink:#221d24;--mut:#5f5963;--line:#dedbe0;--red:#b03a36}
+@media(prefers-color-scheme:dark){:root{--bg:#211d25;--soft:#2e2933;--ink:#f6f2f6;--mut:#b9b1bd;--line:#443d4a;--red:#ef8f86}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.4 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+h1,h2,p{margin:0}h1{font-size:28px;line-height:1.15}h2{font-size:18px;margin-top:12px}.m{color:var(--mut);font-size:15px}
+button,input{font:inherit;color:inherit;min-height:48px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+button{font-weight:700;cursor:pointer}button:disabled{opacity:.6}.p{background:#b03a36;border-color:#b03a36;color:#fff}[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+input{flex:1;min-width:0}:focus-visible{outline:3px solid #2f6ea8;outline-offset:2px}
+.r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.s{text-align:start;overflow-wrap:anywhere}
+.big{font-size:64px;font-weight:800;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main></main>
+<script>
+'use strict';
+const main = document.querySelector('main');
+/* The key stays behind the #, so that the page still knows it from the home screen. */
+const key = decodeURIComponent(location.hash.slice(1));
+let S = null, ahead = 0, minutes = 0, typed = '', trouble = '', busy = false, tick = null;
+const el = (tag, set, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(set || {})) if (k === 'onclick' || k === 'oninput') e[k] = v; else if (k === 'value') e.value = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  e.append(...kids.flat().filter((k) => k != null && k !== false));
+  return e;
+};
+const pad = (n) => String(n).padStart(2, '0');
+const long = (m) => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+const clock = (s) => Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
+const since = (at) => Math.max(0, Math.floor((Date.now() + ahead - at) / 1000));
+const done = () => S.running ? Math.min(since(S.started), (S.length || S.longest) * 60) : 0;
+
+async function ask(...words) {
+  if (busy || !key) return;
+  busy = true; if (words.length) draw();
+  try {
+    const answer = await fetch('v1/phone', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: [-new Date().getTimezoneOffset(), ...(words.length ? words : ['look'])].map((w) => String(w).replace(/\n/g, ' ')).join('\n') });
+    if (answer.ok) { S = await answer.json(); ahead = S.now - Date.now(); trouble = ''; if (words[0] === 'start') typed = ''; }
+    else trouble = answer.status === 401 ? 'This link no longer works. Ask whoever looks after the server for a new one.' : 'The server didn\u2019t understand that.';
+  } catch { trouble = 'I can\u2019t reach the server. If it is at home, this phone has to be there too, or on Tailscale.'; }
+  busy = false; draw();
+}
+
+function draw() {
+  const at = document.activeElement && document.activeElement.id, from = at === 'new' ? document.activeElement.selectionStart : 0;
+  tick = null;
+  if (!key) return main.replaceChildren(el('h1', null, 'Meow.'), el('p', null, 'This is a Taskbar Kitty server. Open your own link here, the one with the key after the #, to start and stop your timer from your phone.'));
+  const say = trouble ? el('p', { role: 'status' }, trouble) : null;
+  if (!S) return main.replaceChildren(el('h1', null, trouble ? 'Hm.' : 'One moment\u2026'), say ?? '', trouble ? el('button', { onclick: () => ask() }, 'Try again') : '');
+  const start = (name) => ask('start', minutes, name), kids = [];
+  if (S.running) {
+    const big = el('div', { class: 'big', role: 'timer' }), today = el('p', { class: 'm' });
+    tick = () => {
+      if (S.length && since(S.started) > S.length * 60 + 2) { tick = null; ask(); return; }
+      big.textContent = clock(S.length ? S.length * 60 - done() : done()); today.textContent = long(S.today + Math.floor(done() / 60)) + ' today';
+    };
+    kids.push(el('h1', null, S.subject || 'Studying'), big, today, el('button', { class: 'p', disabled: busy, onclick: () => ask('stop') }, 'Stop'), el('p', { class: 'm' }, 'Your cat is asleep at home, on every PC that is on.'));
+  } else {
+    kids.push(el('h1', null, 'What are we studying?'), el('p', { class: 'm' }, (S.today ? long(S.today) + ' today, ' : 'Nothing yet today, ') + long(S.week) + ' this week'),
+      el('div', { class: 'r', role: 'group', 'aria-label': 'Kind of timer' }, [[0, 'Stopwatch'], [25, '25 min'], [50, '50 min']].map(([m, t]) => el('button', { 'aria-pressed': String(minutes === m), onclick: () => { minutes = m; draw(); } }, t))),
+      S.subjects.map((n) => el('button', { class: 's', disabled: busy, onclick: () => start(n) }, 'Start ' + n)),
+      el('div', { class: 'r' }, el('input', { id: 'new', maxlength: 30, placeholder: S.subjects.length ? 'Something else' : 'Your subject', 'aria-label': 'Subject', value: typed, oninput: (e) => { typed = e.target.value; } }), el('button', { class: 'p', disabled: busy, onclick: () => start(typed) }, 'Start')));
+  }
+  const friends = S.friends.map((f) => { const t = el('span', { class: 'm' }); const go = () => { t.textContent = ' ' + (f.subject ? f.subject + ', ' : '') + long(Math.floor(since(f.started) / 60)); }; go(); return el('p', null, el('strong', null, f.name), t); });
+  if (friends.length) kids.push(el('h2', null, 'Studying now'), ...friends);
+  main.replaceChildren(...(say ? [say] : []), ...kids);
+  if (tick) tick();
+  if (at === 'new') { const again = document.getElementById('new'); if (again) { again.focus(); again.setSelectionRange(from, from); } }
+}
+draw(); ask();
+setInterval(() => { if (tick && !document.hidden) tick(); }, 250);
+setInterval(() => { if (!document.hidden && document.activeElement.id !== 'new') ask(); }, 20000);
+addEventListener('visibilitychange', () => { if (!document.hidden) ask(); });
+addEventListener('hashchange', () => location.reload());
+</script>
+</body>
+</html>

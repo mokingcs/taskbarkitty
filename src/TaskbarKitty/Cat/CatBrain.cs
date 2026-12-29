@@ -44,6 +44,8 @@ namespace TaskbarKitty
         public bool BedIsBox;
         /// <summary>You are working against the clock, so she sleeps.</summary>
         public bool Focus;
+        /// <summary>She sits, lies and sleeps, and only walks to her bed or to something to eat.</summary>
+        public bool Calm;
         /// <summary>Somebody is typing fast.</summary>
         public bool Typing;
         /// <summary>How well she knows you, 0 to 4. A friend comes over to you more often.</summary>
@@ -124,9 +126,9 @@ namespace TaskbarKitty
             if (Away && !Asleep && Pose != Pose.Meow && !meowNext) { awayNap = true; Forget(); Enter(Pose == Pose.Boxed ? Pose.BoxNap : Pose.Sleep, double.MaxValue); return; }
             if (!Away && awayNap) { awayNap = false; if (Asleep) Enter(Pose.Stretch, 2.5); }
 
-            if (Toy != null && (Toy.Food ? Dine(ledges, half, minX, maxX, scale) : Play(half, scale))) return;
+            if (Toy != null && (Toy.Food ? Dine(ledges, half, minX, maxX, scale) : !Calm && Play(half, scale))) return;
 
-            if (!double.IsNaN(LaserX) && Chase(dt, half, scale)) return;
+            if (!Calm && !double.IsNaN(LaserX) && Chase(dt, half, scale)) return;
 
             if (Focus)
             {
@@ -152,7 +154,7 @@ namespace TaskbarKitty
             if (Pose == Pose.Walk)
             {
                 targetX = Clamp(targetX, minX, maxX);
-                double step = (running || Toy != null || !double.IsNaN(LaserX) ? 44 : 22) * scale * dt;
+                double step = (!Calm && (running || Toy != null || !double.IsNaN(LaserX)) ? 44 : 22) * scale * dt;
                 if (Math.Abs(targetX - X) > step) X += targetX > X ? step : -step;
                 else
                 {
@@ -172,7 +174,7 @@ namespace TaskbarKitty
             }
 
             if (Pose == Pose.Type && !Typing && Time > 1.5) { Enter(Pose.Sit, 2 + rng.NextDouble() * 3); return; }
-            if (Pose == Pose.Sit && Interested(dt, half, scale)) return;
+            if (!Calm && Pose == Pose.Sit && Interested(dt, half, scale)) return;
             if (Time >= stateLength) ChooseNext(ledges, minX, maxX, scale);
         }
 
@@ -322,7 +324,7 @@ namespace TaskbarKitty
             if (Math.Abs(Toy.Y - Feet) > scale)
             {
                 var under = ledges.FirstOrDefault(l => Over(l, Toy.X) && Math.Abs(l.Y - Toy.Y) <= 1);
-                if (under == null) return false;                            // still falling
+                if (under == null || Calm) return false;                    // still falling, or too far to go without a jump
                 if (Math.Abs(gap) <= 200 * scale) { Jump(under, middle, Clamp(to + half, under.Left, under.Right), scale); return true; }
             }
             else if (Math.Abs(to - X) <= 2 * scale) { FaceLeft = side < 0; Enter(Pose.Eat, 3.1); return true; }
@@ -355,6 +357,15 @@ namespace TaskbarKitty
             if (Pose != Pose.Sit) { Enter(Pose.Sit, 3 + rng.NextDouble() * 6); return; }
             if (Hot && rng.NextDouble() < .35) { Enter(Pose.Pant, 4 + rng.NextDouble() * 3); return; }
             if (Sleepy && rng.NextDouble() < .25) { Enter(Pose.Yawn, 2.5); return; }
+            if (Calm)
+            {
+                double c = rng.NextDouble();
+                if (c < .2) Enter(Pose.Groom, 3 + rng.NextDouble() * 3);
+                else if (c < .4) Enter(Pose.Sleep, 60 + rng.NextDouble() * 120);
+                else if (c < .42) LongNap(240 + rng.NextDouble() * 360, scale);
+                else Enter(Pose.Sit, 10 + rng.NextDouble() * 15);
+                return;
+            }
             if (Typing && rng.NextDouble() < .4) { Enter(Pose.Type, 6 + rng.NextDouble() * 8); return; }
             if (Friend != null && rng.NextDouble() < .15 && TryVisit(minX, maxX, scale)) return;
             if (BedIsBox && BedIsNear(scale) && rng.NextDouble() < .06)
@@ -413,7 +424,7 @@ namespace TaskbarKitty
         public bool Greet()
         {
             if (ground == null || Pose != Pose.Sit) return false;
-            if (!Come(Plan.Greet, lastScale)) Meow(3);
+            if (Calm || !Come(Plan.Greet, lastScale)) Meow(3);
             return true;
         }
 

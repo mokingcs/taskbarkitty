@@ -42,7 +42,7 @@ namespace TaskbarKitty
 
         /// <summary>The samples of one of the recordings, which are all mono and 16 bits.</summary>
         /// <param name="rate">Samples a second.</param>
-        static short[] Read(string name, out int rate)
+        internal static short[] Read(string name, out int rate)
         {
             using (var from = typeof(Sounds).Assembly.GetManifestResourceStream(name + ".wav"))
             using (var r = new BinaryReader(from))
@@ -61,7 +61,7 @@ namespace TaskbarKitty
             }
         }
 
-        static byte[] Wav(short[] s, int rate)
+        internal static byte[] Wav(short[] s, int rate)
         {
             var file = new MemoryStream();
             var w = new BinaryWriter(file);

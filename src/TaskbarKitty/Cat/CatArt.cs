@@ -64,6 +64,13 @@ namespace TaskbarKitty
         /// <summary>How much smaller visitors are, and how far apart they lie.</summary>
         public static int VisitorSize(int size) { return Math.Max(Smallest, (int)Math.Round(size * .6)); }
         public const int Between = 44;
+        /// <summary>How far to the left the visitors lie. The ones you study together with lie close.</summary>
+        public static int Spot(System.Collections.Generic.List<Friend> here, int which)
+        {
+            int at = 0;
+            for (int i = 1; i <= which; i++) at += here[i - 1].Together && here[i].Together ? 34 : Between;
+            return at;
+        }
 
         /// <summary>Looks in the folder for other people's cats.</summary>
         /// <returns>Null when nothing changed since last time, else what was wrong with the ones left out.</returns>

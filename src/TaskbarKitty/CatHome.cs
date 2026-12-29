@@ -11,6 +11,8 @@ namespace TaskbarKitty
     {
         static readonly string WebFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskbarKitty");
         AppWindow window;
+        /// <summary>Set by a second start of the exe, which then leaves: it only wants her window. The second cat has none.</summary>
+        public System.Threading.EventWaitHandle OpenedAgain;
         double nextNews;
         bool AppOpen { get { return window != null; } }
 
@@ -30,7 +32,7 @@ namespace TaskbarKitty
             {
                 if (i >= here.Count) { visitors[i].Hide(); continue; }
                 visitors[i].Say(here[i].Name + (here[i].Subject == "" ? " is studying" : " is studying " + here[i].Subject));
-                visitors[i].Draw(art.Render(here[i], i, clock.Elapsed.TotalSeconds, k), k, on.Bounds.Right - (CatArt.W / 2 + i * CatArt.Between) * k, Native.TaskbarTop(on));
+                visitors[i].Draw(art.Render(here[i], i, clock.Elapsed.TotalSeconds, k), k, on.Bounds.Right - (CatArt.W / 2 + CatArt.Spot(here, i)) * k, Native.TaskbarTop(on));
                 visitors[i].Visible = true;
             }
         }
@@ -73,6 +75,66 @@ namespace TaskbarKitty
             else mind.StartFocus(0, "", DateTime.UtcNow, mind.Usual);
         }
 
+        /// <summary>What you can do with her without a mouse. Everything lands next to her.</summary>
+        void Play(string game)
+        {
+            var desk = SystemInformation.VirtualScreen;
+            switch (game)
+            {
+                case "pet": brain.Pet(); break;
+                case "treat": PutDown(Toss.Treat, -1); break;
+                case "yarn": PutDown(Toss.Yarn, -1); mind.Did(Deed.Played); break;
+                case "mouse": PutDown(Toss.Mouse, -1); mind.Did(Deed.Played); break;
+                case "walk": brain.WalkTo(desk.Left + desk.Width * (brain.X > desk.Left + desk.Width / 2.0 ? 0.15 : 0.75)); break;
+                case "meow": brain.Meow(); break;
+                case "nap": brain.Nap(true, scale); break;
+            }
+        }
+
+        void Save(string name, string text)
+        {
+            using (var ask = new SaveFileDialog { FileName = name, Filter = "Spreadsheet (*.csv)|*.csv", DefaultExt = "csv" })
+            {
+                if (ask.ShowDialog(window) != DialogResult.OK) return;
+                try { File.WriteAllText(ask.FileName, text, new System.Text.UTF8Encoding(true)); }      // Excel needs the mark at the start to see the accents
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say("I couldn't save that. " + e.Message); }
+            }
+        }
+
+        // ---- the keys that work in any program ----
+
+        Shortcut keys;
+        const int KeysId = 1;
+
+        /// <summary>The ones you chose, when she starts.</summary>
+        void TakeKeys()
+        {
+            var kept = Shortcut.Read(Settings.Get("Shortcut"), false);
+            if (kept != null && !Register(kept)) Say("Another program uses " + kept.Title(false) + ". Choose other keys under Settings.");
+        }
+
+        bool Register(Shortcut wanted)
+        {
+            const int norepeat = 0x4000;
+            int held = ((wanted.Held & Shortcut.Alt) != 0 ? 1 : 0) | ((wanted.Held & Shortcut.Ctrl) != 0 ? 2 : 0) | ((wanted.Held & Shortcut.Shift) != 0 ? 4 : 0);
+            if (!Native.RegisterHotKey(Handle, KeysId, held | norepeat, wanted.Key)) return false;
+            keys = wanted;
+            return true;
+        }
+
+        string UseKeys(Shortcut wanted)
+        {
+            var was = keys;
+            if (was != null) { Native.UnregisterHotKey(Handle, KeysId); keys = null; }
+            if (wanted != null && !Register(wanted))
+            {
+                if (was != null) Register(was);
+                return "Another program already uses " + wanted.Title(false) + ". Choose other keys.";
+            }
+            Settings.Set("Shortcut", wanted?.Kept ?? "");
+            return null;
+        }
+
         void Furnish(bool on, bool cardboard)
         {
             Settings.Box = box = cardboard;
@@ -84,10 +146,11 @@ namespace TaskbarKitty
             readonly CatWindow at;
             public Home(CatWindow at) { this.at = at; }
 
-            public string System { get { return "Windows"; } }
+            string IHome.System { get { return "Windows"; } }
             public int Cat { get { return cat; } set { Settings.Cat = cat = value; cat2 = Settings.SecondLook; } }
             public int SecondLook { get { return cat2; } set { Settings.SecondLook = cat2 = value; } }
-            public int Hat { get { return hat; } set { Settings.Hat = hat = value; } }
+            public int Hat { get { return hat; } set { Settings.Hat = hat = value; hat2 = Settings.SecondHat; } }
+            public int SecondHat { get { return hat2; } set { Settings.SecondHat = hat2 = value; } }
             public int Size { get { return size; } set { Settings.Size = size = value; } }
             public string Name { get { return at.called; } set { Settings.Name = at.called = value; at.tray.Text = at.Title; } }
             public string SecondName { get { return Settings.SecondName; } set { Settings.SecondName = value; if (at.second != null) at.second.called = value; } }
@@ -96,6 +159,12 @@ namespace TaskbarKitty
             public void OpenCatsFolder() { at.OpenCatsFolder(); }
             public void Feed() { at.Throw(Toss.Fish); }
             public void Show(int find) { at.PutDown(Toss.Gift, find); }
+            public void Play(string game) { at.Play(game); }
+            public bool DecimalComma { get { return System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator == ","; } }
+            // Not from inside the page's own message: it would wait for the answer.
+            public void Save(string name, string text) { at.BeginInvoke((Action)(() => at.Save(name, text))); }
+            public Shortcut Keys { get { return at.keys; } }
+            public string UseKeys(Shortcut keys) { return at.UseKeys(keys); }
 
             public bool this[string name]
             {
@@ -112,6 +181,7 @@ namespace TaskbarKitty
                         case "BreakReminder": return breaks;
                         case "AutoUpdate": return autoUpdate;
                         case "StartUp": return Settings.StartWithWindows;
+                        case "Calm": return calm;
                         default: return false;
                     }
                 }
@@ -128,6 +198,7 @@ namespace TaskbarKitty
                         case "BreakReminder": Settings.BreakReminder = breaks = value; break;
                         case "AutoUpdate": Settings.AutoUpdate = autoUpdate = value; break;
                         case "StartUp": Settings.StartWithWindows = value; break;
+                        case "Calm": Settings.Calm = calm = value; break;
                     }
                 }
             }
@@ -151,10 +222,21 @@ namespace TaskbarKitty
             string wrong = await OpenWindow();
             if (wrong != null) return wrong;
             if (!await Until(() => window.Panel.Ready)) return "the page never got ready";
+            var some = Shortcut.Read("7,F9,120", false);
+            wrong = UseKeys(some);
+            if (wrong != null) return wrong;
+            Native.PostMessage(Handle, Native.WM_HOTKEY, (IntPtr)KeysId, IntPtr.Zero);
+            mind.Study.AddSubject("Keys");
+            if (!await Until(() => mind.Focus.Running && mind.Focus.Subject == "Keys")) return "the shortcut didn't start the timer";
+            mind.StopFocus(DateTime.UtcNow); UseKeys(null); mind.Study.RemoveSubject("Keys");
+            // A machine without speakers plays nothing, and that must do no harm either.
+            for (int kind = 1; kind < Ambience.Kinds.Length; kind++) { StudySound.Tick(kind, 1, false); await Task.Delay(300); StudySound.Tick(kind, 1, true); }
+            StudySound.Tick(0, 1, false);
+            if (StudySound.Playing) return "the rain didn't stop";
             window.Close();
             if (AppOpen) return "the window didn't close";
-            wrong = await OpenWindow();
-            if (wrong != null) return "it didn't open again: " + wrong;
+            using (System.Diagnostics.Process.Start(Application.ExecutablePath, "--test-app")) { }
+            if (!await Until(() => window != null)) return "starting her again didn't open the window";
             if (!await Until(() => window != null && window.Panel.Ready)) return "the page never got ready again";
             window.Run(Panel.Visit);
             if (!await Until(() => window.Panel.Said != null)) return "the page doesn't answer";

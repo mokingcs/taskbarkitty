@@ -29,6 +29,8 @@ namespace TaskbarKitty
             problem = null;
             if (App == null) return null;
             Release release = null;
+            string found = "failed";
+            Release.State = "checking";
             try
             {
                 string json = Path.GetTempFileName();
@@ -38,7 +40,8 @@ namespace TaskbarKitty
                     using (var s = File.OpenRead(json)) release = Release.Newer(s, current, Zip);
                 }
                 finally { File.Delete(json); }
-                if (release == null) return null;
+                if (release == null) { found = "latest"; return null; }
+                found = "newer";
 
                 // macOS runs an app that was never moved out of Downloads from a hidden place where nothing can be changed.
                 if (App.Contains("/AppTranslocation/")) { problem = "Move me to the Applications folder, and I can update myself to " + release.Version + "."; return null; }
@@ -48,7 +51,9 @@ namespace TaskbarKitty
                 string zip = Path.Combine(Workshop, Zip);
                 if (!Tool("/usr/bin/curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "600", "-A", "TaskbarKitty", "-o", zip, release.Url)) return null;
                 if (!release.Matches(File.ReadAllBytes(zip))) return null;
-                return Install(zip, current) ? release.Version.ToString() : null;
+                if (!Install(zip, current)) return null;
+                found = "ready";
+                return release.Version.ToString();
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
@@ -56,7 +61,7 @@ namespace TaskbarKitty
                 return null;
             }
             catch (Exception e) when (e is System.Xml.XmlException || e is FormatException) { return null; }        // not an answer from GitHub
-            finally { Clear(Workshop); }
+            finally { Clear(Workshop); Release.State = found; }
         }
 
         /// <summary>Fetches an address, or throws an IOException.</summary>

@@ -83,7 +83,7 @@ namespace TaskbarKitty
 
         static nint app, helper;
         public static bool MenuOpen { get; private set; }
-        static Action tick;
+        static Action tick, reopen;
         static readonly Dictionary<nint, Overlay> overlays = new();
         static readonly List<Action> choices = new();
         static Action<MacMenu> fillMenu;
@@ -107,17 +107,20 @@ namespace TaskbarKitty
         [UnmanagedCallersOnly] static void OnDown(nint self, nint cmd, nint e) { Safely(() => overlays[self].Down?.Invoke()); }
         [UnmanagedCallersOnly] static void OnUp(nint self, nint cmd, nint e) { Safely(() => overlays[self].Up?.Invoke()); }
         [UnmanagedCallersOnly] static void OnRight(nint self, nint cmd, nint e) { Safely(() => overlays[self].Right?.Invoke()); }
+        [UnmanagedCallersOnly] static byte OnReopen(nint self, nint cmd, nint app, byte visible) { Safely(reopen); return 0; }
+        [UnmanagedCallersOnly] static void OnWindowClose(nint self, nint cmd, nint note) { Safely(() => InDock = false); }
         [UnmanagedCallersOnly] static byte Yes(nint self, nint cmd, nint e) { return 1; }
 
-        public static void Start(Action everyTick, Action<MacMenu> menu)
+        /// <param name="opened">The app was opened again, or its Dock icon clicked.</param>
+        public static void Start(Action everyTick, Action<MacMenu> menu, Action opened)
         {
             NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
             NativeLibrary.Load("/System/Library/Frameworks/QuartzCore.framework/QuartzCore");
-            tick = everyTick; fillMenu = menu;
+            tick = everyTick; fillMenu = menu; reopen = opened;
             space = CGColorSpaceCreateDeviceRGB();
 
             app = Send(Class("NSApplication"), Sel("sharedApplication"));
-            Send(app, Sel("setActivationPolicy:"), 1);              // no Dock icon and no menu bar of its own
+            Send(app, Sel("setActivationPolicy:"), 1);              // no Dock icon and no menu bar of its own, until her window opens
 
             nint c = objc_allocateClassPair(Class("NSObject"), "KittyHelper", 0);
             class_addMethod(c, Sel("tick:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnTick, "v@:@");
@@ -126,8 +129,11 @@ namespace TaskbarKitty
             class_addMethod(c, Sel("menuWillOpen:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnOpen, "v@:@");
             class_addMethod(c, Sel("menuDidClose:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnClose, "v@:@");
             class_addMethod(c, Sel("userContentController:didReceiveScriptMessage:"), (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&OnMessage, "v@:@@");
+            class_addMethod(c, Sel("applicationShouldHandleReopen:hasVisibleWindows:"), (nint)(delegate* unmanaged<nint, nint, nint, byte, byte>)&OnReopen, "B@:@B");
+            class_addMethod(c, Sel("windowWillClose:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnWindowClose, "v@:@");
             objc_registerClassPair(c);
             helper = Send(Send(c, Sel("alloc")), Sel("init"));
+            Send(app, Sel("setDelegate:"), helper);
 
             c = objc_allocateClassPair(Class("NSView"), "KittyView", 0);
             class_addMethod(c, Sel("mouseDown:"), (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnDown, "v@:@");
@@ -142,6 +148,45 @@ namespace TaskbarKitty
             nint timer = SendTimer(Class("NSTimer"), Sel("timerWithTimeInterval:target:selector:userInfo:repeats:"), 1 / 30.0, helper, Sel("tick:"), 0, 1);
             Send(Send(Class("NSRunLoop"), Sel("mainRunLoop")), Sel("addTimer:forMode:"), timer, Text("kCFRunLoopCommonModes"));      // also while a menu is open
             Send(app, Sel("run"));
+        }
+
+        /// <summary>System Settings > Accessibility > Display > Reduce motion.</summary>
+        public static bool LessMotion { get { return (Send(Send(Class("NSWorkspace"), Sel("sharedWorkspace")), Sel("accessibilityDisplayShouldReduceMotion")) & 0xFF) != 0; } }
+
+        /// <summary>Numbers are written with a comma here.</summary>
+        public static bool DecimalComma { get { return Text(Send(Send(Class("NSLocale"), Sel("currentLocale")), Sel("decimalSeparator"))) == ","; } }
+
+        /// <returns>Where to save it, or null.</returns>
+        public static string AskWhere(string name)
+        {
+            nint ask = Send(Class("NSSavePanel"), Sel("savePanel"));
+            Send(ask, Sel("setNameFieldStringValue:"), Text(name));
+            return Send(ask, Sel("runModal")) == 1 ? Text(Send(Send(ask, Sel("URL")), Sel("path"))) : null;
+        }
+
+        // ---- the keys that work in any program. macOS tells about these and no others, and asks no permission ----
+
+        const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";
+        [StructLayout(LayoutKind.Sequential)] struct Pair { public uint A, B; }
+        [DllImport(Carbon)] static extern int RegisterEventHotKey(uint key, uint held, Pair id, nint target, uint options, out nint made);
+        [DllImport(Carbon)] static extern int UnregisterEventHotKey(nint made);
+        [DllImport(Carbon)] static extern nint GetEventDispatcherTarget();
+        [DllImport(Carbon)] static extern int InstallEventHandler(nint target, nint code, nint count, Pair* kinds, nint data, nint made);
+        static nint hotKey;
+        static Action pressed;
+
+        [UnmanagedCallersOnly] static int OnKeys(nint next, nint e, nint data) { Safely(() => pressed()); return 0; }
+
+        /// <returns>False when another program has them.</returns>
+        public static bool UseKeys(Shortcut keys, Action then)
+        {
+            if (hotKey != 0) { UnregisterEventHotKey(hotKey); hotKey = 0; }
+            if (keys == null) return true;
+            const uint keyboard = 0x6B657962, down = 5, exclusive = 1;
+            if (pressed == null) { var kind = new Pair { A = keyboard, B = down }; InstallEventHandler(GetEventDispatcherTarget(), (nint)(delegate* unmanaged<nint, nint, nint, int>)&OnKeys, 1, &kind, 0, 0); }
+            pressed = then;
+            uint held = ((keys.Held & Shortcut.Command) != 0 ? 0x100u : 0) | ((keys.Held & Shortcut.Shift) != 0 ? 0x200u : 0) | ((keys.Held & Shortcut.Alt) != 0 ? 0x800u : 0) | ((keys.Held & Shortcut.Ctrl) != 0 ? 0x1000u : 0);
+            return RegisterEventHotKey((uint)keys.MacKey, held, new Pair { A = 0x4B495459, B = 1 }, GetEventDispatcherTarget(), exclusive, out hotKey) == 0;
         }
 
         public static void Quit() { Send(app, Sel("terminate:"), 0); }
@@ -167,6 +212,7 @@ namespace TaskbarKitty
                 Send(panel, Sel("setBackgroundColor:"), Send(Class("NSColor"), Sel("clearColor")));
                 SendBool(panel, Sel("setHasShadow:"), 0);
                 SendBool(panel, Sel("setHidesOnDeactivate:"), 0);
+                SendBool(panel, Sel("setCanHide:"), 0);                     // Command+H is for her window, not for her
                 SendBool(panel, Sel("setReleasedWhenClosed:"), 0);
                 SendBool(panel, Sel("setIgnoresMouseEvents:"), (byte)(clickable ? 0 : 1));
                 Send(panel, Sel("setLevel:"), status);
@@ -251,29 +297,48 @@ namespace TaskbarKitty
             Send(window, Sel("setContentView:"), web);
             Send(web, Sel("loadHTMLString:baseURL:"), Text(page), 0);
             Send(window, Sel("center"));
-            EditMenu();
+            Send(window, Sel("setDelegate:"), helper);
+            MenuBar();
         }
 
         public static void ShowWindow()
         {
+            InDock = true;
             SendBool(app, Sel("activateIgnoringOtherApps:"), 1);
             if ((Send(window, Sel("isMiniaturized")) & 0xFF) != 0) Send(window, Sel("deminiaturize:"), 0);
             Send(window, Sel("makeKeyAndOrderFront:"), 0);
             Send(window, Sel("makeFirstResponder:"), web);
         }
 
+        /// <summary>Whether she has a Dock icon and a menu bar. Only while her window is open, also when it is minimized.</summary>
+        public static bool InDock
+        {
+            get { return Send(app, Sel("activationPolicy")) == 0; }
+            private set { if (InDock != value) Send(app, Sel("setActivationPolicy:"), value ? 0 : 1); }
+        }
+
+        public static void MinimizeWindow() { Send(window, Sel("miniaturize:"), 0); }
+        /// <summary>What macOS does when the app is opened while it runs, or its Dock icon is clicked.</summary>
+        public static void TestReopen() { Send(Send(app, Sel("delegate")), Sel("applicationShouldHandleReopen:hasVisibleWindows:"), app, 0); }
         public static void CloseWindow() { Send(window, Sel("close")); }
         public static void RunScript(string script) { Send(web, Sel("evaluateJavaScript:completionHandler:"), Text(script), 0); }
 
-        /// <summary>Never seen, but without it Command+C, V, W and the like do nothing.</summary>
-        static void EditMenu()
+        /// <summary>The menu bar while her window is open. It is also what makes Command+C, V, W and the like work.</summary>
+        static void MenuBar()
         {
-            nint bar = Send(Send(Class("NSMenu"), Sel("alloc")), Sel("init")), edit = Send(Send(Class("NSMenu"), Sel("alloc")), Sel("init"));
-            foreach (var (action, key) in new[] { ("undo:", "z"), ("redo:", "Z"), ("cut:", "x"), ("copy:", "c"), ("paste:", "v"), ("selectAll:", "a"), ("performClose:", "w"), ("performMiniaturize:", "m") })
-                Send(edit, Sel("addItem:"), Send(Send(Send(Class("NSMenuItem"), Sel("alloc")), Sel("initWithTitle:action:keyEquivalent:"), Text(action), Sel(action), Text(key)), Sel("autorelease")));
-            nint item = Send(Send(Class("NSMenuItem"), Sel("alloc")), Sel("init"));
-            Send(item, Sel("setSubmenu:"), edit);
-            Send(bar, Sel("addItem:"), item);
+            nint bar = Send(Send(Class("NSMenu"), Sel("alloc")), Sel("init"));
+            void Add(string title, params (string Title, string Action, string Key)[] items)
+            {
+                nint menu = Send(Send(Class("NSMenu"), Sel("alloc")), Sel("initWithTitle:"), Text(title));
+                foreach (var (name, action, key) in items)
+                    Send(menu, Sel("addItem:"), Send(Send(Send(Class("NSMenuItem"), Sel("alloc")), Sel("initWithTitle:action:keyEquivalent:"), Text(name), Sel(action), Text(key)), Sel("autorelease")));
+                nint item = Send(Send(Class("NSMenuItem"), Sel("alloc")), Sel("init"));
+                Send(item, Sel("setSubmenu:"), menu);
+                Send(bar, Sel("addItem:"), item);
+            }
+            Add("Taskbar Kitty", ("Hide Taskbar Kitty", "hide:", "h"), ("Quit Taskbar Kitty", "terminate:", "q"));
+            Add("Edit", ("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"));
+            Add("Window", ("Minimize", "performMiniaturize:", "m"), ("Close", "performClose:", "w"));
             Send(app, Sel("setMainMenu:"), bar);
         }
 
@@ -395,6 +460,38 @@ namespace TaskbarKitty
             if (sound == 0) return;
             Send(sound, Sel("stop")); Send(sound, Sel("release"));
             sound = 0;
+        }
+
+        // ---- something soft while you study: NSSound leaves a gap each time round, AVAudioPlayer doesn't ----
+
+        static nint hum;
+        static int humKind, humLoud;
+        static bool humWaits;
+        /// <summary>She says something herself until then, and the rain waits.</summary>
+        public static DateTime Speaks;
+        public static bool Humming { get { return hum != 0 && (Send(hum, Sel("isPlaying")) & 0xFF) != 0; } }
+
+        /// <param name="kind">One of the <see cref="Ambience.Kinds"/>, 0 for silence. Call this all the time.</param>
+        public static void Hum(int kind, int loudness)
+        {
+            if (kind != humKind || kind != 0 && loudness != humLoud)
+            {
+                if (hum != 0) { Send(hum, Sel("stop")); Send(hum, Sel("release")); hum = 0; }
+                humKind = kind; humLoud = loudness; humWaits = false;
+                if (kind != 0 && NativeLibrary.TryLoad("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", out _))
+                {
+                    var wav = Ambience.Wav(kind, loudness);
+                    nint data;
+                    fixed (byte* p = wav) data = CFDataCreate(0, p, wav.Length);
+                    hum = Send(Send(Class("AVAudioPlayer"), Sel("alloc")), Sel("initWithData:error:"), data, 0);
+                    CFRelease(data);
+                    if (hum != 0) { Send(hum, Sel("setNumberOfLoops:"), -1); Send(hum, Sel("play")); }
+                }
+            }
+            bool wait = DateTime.UtcNow < Speaks;
+            if (hum == 0 || wait == humWaits) return;
+            humWaits = wait;
+            Send(hum, Sel(wait ? "pause" : "play"));
         }
 
         // ---- menus ----

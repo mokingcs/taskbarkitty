@@ -24,7 +24,7 @@ if (args.Length > 0)
     }
     else if (args[0] == "add")
     {
-        Console.WriteLine($"The link for {name}. Paste it on every PC in Taskbar Kitty, under Friends. It is shown only once, and works like a password:");
+        Console.WriteLine($"The link for {name}. Paste it on every PC in Taskbar Kitty, under Friends, or open it on a phone. It is shown only once, and works like a password:");
         Console.WriteLine($"{address}#{people.Add(name)}");
     }
     else if (people.Remove(name)) Console.WriteLine($"{name}'s link no longer works.");
@@ -37,10 +37,35 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(o => { o.AddServerHeader = false; o.Limits.MaxRequestBodySize = 4 << 20; });
 var app = builder.Build();
 
-app.MapGet("/", () => "Meow. This is a Taskbar Kitty server.\n");
+// Your link in a phone's browser. The key comes after the #, which a browser never sends along, so it doesn't end up in anybody's log.
+byte[] phone = Read("phone.html"), icon = Read("phone.png");
+app.MapGet("/", (HttpContext web) =>
+{
+    web.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    web.Response.Headers["Referrer-Policy"] = "no-referrer";
+    web.Response.Headers.CacheControl = "no-cache";
+    return Results.Bytes(phone, "text/html; charset=utf-8");
+});
+app.MapGet("/phone.png", () => Results.Bytes(icon, "image/png"));
 var rooms = new Rooms(people.Folder, people);
 app.MapPost("/v1/sync", (Delegate)((HttpContext web) => Reply(web, (name, letter) => people.StoreOf(name).Answer(letter))));
 app.MapPost("/v1/room", (Delegate)((HttpContext web) => Reply(web, (name, letter) => rooms.Answer(name, letter, DateTime.UtcNow))));
+
+app.MapPost("/v1/phone", (Delegate)((HttpContext web) => Reply(web, (name, letter) =>
+{
+    // The minutes its clock is ahead, then what to do, if anything.
+    var lines = letter.Length > 2000 ? new string[0] : System.Text.Encoding.UTF8.GetString(letter).Split('\n');
+    if (lines.Length < 2 || !int.TryParse(lines[0], System.Globalization.NumberStyles.AllowLeadingSign, null, out int offset) || Math.Abs(offset) > 15 * 60) throw new FormatException("not a phone");
+    return System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(rooms.Phone(name, lines[1..], offset, DateTime.UtcNow));
+})));
+
+static byte[] Read(string name)
+{
+    using var from = typeof(People).Assembly.GetManifestResourceStream(name);
+    using var all = new MemoryStream();
+    from.CopyTo(all);
+    return all.ToArray();
+}
 
 async Task<IResult> Reply(HttpContext web, Func<string, byte[], byte[]> answer)
 {

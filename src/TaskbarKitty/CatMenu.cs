@@ -12,7 +12,7 @@ namespace TaskbarKitty
 
             var question = Add(menu.Items, "", owner.Reply);
             var study = Add(menu.Items, "", owner.StartOrStop);
-            var rest = Add(menu.Items, "", mind.Focus.EndRest);
+            var rest = Add(menu.Items, "", mind.EndBreak);
             Add(menu.Items, "Open Taskbar Kitty", () => owner.BeginInvoke((Action)owner.OpenApp));
             menu.Items.Add(new ToolStripSeparator());
             Add(menu.Items, "Give a treat", () => owner.Throw(Toss.Treat));
@@ -23,12 +23,13 @@ namespace TaskbarKitty
                 question.Text = (mind.Question ?? "").Replace("&", "&&");
                 study.Text = mind.StudyTitle(DateTime.UtcNow).Replace("&", "&&");
                 rest.Available = mind.Focus.OnBreak;
-                if (mind.Focus.OnBreak) rest.Text = "End the break (" + mind.Focus.MinutesLeft(DateTime.UtcNow) + " min left)";
+                if (mind.Focus.OnBreak) rest.Text = (mind.Focus.More ? "Start the next round (" : "End the break (") + mind.Focus.MinutesLeft(DateTime.UtcNow) + " min left)";
                 golden.Available = mind.Study.Fish > 0;
                 golden.Text = "Give a golden fish (" + mind.Study.Fish + ")";
             };
 
             var play = Group(menu.Items, "Play");
+            int games = play.Count;
             Add(play, "Throw yarn", () => owner.Throw(Toss.Yarn));
             Add(play, "Wind-up mouse", () => owner.Throw(Toss.Mouse));
             Add(play, "Laser pointer", owner.StartLaser);
@@ -39,6 +40,8 @@ namespace TaskbarKitty
                 double middle = desk.Left + desk.Width / 2.0;
                 brain.WalkTo(desk.Left + desk.Width * (brain.X > middle ? 0.15 : 0.75));
             });
+            int wild = play.Count;
+            menu.Opening += (s, e) => { for (int i = games; i < wild; i++) play[i].Available = !calm; };
             Add(play, "Meow", () => brain.Meow());
             Add(play, "Short nap", () => brain.Nap(false, scale));
             Add(play, "Long nap", () => brain.Nap(true, scale));

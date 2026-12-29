@@ -31,6 +31,7 @@ namespace TaskbarKitty
         DateTime started, seen, rest;
         int length;                 // 0 counts up
         bool running, mine;
+        Rounds plan;                // that this stretch is a part of, or null
         TimerState shared;          // the last stretch any of your PCs told of, also after it has ended
 
         public FocusTimer(Func<string, string> get, Action<string, string> set)
@@ -43,6 +44,47 @@ namespace TaskbarKitty
             // An older version, which knows nothing of turns, may have started or ended one meanwhile.
             if (running && (shared == null || shared.Ended || shared.Started != started)) { mine = true; shared = New(); }
             else if (!running && shared != null) shared.Ended = true;
+            plan = Rounds.Read(get("Rounds"));
+            if (plan != null && plan.Id != shared?.Id) plan = null;
+            if (plan != null && !running && !plan.Over) rest = PlannedRest;
+        }
+
+        /// <summary>The rounds you are in, or null.</summary>
+        public Rounds Plan { get { return plan; } }
+        /// <summary>After this break the next round begins by itself.</summary>
+        public bool More { get { return plan != null && plan.More; } }
+        DateTime PlannedRest { get { return shared.Started.AddMinutes(shared.Length + (plan.More ? plan.Break : plan.Last)); } }
+
+        /// <summary>The break that was planned after this stretch.</summary>
+        /// <returns>False when there was no plan.</returns>
+        public bool RestAsPlanned()
+        {
+            if (plan == null || plan.Over || running) return false;
+            rest = PlannedRest;
+            return true;
+        }
+
+        /// <param name="begin">When it begins, which is the same on all your PCs unless you skip the break.</param>
+        public void NextRound(DateTime begin, DateTime utc)
+        {
+            rest = default(DateTime);
+            running = true; started = begin; seen = utc; length = plan.Work; Goal = shared.Goal; Subject = shared.Subject;
+            shared = New(); shared.Id = Rounds.Name(plan.Id);
+            plan.Id = shared.Id; plan.Round++;
+            Save();
+        }
+
+        public void StopRounds() { if (plan != null) plan.Over = true; rest = default(DateTime); Save(); }
+
+        /// <summary>What another PC knows of the rounds.</summary>
+        public void Hear(Rounds told, DateTime utc)
+        {
+            if (told == null || shared == null || told.Id != shared.Id) return;
+            bool stopped = told.Over && plan != null && !plan.Over && !running;
+            if (plan == null) plan = told; else if (told.Over) plan.Over = true;
+            if (stopped) rest = default(DateTime);
+            else if (!running && !plan.Over && rest == default(DateTime) && PlannedRest > utc) rest = PlannedRest;
+            Save();
         }
 
         TimerState New() { return new TimerState { Turn = (shared?.Turn ?? 0) + 1, Id = Journal.NewId(), Started = started, Length = length, Seen = seen, Goal = Goal, Subject = Subject }; }
@@ -56,6 +98,7 @@ namespace TaskbarKitty
         /// <summary>Another PC started this one, or has stopped it already.</summary>
         public void Adopt(TimerState now, DateTime utc)
         {
+            if (plan != null) { plan = null; rest = default(DateTime); }
             shared = now; mine = false; running = !now.Ended;
             if (running) { rest = default(DateTime); started = now.Started; length = now.Length; seen = now.Seen > utc ? utc : now.Seen; Goal = now.Goal; Subject = now.Subject; }
             Save();
@@ -91,21 +134,24 @@ namespace TaskbarKitty
         public DateTime RestEnds { get { return rest; } }
 
         /// <param name="minutes">0 counts up until you stop.</param>
-        public void Start(int minutes, DateTime utc, string goal = "", string subject = "")
+        /// <param name="begin">When it isn't now.</param>
+        public void Start(int minutes, DateTime utc, string goal = "", string subject = "", Rounds rounds = null, DateTime? begin = null)
         {
             rest = default(DateTime);
-            running = true; length = minutes; started = seen = utc; Goal = goal; Subject = subject; mine = true;
+            running = true; length = minutes; started = begin ?? utc; seen = utc; Goal = goal; Subject = subject; mine = true;
             shared = New();
+            plan = rounds; if (plan != null) plan.Id = shared.Id;
             Save();
         }
 
         public void Rest(int minutes, DateTime utc) { rest = utc.AddMinutes(minutes); }
-        public void EndRest() { rest = default(DateTime); }
+        public void EndRest() { rest = default(DateTime); if (plan != null && !plan.More) { plan.Over = true; Save(); } }
 
         void Save()
         {
             if (running && shared != null) shared.Seen = seen;
             if (shared != null) set("Turn", (mine ? "1," : "0,") + shared);
+            set("Rounds", plan == null ? "" : plan.ToString());
             Keep();
         }
 
@@ -121,12 +167,14 @@ namespace TaskbarKitty
         {
             if (!running) return null;
             int most = length == 0 ? Longest : length;
+            if (plan != null && utc < started.AddMinutes(length)) plan.Over = true;
             return End(Math.Min(most, MinutesDone(utc)), false);
         }
 
         Finished End(int minutes, bool late)
         {
             var f = new Finished { Minutes = minutes, Goal = Goal, Subject = Subject, Started = started, Late = late, Id = shared.Id, Mine = mine };
+            if (late) plan = null;
             shared.Ended = true; shared.Seen = started.AddMinutes(minutes);
             running = false; Goal = Subject = "";
             Save();
@@ -154,6 +202,8 @@ namespace TaskbarKitty
         public bool TickRest(DateTime utc)
         {
             if (!OnBreak || utc < rest) return false;
+            if (More && utc - rest <= Gap) return true;               // the next round is up to the caller
+            if (More) { StopRounds(); return false; }                   // the PC was off
             EndRest();
             return true;
         }

@@ -20,8 +20,8 @@ namespace TaskbarKitty
         // Shared by both cats, so the menu of either one changes both.
         static readonly string CatsFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskbarKitty", "cats");
         static readonly string[] badCats = CatArt.FindCats(CatsFolder);         // before Settings.Cat, which looks her up by name
-        static int hat = Settings.Hat, size = Settings.Size, cat = Settings.Cat, cat2 = Settings.SecondLook;
-        static bool stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
+        static int hat = Settings.Hat, hat2 = Settings.SecondHat, size = Settings.Size, cat = Settings.Cat, cat2 = Settings.SecondLook;
+        static bool calm = Settings.Calm, stay = Settings.StayOnTaskbar, pounce = Settings.Pounce, sounds = Settings.Sounds, breaks = Settings.BreakReminder, autoUpdate = Settings.AutoUpdate;
 
         static readonly DateTime born = Settings.Born;
         static readonly Companion mind = new Companion(Settings.Get, Settings.Set, Updater.Fetch, Updater.Post, Program.Testing ? null :
@@ -106,6 +106,7 @@ namespace TaskbarKitty
         {
             // Petting her must never steal focus from what is being typed.
             if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = (IntPtr)Native.MA_NOACTIVATE; return; }
+            if (m.Msg == Native.WM_HOTKEY) { BeginInvoke((Action)StartOrStop); return; }
             base.WndProc(ref m);
         }
 
@@ -114,6 +115,7 @@ namespace TaskbarKitty
             double now = clock.Elapsed.TotalSeconds;
             double dt = Math.Min(0.1, now - lastTick);      // no giant leap after the laptop wakes up
             lastTick = now;
+            if (OpenedAgain != null && OpenedAgain.WaitOne(0)) OpenApp();
 
             if (!placed)
             {
@@ -121,6 +123,7 @@ namespace TaskbarKitty
                 var main = Screen.PrimaryScreen;
                 brain.X = main.Bounds.Left + main.Bounds.Width * (first == null ? 0.7 : 0.3);
                 brain.Feet = Native.TaskbarTop(main);
+                if (first == null) TakeKeys();
             }
 
             screen = Screen.FromPoint(new Point((int)(brain.X + CatArt.W * scale / 2), (int)brain.Feet - 1)).Bounds;
@@ -136,7 +139,7 @@ namespace TaskbarKitty
                 Floor = Native.TaskbarTop(s), CatHeight = (int)(CatArt.CatH * ScaleOn(s.Bounds)),
             }).ToList();
             var windows = Native.Windows();
-            var climbable = stay ? new System.Collections.Generic.List<Box>() : windows;
+            var climbable = stay || calm ? new System.Collections.Generic.List<Box>() : windows;
             var ledges = Ledges.Build(monitors, climbable);
             brain.Covered = Ledges.Build(monitors, climbable, true);
 
@@ -153,6 +156,7 @@ namespace TaskbarKitty
             brain.Friend = other?.brain;
             brain.BedTaken = other != null && other.brain.InBed;
             brain.BedIsBox = box;
+            brain.Calm = calm;
             brain.Toy = yarn;
             brain.LaserX = laserLeft > 0 ? cursor.X : double.NaN;
             brain.Update(dt, ledges, scale);
@@ -162,6 +166,7 @@ namespace TaskbarKitty
             if (first == null && yarn != null) ball.Visible = !hide && !(yarn.Food && (brain.Pose == Pose.Eat || second != null && second.brain.Pose == Pose.Eat));      // she has it in her paws
             if (first == null && laserLeft > 0) dot.Visible = !hide;
             Speak(hide || mind.Quiet.Silent(DateTime.Now));
+            if (first == null) StudySound.Tick(mind.NoiseNow(DateTime.Now), mind.Loudness, now < speaks);
             if (hide != hidden) { hidden = hide; Visible = !hide; shown = null; }
             if (hidden) return;
 
@@ -180,7 +185,9 @@ namespace TaskbarKitty
             voice?.Dispose();
             voice = new System.Media.SoundPlayer(new System.IO.MemoryStream(heard == Pose.Meow ? Sounds.Meow(chance) : Sounds.Purr(chance)));
             voice.Play();
+            speaks = clock.Elapsed.TotalSeconds + 3;
         }
+        static double speaks;                // until then, so that the rain waits
 
         static bool FullscreenOn(Rectangle on, System.Collections.Generic.List<Box> windows)
         {
@@ -226,6 +233,7 @@ namespace TaskbarKitty
                 var power = SystemInformation.PowerStatus;
                 lowBattery = power.PowerLineStatus == PowerLineStatus.Offline && power.BatteryLifePercent <= .2f;
                 lastLook = now;
+                calm = Settings.Calm;
             }
 
             if (laserLeft > 0)
@@ -376,12 +384,13 @@ namespace TaskbarKitty
 
         double ScaleOn(Rectangle on) { return CatArt.Scale(size, Native.Zoom(on)); }
 
-        static Hat Wear { get { return hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1); } }
+        static Hat Wear { get { return Worn(hat); } }
+        static Hat Worn(int hat) { return hat == 0 ? Season.HatFor(DateTime.Now, born) : (Hat)(hat - 1); }
 
         void Draw(int w, int h)
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
-            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, Wear, scale, Who, mind.Weather.Wear);
+            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, Worn(first == null ? hat : hat2), scale, Who, mind.Weather.Wear);
             if (px == shown && x == shownX && y == shownY) return;      // the same picture in the same place
             shown = px; shownX = x; shownY = y;
 
@@ -470,7 +479,7 @@ namespace TaskbarKitty
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); tray?.Dispose(); menu.Dispose(); window?.Dispose(); foreach (var v in visitors) v.Dispose(); ball?.Dispose(); dot?.Dispose(); if (first == null) bed?.Dispose(); second?.Dispose(); }
+            if (disposing) { timer.Dispose(); if (first == null) StudySound.Stop(); tray?.Dispose(); menu.Dispose(); window?.Dispose(); foreach (var v in visitors) v.Dispose(); ball?.Dispose(); dot?.Dispose(); if (first == null) bed?.Dispose(); second?.Dispose(); }
             base.Dispose(disposing);
         }
     }
