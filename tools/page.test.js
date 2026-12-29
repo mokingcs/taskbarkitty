@@ -90,11 +90,17 @@
     press({ key: 's', code: 'KeyS', keyCode: 83, ctrlKey: true, altKey: true }); check(last() === 'shortcut\n3\nKeyS\n83' && find('Choose keys'), 'and passes it on');
     find('Choose keys').click(); const before = messages.length; press({ key: 'Escape', code: 'Escape' }); check(messages.length === before && find('Choose keys'), 'Escape leaves it as it was');
     const foot = document.querySelector('footer'), on = [...new Set([...S.on, 'AutoUpdate'])];
-    tell({ on, version: '1.2.3', update: 'latest' }); check(foot.textContent === 'Version 1.2.3 · Up to date', 'says which version it is, and that it is the latest');
+    tell({ on, version: '1.2.3', update: 'latest' }); check(foot.querySelector('span').textContent === 'Version 1.2.3 · Up to date', 'says which version it is, and that it is the latest');
     const spot = foot.getBoundingClientRect(); check(innerWidth - spot.right < 30 && innerHeight - spot.bottom < 30 && spot.left > 0, 'at the bottom right');
     tell({ on, update: 'ready' }); check(foot.textContent.includes('Update ready'), 'or that there is a new one');
     tell({ on, update: '' }); check(foot.textContent.includes('Not checked'), 'and never claims to be up to date before it knows');
     tell({ on: on.filter((s) => s !== 'AutoUpdate'), update: 'latest' }); check(foot.textContent.includes('Updates are off'), 'nor when it no longer looks');
+    const now = find('Check for updates now'), at = now.getBoundingClientRect();
+    check(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === now, 'the button to look for updates can be clicked');
+    now.click(); check(last() === 'update', 'and looks, also when that is switched off');
+    tell({ update: 'checking' }); check(now.disabled && foot.textContent.includes('Checking') && find('Check for updates now') === now, 'once at a time');
+    tell({ update: 'latest' }); check(!now.disabled && foot.textContent.includes('Up to date'), 'and says what it found');
+    tell({ update: 'ready' }); check(now.hidden && !now.offsetWidth, 'there is nothing to look for once an update is ready');
 
     // rounds, to-dos and exams
     const type = (id, value, what = 'input') => { const e = document.getElementById(id); e.value = value; e.dispatchEvent(new Event(what)); };

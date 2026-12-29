@@ -20,6 +20,7 @@ nav button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14
 nav button:hover{background:#ffffff1f}nav button[aria-current]{background:#fff;color:#8c2a27}
 main{flex:1;overflow:auto;padding:28px 32px 48px}
 footer{position:fixed;right:20px;bottom:8px;padding:2px 8px;border-radius:8px;background:var(--bg);color:var(--mut);font-size:13px;pointer-events:none}
+footer button{pointer-events:auto;margin-left:8px;min-height:28px;padding:2px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:700}footer button:hover{background:var(--soft)}footer button:disabled{opacity:.6;cursor:default}
 .b{min-height:44px;padding:8px 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700;flex-shrink:0}.b.grow{flex-shrink:1;overflow-wrap:anywhere}.b:hover{background:var(--soft)}.b:disabled{opacity:.6;cursor:default}
 .b.p{background:#b03a36;border-color:#b03a36;color:#fff}.b.p:hover{background:#94302d}.b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .f{min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);width:100%}
@@ -345,9 +346,14 @@ function draw() {
 function show(v) { if (!views[v]) return; view = v; catching = adding = false; fixing = removed = null; send('view', v); back = 0; main.scrollTop = 0; draw(); }
 
 const UPDATES = { checking: 'Checking for updates…', latest: 'Up to date', ready: 'Update ready: close this window to get it', newer: 'A newer version is out', failed: "Couldn't check for updates" };
+/* These stay the same ones, so that news never takes the button away from under the mouse. */
+let asked = false;
+const line = el('span', { role: 'status' }), checkNow = el('button', { id: 'update', 'aria-label': 'Check for updates now', onclick: () => { asked = true; send('update'); } }, 'Check now');
+foot.append(line, checkNow);
 function versionLine() {
-  const off = !S.on.includes('AutoUpdate') && S.update !== 'ready' && S.update !== 'newer';
-  foot.textContent = 'Version ' + S.version + ' · ' + (off ? 'Updates are off' : UPDATES[S.update] || 'Not checked for updates yet');
+  const off = !asked && !S.on.includes('AutoUpdate') && S.update !== 'ready' && S.update !== 'newer';
+  checkNow.disabled = S.update === 'checking'; checkNow.hidden = S.update === 'ready';
+  line.textContent = 'Version ' + S.version + ' · ' + (off ? 'Updates are off' : UPDATES[S.update] || 'Not checked for updates yet');
 }
 function state(s) { S = s; versionLine(); draw(); }
 function sessionsNow(s) { sessions = s; draw(); }

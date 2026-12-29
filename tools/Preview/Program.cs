@@ -519,6 +519,7 @@ Check(place.Played == "yarn " && place.Saved.StartsWith("Study time.csv\nDate;St
 panel.News(late); panel.Got("shortcut\n3\nKeyS\n83", late); bool set1 = panel.News(late).Any(n => n.Contains("Ctrl + Alt + S")); panel.Got("shortcut\n3\nKeyX\n88", late); bool told1 = panel.News(late).Any(n => n.Contains("taken")); panel.Got("shortcut\n1\nKeyC\n67", late);
 Check(set1 && told1 && panel.News(late).Any(n => n.StartsWith("say(")) && place.Keys!.Key == 'S', "keeps the keys it has when others can't be used");
 panel.Got("shortcut\n", late); Check(place.Keys == null, "and can do without");
+panel.Got("update", late); Check(place.Checked == 1, "the button looks for an update");
 
 // putting a session right, what there is to do, and exams
 {
@@ -1364,6 +1365,8 @@ sealed class Home : IHome
     public bool this[string name] { get => On.Contains(name); set { if (value) On.Add(name); else On.Remove(name); } }
     public void LookForCats() { }
     public void OpenCatsFolder() { }
+    public int Checked;
+    public void CheckForUpdate() => Checked++;
     public void Feed() { }
     public void Show(int find) { }
     public int SecondHat { get; set; }

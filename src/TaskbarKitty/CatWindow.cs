@@ -40,6 +40,7 @@ namespace TaskbarKitty
         static bool lowBattery;
         string link;                        // what a click on her last message opens
         volatile bool updated, checking;
+        bool askedForUpdate;
         /// <summary>A newer exe is in place: start it once this one has gone.</summary>
         public bool Restart { get; private set; }
 
@@ -274,9 +275,10 @@ namespace TaskbarKitty
             }
 
             if (updated && !pressed && !menu.Visible && !naming && !AppOpen) { Restart = true; Close(); }
-            else if (autoUpdate && !updated && !checking && now >= nextUpdateCheck)
+            else if ((askedForUpdate || autoUpdate && now >= nextUpdateCheck) && !updated && !checking)
             {
                 checking = true;
+                askedForUpdate = false;
                 nextUpdateCheck = now + 6 * 60 * 60;
                 string exe = Application.ExecutablePath;
                 var current = typeof(CatWindow).Assembly.GetName().Version;

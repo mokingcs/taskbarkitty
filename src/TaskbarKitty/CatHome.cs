@@ -157,6 +157,7 @@ namespace TaskbarKitty
             public DateTime Born { get { return born; } }
             public void LookForCats() { at.LookForCats(); }
             public void OpenCatsFolder() { at.OpenCatsFolder(); }
+            public void CheckForUpdate() { if (!at.checking) at.askedForUpdate = true; }
             public void Feed() { at.Throw(Toss.Fish); }
             public void Show(int find) { at.PutDown(Toss.Gift, find); }
             public void Play(string game) { at.Play(game); }

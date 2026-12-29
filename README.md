@@ -37,7 +37,7 @@ He sits on top of the Dock, and his menu is under the cat in the menu bar. Every
 
 ## Updates
 
-He looks for a new release on GitHub shortly after he starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. He then says so once near the clock; click the message to read what changed. Switch off **Settings** > **Update automatically** to stop that. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
+He looks for a new release on GitHub shortly after he starts and every few hours after that, checks the download against GitHub's checksum, and restarts as the new version. He then says so once near the clock; click the message to read what changed. Switch off **Settings** > **Update automatically** to stop that. **Check now**, at the bottom right of the window, looks right away, and also works when that is off. Without the internet everything else still works. Versions 1.0.0 and older can't do this: download the new exe once by hand.
 
 ## Things to do
 
