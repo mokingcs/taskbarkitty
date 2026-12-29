@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/TaskbarKitty/Cat/*.cs" />
+    <Compile Include="../../src/TaskbarKitty.Mac/SettingsFile.cs" />
     <Compile Include="../../src/TaskbarKitty.Server/Store.cs;../../src/TaskbarKitty.Server/People.cs;../../src/TaskbarKitty.Server/Rooms.cs" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="../../src/TaskbarKitty/Cat/props.png" LogicalName="props.png" />

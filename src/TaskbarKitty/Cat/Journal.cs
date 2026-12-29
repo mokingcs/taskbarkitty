@@ -76,6 +76,9 @@ namespace TaskbarKitty
         readonly HashSet<string> unsent = new HashSet<string>();
         readonly string device;
         readonly string file;
+        bool known, behind;                 // the file has been read; and it lacks something that is here
+        double failing = -1, again;         // seconds since it first went wrong, and until the next try
+        bool told;
 
         /// <summary>Goes up with every change, for whoever keeps sums.</summary>
         public int Version { get; private set; }
@@ -87,20 +90,51 @@ namespace TaskbarKitty
         /// <param name="device">A name for this PC, letters and digits only.</param>
         public Journal(string file, string device)
         {
-            this.device = device;
+            this.device = device; this.file = file;
+            if (file != null) Tidy();
+        }
+
+        /// <summary>
+        /// Writes everything to a new file that takes the place of the old one, so half a line in there does no harm.
+        /// It never writes over a file that couldn't be read: that comes first, however late, and is put together with what is here.
+        /// </summary>
+        void Tidy()
+        {
             try
             {
-                if (file == null) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
-                if (File.Exists(file)) foreach (string line in File.ReadAllLines(file)) Read(line);
+                if (!known)
+                {
+                    if (File.Exists(file)) foreach (string line in File.ReadAllLines(file)) Read(line);
+                    known = true; Version++;
+                }
                 var tidy = all.Select(p => Line(p.Key)).ToList();
                 if (Store != "") tidy.Add(Seen());
                 File.WriteAllLines(file + ".new", tidy);
                 if (File.Exists(file)) File.Replace(file + ".new", file, null); else File.Move(file + ".new", file);
-                this.file = file;
+                behind = false;
             }
-            // Without a file she still remembers until she quits, and never writes over one she couldn't read.
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Failed(); }
+        }
+
+        void Failed() { behind = true; again = 10; if (failing < 0) failing = 0; }
+
+        /// <summary>Tries again what couldn't be written. Call it all the time.</summary>
+        /// <returns>Something to say, or null.</returns>
+        public string Tick(double dt)
+        {
+            if (failing < 0) return null;
+            failing += dt;
+            if (behind && (again -= dt) <= 0) Tidy();
+            if (!behind)
+            {
+                bool relief = told;
+                failing = -1; told = false;
+                return relief ? "Everything is saved again." : null;
+            }
+            if (told || failing < 30) return null;          // a virus scanner is done with it by then
+            told = true;
+            return "I can't save what you do right now. Is the disk full? I'll keep trying. If you quit before I say it worked, it is lost.";
         }
 
         void Read(string line)
@@ -128,8 +162,9 @@ namespace TaskbarKitty
         void Write(IEnumerable<string> lines)
         {
             if (file == null) return;
+            if (behind) { Tidy(); return; }
             try { File.AppendAllLines(file, lines); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }     // the next change may work again
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Failed(); }
         }
 
         /// <summary>A name no other record has.</summary>
@@ -138,7 +173,7 @@ namespace TaskbarKitty
         public string Get(string key) { return all.TryGetValue(key, out string v) ? v : null; }
 
         /// <summary>The records of one kind: "s", "g" or "c".</summary>
-        public IEnumerable<KeyValuePair<string, string>> Kind(string kind) { return all.Where(p => p.Key.StartsWith(kind + "/", StringComparison.Ordinal)); }
+        public IEnumerable<KeyValuePair<string, string>> Kind(string kind) { string start = kind + "/"; return all.Where(p => p.Key.StartsWith(start, StringComparison.Ordinal)); }
 
         public void Set(string key, string value)
         {

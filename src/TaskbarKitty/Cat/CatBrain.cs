@@ -552,7 +552,11 @@ namespace TaskbarKitty
         public bool Asleep { get { return Pose == Pose.Sleep || Pose == Pose.Nest || Pose == Pose.BoxNap; } }
         /// <summary>She is in her bed or box, which is then part of her own picture.</summary>
         public bool InBed { get { return Pose == Pose.Nest || Pose == Pose.Boxed || Pose == Pose.BoxNap; } }
-        bool InAir { get { return Pose == Pose.Held || Pose == Pose.Fall || Pose == Pose.Parachute || Pose == Pose.Leap || Pose == Pose.Dive || Pose == Pose.Climb; } }
+        /// <summary>She stays where she is, and only breathes and blinks.</summary>
+        public bool Still { get { return Pose == Pose.Sit || Pose == Pose.Boxed || Asleep; } }
+        /// <summary>She is on a window, which somebody may move.</summary>
+        public bool OnWindow { get { return ground != null && ground.Id > 0; } }
+        public bool InAir { get { return Pose == Pose.Held || Pose == Pose.Fall || Pose == Pose.Parachute || Pose == Pose.Leap || Pose == Pose.Dive || Pose == Pose.Climb; } }
 
         public void WalkTo(double x)
         {

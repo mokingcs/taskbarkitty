@@ -254,6 +254,7 @@ namespace TaskbarKitty
             public void Hide() { if (Visible) { Visible = false; Send(panel, Sel("orderOut:"), 0); } }
 
             string says;
+            bool? catches;
             /// <summary>What it says when the mouse rests on it.</summary>
             public void Tell(string text) { if (says != text) Send(view, Sel("setToolTip:"), Text(says = text)); }
 
@@ -264,6 +265,8 @@ namespace TaskbarKitty
                 double u = (mouse.X - x) / w, v = (mouse.Y - y) / h;
                 int wide = (int)Math.Round(Math.Sqrt(shown.Length * w / h)), high = shown.Length / wide;
                 bool on = u >= 0 && v >= 0 && u < 1 && v < 1 && shown[(int)(v * high) * wide + (int)(u * wide)] >> 24 > 20;
+                if (on == catches) return;
+                catches = on;
                 SendBool(panel, Sel("setIgnoresMouseEvents:"), (byte)(on ? 0 : 1));
             }
 

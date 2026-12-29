@@ -680,6 +680,71 @@ var torn = new Journal(Path.Combine(folder, "a.txt"), "x"); torn.Add("points", 1
 Check(new Journal(Path.Combine(folder, "a.txt"), "x").Total("points") == me.Journal.Total("points") + 1, "half a line at the end does no harm");
 Directory.Delete(folder, true);
 
+// --- a disk that is full or a file that is locked must cost nothing
+{
+    string safe = Directory.CreateTempSubdirectory("kitty").FullName, at = Path.Combine(safe, "her", "journal.txt");
+    string[] Kept() => new Study(_ => "", (_, _) => { }, new Journal(at, "x")).Sessions.Select(s => s.Subject).ToArray();
+    void Did(Journal j, string what) => new Study(_ => "", (_, _) => { }, j).Log(25, "", new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc).AddHours(j.Version), new DateTime(2026, 12, 29), what);
+    // A file where her folder should be, or a folder where the file should be: nothing can be read or written, on any system.
+    void Block() { Directory.Move(Path.Combine(safe, "her"), Path.Combine(safe, "away")); File.WriteAllText(Path.Combine(safe, "her"), ""); }
+    void Free() { File.Delete(Path.Combine(safe, "her")); Directory.Move(Path.Combine(safe, "away"), Path.Combine(safe, "her")); }
+    string TickFor(Journal j, double seconds) { string said = null; for (double t = 0; t < seconds; t += .1) said = j.Tick(.1) ?? said; return said; }
+
+    var j = new Journal(at, "x"); Did(j, "Before");
+    Block(); Did(j, "During");
+    Check(TickFor(j, 20) == null, "says nothing about a file that is only locked for a moment");
+    Check(TickFor(j, 20)?.StartsWith("I can't save") == true && TickFor(j, 300) == null, "says once that it can't save");
+    Free();
+    Check(TickFor(j, 11) == "Everything is saved again." && Kept().SequenceEqual(new[] { "Before", "During" }), "keeps trying, and loses nothing");
+    Did(j, "After");
+    Check(Kept().SequenceEqual(new[] { "Before", "During", "After" }) && TickFor(j, 60) == null, "and goes on as before");
+
+    Block(); Did(j, "Late"); Free(); Did(j, "Later");
+    Check(Kept().SequenceEqual(new[] { "Before", "During", "After", "Late", "Later" }), "the next change brings along what is behind");
+
+    Block();
+    var blind = new Journal(at, "x"); Did(blind, "Blind");
+    Free(); TickFor(blind, 11);
+    Check(Kept().Length == 6 && new Study(_ => "", (_, _) => { }, blind).Sessions.Count == 6, "a journal that can't be read at the start is read later, and never written over");
+
+    string text = Path.Combine(safe, "settings.txt");
+    var set = new SettingsFile(text); set.Set("Name", "Loewie"); set.Set("Goal", "a=b\nc");
+    Check(!set.Unreadable && new SettingsFile(text).Get("Name") == "Loewie" && new SettingsFile(text).Get("Goal") == "a=b c", "a Mac remembers the settings");
+    Directory.CreateDirectory(text + ".new"); set.Set("Name", "Luna"); Directory.Delete(text + ".new");
+    Check(new SettingsFile(text).Get("Name") == "Loewie", "a setting that can't be written waits"); set.Retry();
+    Check(new SettingsFile(text).Get("Name") == "Luna", "and is written later");
+    if (!OperatingSystem.IsWindows() && Environment.UserName != "root")
+    {
+        File.SetUnixFileMode(text, UnixFileMode.None);
+        var locked = new SettingsFile(text); locked.Set("Name", "Nobody"); locked.Retry();
+        File.SetUnixFileMode(text, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        Check(locked.Unreadable && locked.Get("Name") == "Nobody" && new SettingsFile(text).Get("Name") == "Luna", "settings that can't be read are never written over");
+    }
+    Directory.Delete(safe, true);
+}
+
+// --- she costs little while she rests
+{
+    Check(Pace.Windows(false, true, true, true) == 1 && Pace.Windows(true, false, true, true) == 0 && Pace.Windows(true, true, false, false) < .1 && Pace.Windows(true, false, true, false) == .25, "looks at the windows often only when it matters");
+    var lazy = new CatBrain(new Random(5)) { X = 300, Feet = 1032 };
+    int ticks = 0, looks = 0; double since = 0;
+    for (; ticks < 3600 * 30; ticks++)
+    {
+        since += 1 / 30.0;
+        if (since < Pace.Resting && lazy.Still) continue;
+        lazy.Update(Math.Min(Pace.LongestStep, since), Floor(1032), 2); since = 0; looks++;
+        if (lazy.Feet != 1032 || lazy.X < 0 || lazy.X > 1816) Check(false, "left the taskbar while taking it slowly");
+    }
+    Check(looks < ticks * 2 / 3, $"takes it slowly while she rests ({100 * looks / ticks}% of the ticks)");
+    // She rides along with a window that is dragged, although she was sitting still.
+    var top = new CatBrain(new Random(5)) { X = 400, Feet = 500 };
+    List<Ledge> Desk(int x) => new() { new Ledge(-1, 0, 1920, 1032), new Ledge(9, x, x + 800, 500, x, x + 800, 900) };
+    top.Update(1 / 30.0, Desk(100), 2); double perchX = top.X;
+    Check(top.OnWindow && top.Still && !top.InAir, "knows that she is on a window");
+    top.Update(1 / 30.0, Desk(160), 2);
+    Check(top.X == perchX + 60, "and rides along with it");
+}
+
 // --- one timer on all your PCs, and other people
 {
     string house = Directory.CreateTempSubdirectory("kitty").FullName;
