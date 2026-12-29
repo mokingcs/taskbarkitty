@@ -60,7 +60,7 @@ const VIEWS = { timer: 'Timer', friends: 'Friends', stats: 'Stats', play: 'Play'
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const main = document.querySelector('main'), foot = document.querySelector('footer'), nav = document.querySelector('nav'), toast = document.getElementById('toast');
 let S = null, sessions = [], pics = {}, things = { finds: [] }, faces = {}, board = 'today', view = 'timer', range = 'Week', back = 0;
-let subject = null, mode = 'up', minutes = 25, drafts = {}, rounds = null, unfolded = null, fixing = null, adding = false, removed = null, live = [], composing = false, sliding = false, late = false, catching = false, hush;
+let subject = null, mode = 'up', minutes = 25, drafts = {}, rounds = null, unfolded = null, fixing = null, adding = false, removed = null, live = [], composing = false, sliding = false, late = false, held = null, typing = null, settling, catching = false, hush;
 
 const send = (...words) => {
   const text = words.map((w) => String(w).replace(/\n/g, ' ')).join('\n');
@@ -332,7 +332,8 @@ const NAMES = { quiet0: 'Quiet times', quiet1: 'From', quiet2: 'Until', noise: '
 /* Draws the page anew, with the cursor where it was. */
 function draw() {
   if (!S) return;
-  if (composing) { late = true; return; }
+  if (composing || held || typing) { late = true; return; }
+  late = false;
   const at = document.activeElement, id = at && at.id, from = at && at.type === 'text' ? at.selectionStart : null, to = from == null ? null : at.selectionEnd, typed = at && (id === 'name' || id === 'name2') ? at.value : null, y = main.scrollTop;
   live = [];
   nav.replaceChildren(...Object.keys(VIEWS).map((v) => el('button', { id: 'nav' + v, 'aria-current': v === view ? 'page' : null, onclick: () => show(v) }, icon(ICONS[v]), VIEWS[v])));
@@ -367,6 +368,17 @@ addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') send('shortcut', (e.ctrlKey ? 1 : 0) + (e.altKey ? 2 : 0) + (e.shiftKey ? 4 : 0) + (e.metaKey ? 8 : 0), e.code, e.keyCode);
   draw();
 }, true);
+const catchUp = () => { if (late) draw(); };
+/* A number is only used once you are done with it. Until then nothing that happens elsewhere may take it away. */
+const entered = () => { if (typing) typing.dispatchEvent(new Event('change')); };
+addEventListener('input', (e) => { if (e.target.type !== 'number') return; typing = e.target; clearTimeout(settling); settling = setTimeout(entered, 5000); }, true);
+addEventListener('change', (e) => { if (e.target === typing) { typing = null; clearTimeout(settling); setTimeout(catchUp); } }, true);
+addEventListener('focusout', (e) => { if (e.target === typing) entered(); }, true);
+addEventListener('click', (e) => { if (e.target !== typing) entered(); }, true);
+/* Nor may a button go from under the mouse between pressing it and letting go: that would be no click. */
+const letGo = () => { if (held) { clearTimeout(held); held = null; catchUp(); } };
+addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('button')) { clearTimeout(held); held = setTimeout(letGo, 3000); } }, true);
+addEventListener('pointerup', () => setTimeout(letGo), true); addEventListener('pointercancel', letGo); addEventListener('blur', letGo);
 /* A slider that is being dragged must stay the same one. */
 const release = () => { if (sliding) { sliding = composing = false; if (late) { late = false; draw(); } } };
 addEventListener('pointerdown', (e) => { if (e.target.type === 'range') sliding = composing = true; });

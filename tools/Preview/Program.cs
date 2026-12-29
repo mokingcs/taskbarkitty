@@ -872,6 +872,19 @@ Directory.Delete(folder, true);
     Check(over.Contains("\"running\":false") && a.Study.Sessions.Last() is { Subject: "Maths", Minutes: 25 } && a.Study.Sessions.Count == had + 2, "a countdown runs out with every PC switched off");
     a.StartFocus(0, "secret", Utc(), "Maths"); Live(12, a, b); Check(!Phone("look").Contains("secret") && Phone("look").Contains("Maths"), "it shows what a PC started"); Phone("stop"); Live(8, a, b);
     Check(!a.Focus.Running && a.Study.Sessions.Last() is { Minutes: 12, Goal: "secret" } && a.Study.Sessions.Count == had + 3, "and stops it");
+    string See() { Live(1, friend); var f = friend.Room.Friends.Single(x => x.Login == "robin"); return f.Studying + " " + f.Today; }
+    foreach (var c in new[] { a, b }) c.Focus.EndRest();
+    int sofar = int.Parse(See().Split(' ')[1]);
+    Phone("start", "25", "Maths"); Live(15, friend); Check(See() == "True " + sofar, "friends still see you when the phone is in your pocket and every PC is off");
+    rooms = new Rooms(house, people); Check(See() == "True " + sofar, "also when the server restarts");
+    Live(12, friend); Check(See() == "False " + (sofar + 25), "and what it came to, before you look at the phone again");
+    Live(8, a, b, friend); foreach (var c in new[] { a, b, friend }) c.Focus.EndRest();
+    a.StudyTogether(50, "Maths"); Live(1, a, friend); rooms = new Rooms(house, people); Live(.5, a, friend);
+    Check(friend.Room.Parties.SingleOrDefault()?.From == "robin" && friend.JoinParty(friend.Room.Parties[0].Id, "", Utc()) == null, "a session together survives a restart of the server"); Live(3, a, friend);
+    a.Shown = false; Live(6, a, friend);
+    Check(friend.Room.Parties.Single() is { From: "jo" } p1 && !p1.Who.Contains("robin"), "whoever began it can still go unseen");
+    friend.StopFocus(Utc()); Live(1, a, friend); Check(friend.Room.Parties.Count == 0 && a.Focus.Running, "and is not given away when the others leave");
+    a.Shown = true; a.StopFocus(Utc()); Live(8, a, b, friend);
     foreach (var rude in new[] { new[] { "start" }, new[] { "start", "999", "x" }, new[] { "start", "-1", "x" } }) try { rooms.Phone("robin", rude, 0, Utc()); Check(false, "the phone took nonsense"); } catch (FormatException) { }
 
     // whatever happens, two PCs end up the same and no minute counts twice
