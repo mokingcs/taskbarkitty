@@ -335,8 +335,8 @@ const views = {
           el('button', { class: 'b round', 'aria-label': (on ? 'Stop ' : 'Start ') + n, onclick: () => { if (on) send('stop'); else { subject = n; start(n); } } }, icon(on ? 'M3 3h10v10H3z' : 'M4 2l10 6-10 6z', true))), unfolded === n ? fold(n) : null].filter(Boolean);
       })),
       el('div', { class: 'r' }, field('subject', { maxlength: 30, placeholder: names.length ? 'New subject' : 'Your first subject, such as Maths', 'aria-label': 'New subject', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) add(); } }), button('Add', add)),
-      el('p', { class: 'm' }, (names.length ? 'Click a subject for its to-do list and its exam. ' : '') + 'A new day starts at ' + S.newDay + ':00, so late evenings count for the day before.'),
-      total(...week) ? el('section', { style: 'margin-top:12px' }, el('div', { class: 'r', style: 'justify-content:space-between' }, el('h2', null, 'This week'), button('See all stats', () => show('stats'), { class: 'b sm' })), bars(monday, 90, studied(...week))) : null));
+      total(...week) ? el('section', { style: 'margin-top:4px' }, el('div', { class: 'r', style: 'justify-content:space-between' }, el('h2', null, 'This week'), button('See all stats', () => show('stats'), { class: 'b sm' })), bars(monday, 90, studied(...week))) : null,
+      el('p', { class: 'm' }, (names.length ? 'Click a subject for its to-do list and its exam. ' : '') + 'A new day starts at ' + S.newDay + ':00, so late evenings count for the day before.')));
   },
 
   friends() {

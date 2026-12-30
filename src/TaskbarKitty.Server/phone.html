@@ -12,8 +12,8 @@
 <title>Taskbar Kitty</title>
 <style>
 @font-face{font-family:Nunito;font-weight:500 900;src:url(nunito.woff2)}
-:root{color-scheme:light dark;--bg:#fff;--soft:#f3f2f4;--ink:#221d24;--mut:#5f5963;--line:#dedbe0;--rail:#a33430}
-@media(prefers-color-scheme:dark){:root{--bg:#211d25;--soft:#2e2933;--ink:#f6f2f6;--mut:#b9b1bd;--line:#443d4a;--rail:#6f2624}}
+:root{color-scheme:light dark;--bg:#fdf9f4;--soft:#f5ece2;--ink:#2d2320;--mut:#67584f;--line:#e5d8ca;--rail:#a33430}
+@media(prefers-color-scheme:dark){:root{--bg:#26201d;--soft:#342c28;--ink:#f8f1ea;--mut:#c4b6ab;--line:#4b403a;--rail:#6f2624}}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.4 Nunito,ui-rounded,system-ui,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 main{max-width:480px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
 h1,h2,p{margin:0;overflow-wrap:anywhere}h1{font-size:clamp(28px,9.2vw,36px);line-height:1.1;font-weight:900}h2{font-size:19px;font-weight:800;margin-top:12px}.m{color:var(--mut);font-size:15px}
@@ -60,6 +60,48 @@ const clock = (s) => Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) +
 const since = (at) => Math.max(0, Math.floor((Date.now() + ahead - at) / 1000));
 const done = () => S.running ? Math.min(since(S.started), (S.length || S.longest) * 60) : 0;
 
+/* An alert when the time is up. Browsers only do that for a page that came over https, and an iPhone only for one on its home screen. */
+const able = isSecureContext && 'serviceWorker' in navigator, iphone = /iPhone|iPad/.test(navigator.userAgent);
+let bell = null, ringing = false, blocked = '';
+const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+/* The words stay on this phone: the message that wakes it is empty. */
+const leave = async () => (await caches.open('kitty')).put('alert', new Response(JSON.stringify({ home: location.href, cat: S.cat })));
+/* After whatever is being asked right now, or it would not be asked at all. */
+const tell = async (...words) => { while (busy) await new Promise((r) => setTimeout(r, 100)); await ask(...words); };
+const subscribe = (worker) => worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(S.alerts) });
+async function wake(on) {
+  if (ringing) return;
+  ringing = true; blocked = '';
+  try {
+    if (on && await Notification.requestPermission() !== 'granted') { blocked = 'This phone doesn\u2019t let me. You can allow notifications for this page in its settings.'; return; }
+    const worker = await navigator.serviceWorker.register('alert.js'); await navigator.serviceWorker.ready;
+    const old = await worker.pushManager.getSubscription();
+    if (!on) { if (old) { await tell('quiet', old.endpoint); await old.unsubscribe(); } await caches.delete('kitty'); bell = null; return; }
+    if (old) await old.unsubscribe();
+    const now = await subscribe(worker);
+    await leave(); await tell('alert', now.endpoint);
+    if (trouble) await now.unsubscribe(); else bell = now;
+  } catch { blocked = 'That didn\u2019t work. Try again in a moment.'; }
+  finally { ringing = false; draw(); }
+}
+/* Says again where this phone is, in case the server forgot. */
+async function remember() {
+  if (!able || !S || !S.alerts || Notification.permission !== 'granted') return;
+  try {
+    const worker = await navigator.serviceWorker.getRegistration(); let old = worker && await worker.pushManager.getSubscription();
+    if (!old) return;
+    /* A server that was set up again has another key. */
+    const known = old.options && old.options.applicationServerKey;
+    if (known && String(new Uint8Array(known)) !== String(bytes(S.alerts))) { await old.unsubscribe(); old = await subscribe(worker); }
+    await leave(); await tell('alert', old.endpoint); if (!trouble) bell = old; draw();
+  } catch { }
+}
+const alerts = () => {
+  if (!able || !S.alerts) return null;
+  if (!('PushManager' in window) || !('Notification' in window)) return iphone ? el('p', { class: 'm' }, 'For an alert when the time is up, add this page to your home screen: tap Share, then Add to Home Screen.') : null;
+  return el('div', { class: 'row' }, el('div', { class: 'grow' }, el('strong', null, 'Alert when the time is up'), el('div', { class: 'm', role: 'status' }, blocked || (bell ? 'Also for a countdown on your computer' : 'For every countdown, also when this page is closed'))), el('button', { disabled: ringing || busy, 'aria-pressed': String(!!bell), 'aria-label': 'Alert when the time is up, ' + (bell ? 'on' : 'off'), onclick: () => wake(!bell) }, bell ? 'On' : 'Off'));
+};
+
 async function ask(...words) {
   if (busy || !key) return;
   busy = true; if (words.length) draw();
@@ -97,11 +139,14 @@ function draw() {
   }
   const friends = S.friends.map((f) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('strong', null, f.name), f.subject ? el('div', { class: 'm' }, f.subject) : null), el('span', { class: 'm' }, long(Math.floor(since(f.started) / 60)))));
   if (friends.length) kids.push(el('h2', null, 'Studying now'), el('div', { class: 'list' }, friends));
+  kids.push(alerts());
   main.replaceChildren(...kids.filter(Boolean).flatMap((k, i) => i === 0 && say ? [k, say] : [k]));
   if (tick) tick();
   if (at === 'new') { const again = document.getElementById('new'); if (again) { again.focus(); again.setSelectionRange(from, from); } }
 }
-draw(); ask();
+/* On the home screen it has to open with your key. Only the page knows it, so the page says so itself. */
+if (key) { const at = location.origin + location.pathname, about = { name: 'Taskbar Kitty', short_name: 'Kitty', display: 'standalone', start_url: location.href, scope: at, icons: [{ src: at + 'phone.png', sizes: '180x180', type: 'image/png' }] }; document.head.append(el('link', { rel: 'manifest', href: 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(about)) })); }
+draw(); ask().then(remember);
 setInterval(() => { if (tick && !document.hidden) tick(); }, 250);
 setInterval(() => { if (!document.hidden && document.activeElement.id !== 'new') ask(); }, 20000);
 addEventListener('visibilitychange', () => { if (!document.hidden) ask(); });

@@ -4,6 +4,15 @@ A little tabby cat that lives on your Windows 11 taskbar or your Mac's Dock, cli
 
 ![Every pose with every hat](docs/poses.png)
 
+## New in 1.8.0
+
+- **A tidier, warmer window.** Every page is in sight, also in a small window. Your cat has [one page](#you-and-your-cat) for playing and friendship, and this week is under the timer.
+- **An [alert on your phone](#an-alert-when-the-time-is-up)** when the time is up, through your own server.
+- **A fish shop.** Yarn, cushions and hats for your [golden fish](#golden-fish-and-finds), and more ways to earn them.
+- **Finds for each season**, and a cheer when you finish what you wanted to.
+- **A postcard of your week** to share, and [finds to give](#friends) to your friends.
+- **Hide the leaderboard**, only for you.
+
 ## New in 1.7.0
 
 - **[Friendship](#you-and-your-cat).** A page for how close you are, with every treat, pet and game, and what you and your friends gave each other.
@@ -55,11 +64,10 @@ He looks for a new release on GitHub shortly after he starts and every few hours
 
 | In the window | What is there |
 | --- | --- |
-| **Timer** | Your subjects, each with today's time, a to-do list and the date of the exam. See [Studying](#studying). |
-| **Friendship** | How close you and your cat are, what you did together, and the treats you and your friends sent each other. See [You and your cat](#you-and-your-cat). |
+| **Timer** | Your subjects, each with today's time, a to-do list and the date of the exam, and this week in bars. See [Studying](#studying). |
+| **Your cat** | Pet him, feed him and play with him, also with only the keyboard. How close you are, what you did together, and the treats you and your friends sent each other. See [You and your cat](#you-and-your-cat). |
 | **Friends** | Who else on your server is studying, studying together, a goal for the week, a leaderboard, and treats and finds to send. See [Friends](#friends). |
 | **Stats** | What you studied by day, week or month, sessions to put right, a plan for the week, a postcard of your week, and **Save as a file** for Excel or Google Sheets. |
-| **Play** | Pet him, feed him and play with him, also with only the keyboard. |
 | **Finds and diary** | The things he can find for you, all year and in each season, swapping the spare ones, and how his days were. |
 | **Fish shop** | Yarn, cushions and hats for your golden fish. See [Golden fish and finds](#golden-fish-and-finds). |
 | **Looks** | The cat's name, male or female, one of five coats or a cat of your own, hat, and a slider for the size. A second cat has a coat and a hat of its own. |
@@ -97,7 +105,7 @@ He finds twelve things all year round, and three more in each season: look for t
 
 ## You and your cat
 
-**Friendship** shows how close the two of you are and how far it is to the next step. After best friends there are two more steps, and ten golden fish every time you get that much closer again. It counts the treats, golden fish, pets and games you gave him. Treats, pets and games are counted from the first version that has this page.
+**Your cat** is where you pet him, feed him and play with him. It shows how close the two of you are and how far it is to the next step. After best friends there are two more steps, and ten golden fish every time you get that much closer again. It counts the treats, golden fish, pets and games you gave him. Treats, pets and games are counted from the first version that has this page.
 
 Switch on **Look after him**, there or under **Settings**, and he gets hungry, bored and cuddly while you are at the PC. He asks once when he needs something. He also has three wishes a day, and when all three come true he finds you something. It pauses while you study or are away, and you never lose anything by it. It is off until you want it.
 
@@ -123,9 +131,23 @@ They see the same of you: your name on the server, your cat's name and looks, yo
 
 Open your link in your phone's browser to start and stop the timer there, and to see today's time for each subject and who is studying. Your cat is there too, in its own coat and hat, and sleeps while you study, like the cats at home. A cat you drew yourself shows as the tabby. Add the page to your home screen to have it at hand. The phone has to be able to reach the server: in the same house, over Tailscale, or over `https://`.
 
+### An alert when the time is up
+
+Switch on **Alert when the time is up** at the bottom of the page, and your phone tells you when a countdown is over, also when the page is closed and when you started it on a PC. It isn't for the stopwatch, or for one you stop yourself.
+
+Browsers only allow this for a page that comes over `https://`. With [Tailscale](https://tailscale.com) on the server and on your phone, this makes such an address, and says which:
+
+```bash
+tailscale serve --bg 8080
+```
+
+Open that address on your phone, with the `#` and the key from your own link behind it. On an iPhone, first add the page to your home screen, and open it from there.
+
+The alert goes through the push service of your phone's browser, such as Apple's or Google's. It is empty: they learn that there was one, not what you study or who you are. Without the alert, nothing goes there.
+
 ## Your own server
 
-It keeps your PCs the same and shows you your friends. One timer runs on all your PCs: start it on one and stop it on another, and it counts once. What you achieve is the same everywhere too: study sessions with their subjects and goals, to-do lists, exams, finds, fish and friendship. His looks, name and settings, the reminders and the week's plan stay on each PC. This goes through a small server of your own, at home for instance, and nowhere else. Without one everything stays on the PC.
+It keeps your PCs the same and shows you your friends. One timer runs on all your PCs: start it on one and stop it on another, and it counts once. What you achieve is the same everywhere too: study sessions with their subjects and goals, to-do lists, exams, finds, fish and friendship. His looks, name and settings, the reminders and the week's plan stay on each PC. This goes through a small server of your own, at home for instance, and nowhere else, apart from the empty [alerts](#an-alert-when-the-time-is-up) if you want them. Without one everything stays on the PC.
 
 You need Docker on the server:
 
@@ -142,7 +164,7 @@ The last line makes a link for one person. On each PC, paste it under **Friends*
 - The link works like a password: whoever has it can read and add to your progress. `add sam` again makes a new link and stops the old one, `remove sam` only stops it, and `list` shows who there is.
 - Everyone with a link sees each other under [Friends](#friends): make one only for people who should. For separate groups, run a server for each. The app shows nobody what somebody else wants to finish, but whoever runs the server can read its files.
 - Plain `http://` is only accepted for a server at home or on Tailscale. To reach it from anywhere else, use Tailscale, or put a reverse proxy with `https://` in front of it. Don't open port 8080 to the internet.
-- Everything is in the volume `kittysync_kitty`: `people.txt` and two small text files for each person. Stop the server before you put back a backup. If the volume is lost, the PCs fill a new server again once they have a new link.
+- Everything is in the volume `kittysync_kitty`: `people.txt` two small text files for each person, and `alerts.key`, which signs the alerts. Stop the server before you put back a backup. If the volume is lost, the PCs fill a new server again once they have a new link.
 - To update: `git pull`, then `docker compose up -d --build`. Update the server before the cats: they still sync with an older one, but some things, such as friends, to-dos on all your PCs or a goal for the week, wait until then.
 
 ## What he notices

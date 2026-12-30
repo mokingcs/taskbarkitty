@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace TaskbarKitty
 {
@@ -13,7 +14,7 @@ namespace TaskbarKitty
     public sealed class Rooms
     {
         static readonly TimeSpan Gone = TimeSpan.FromMinutes(5), BetweenTreats = TimeSpan.FromMinutes(10), BetweenNudges = TimeSpan.FromHours(1), KeepTreat = TimeSpan.FromDays(7);
-        const int MostGifts = 20;
+        const int MostGifts = 20, MostPhones = 5;
 
         sealed class Person
         {
@@ -24,15 +25,19 @@ namespace TaskbarKitty
             public string Phone; public int Offset;
             public DateTime Heard;                                  // from a PC with that timer
             public readonly List<(string Id, string From, int What, DateTime At)> Gifts = new();
+            /// <summary>Where to ring when the time is up, with the mark of the link that asked for it.</summary>
+            public readonly List<(string Mark, string Address)> Phones = new();
+            public string Rang;                                     // the last timer that was rung for
             // What: 0 for a treat, 1 for a nudge, and from 2 on for the finds.
             public readonly Dictionary<string, DateTime> Gave = new();      // "to,nudge" and when
         }
 
         readonly string folder;
         readonly People people;
+        readonly Alerts alerts;
         readonly Dictionary<string, Person> all = new();
 
-        public Rooms(string folder, People people) { this.folder = Path.Combine(folder, "people"); this.people = people; ReadGoal(); ReadParties(); }
+        public Rooms(string folder, People people, Alerts alerts = null) { this.folder = Path.Combine(folder, "people"); this.people = people; this.alerts = alerts; ReadGoal(); ReadParties(); }
 
         string FileOf(string name) => Path.Combine(folder, name + ".room");
 
@@ -50,6 +55,8 @@ namespace TaskbarKitty
                     else if (line.StartsWith("timer=")) p.Timer = TimerState.Read(line[6..]);
                     else if (line.StartsWith("rounds=")) p.Plan = Rounds.Read(line[7..]);
                     else if (line.StartsWith("phone=") && v.Length == 2 && int.TryParse(v[1], out int offset)) { p.Phone = v[0]; p.Offset = offset; }
+                    else if (line.StartsWith("alert=") && v.Length == 2) p.Phones.Add((v[0], Uri.UnescapeDataString(v[1])));
+                    else if (line.StartsWith("rang=")) p.Rang = line[5..];
                     else if (line.StartsWith("gift=") && v.Length == 4 && int.TryParse(v[2], out int what) && Moment.Read(v[3], out var at)) p.Gifts.Add((v[0], v[1], what, at));
                     else if (line.StartsWith("gave=") && v.Length == 3 && Moment.Read(v[2], out var when)) p.Gave[v[0] + "," + v[1]] = when;
                 }
@@ -63,6 +70,8 @@ namespace TaskbarKitty
             if (p.Timer != null) lines.Add("timer=" + p.Timer);
             if (p.Plan != null) lines.Add("rounds=" + p.Plan);
             if (p.Phone != null) lines.Add($"phone={p.Phone},{p.Offset}");
+            lines.AddRange(p.Phones.Select(a => $"alert={a.Mark},{Uri.EscapeDataString(a.Address)}"));
+            if (p.Rang != null) lines.Add("rang=" + p.Rang);
             lines.AddRange(p.Gifts.Select(g => $"gift={g.Id},{g.From},{g.What},{Moment.Write(g.At)}"));
             lines.AddRange(p.Gave.Select(g => $"gave={g.Key},{Moment.Write(g.Value)}"));
             Directory.CreateDirectory(folder);
@@ -159,6 +168,32 @@ namespace TaskbarKitty
             p.Phone = null;
         }
 
+        /// <summary>Rings the phones of everybody whose countdown just came to its end, wherever it was started. Not for one that was stopped before.</summary>
+        public void Ring(DateTime utc)
+        {
+            lock (all)
+                foreach (string name in people.Names.ToList())
+                {
+                    var p = Of(name);
+                    if (p.Phones.Count == 0 || p.Timer is not { Length: > 0 } t || p.Rang == t.Id) continue;
+                    var ends = t.Started.AddMinutes(t.Length);
+                    // After a while it is no news any more, such as when the server was off.
+                    if (utc < ends || utc - ends > TimeSpan.FromMinutes(2)) continue;
+                    if (t.Ended ? t.Seen < ends.AddSeconds(-5) : p.Phone != t.Id && ends - p.Heard > Gone) continue;
+                    p.Rang = t.Id;
+                    string mark = people.MarkOf(name);
+                    p.Phones.RemoveAll(a => a.Mark != mark);
+                    Save(name, p);
+                    foreach (var phone in p.Phones.ToList()) _ = RingOne(name, phone);
+                }
+        }
+
+        async Task RingOne(string name, (string Mark, string Address) phone)
+        {
+            if (await alerts.Ring(phone.Address)) return;
+            lock (all) { var p = Of(name); if (p.Phones.Remove(phone)) Save(name, p); }
+        }
+
         /// <summary>What the page on a phone shows. It is asked to do one thing at most.</summary>
         /// <param name="offset">Minutes that the clock is ahead there.</param>
         public object Phone(string name, string[] words, int offset, DateTime utc)
@@ -181,6 +216,14 @@ namespace TaskbarKitty
                     me.Timer = new TimerState { Turn = (me.Timer?.Turn ?? 0) + 1, Id = Journal.NewId(), Started = utc, Seen = utc, Length = (int)length, Subject = Study.Clip(words[2].Trim(), 30) };
                     me.Plan = null; me.Phone = me.Timer.Id; me.Heard = utc; changed = true;
                 }
+                if (words[0] is "alert" or "quiet")
+                {
+                    if (words.Length != 2 || alerts?.Good(words[1]) != true) throw new FormatException("not a phone");
+                    me.Phones.RemoveAll(a => a.Address == words[1]);
+                    if (words[0] == "alert") me.Phones.Add((people.MarkOf(name), words[1]));
+                    if (me.Phones.Count > MostPhones) me.Phones.RemoveAt(0);
+                    changed = true;
+                }
                 if (changed) Save(name, me);
                 var today = Study.DayOf(utc.AddMinutes(offset));
                 var (day, week) = store.Minutes(today);
@@ -189,7 +232,7 @@ namespace TaskbarKitty
                 return new
                 {
                     cat = Uri.UnescapeDataString(card[0]), look = Uri.UnescapeDataString(card[2]), hat = int.Parse(card[3], System.Globalization.CultureInfo.InvariantCulture),
-                    name = new Friend { Login = name }.Name, now = Ms(utc), running = on, started = on ? Ms(me.Timer.Started) : 0, length = on ? me.Timer.Length : 0, subject = on ? me.Timer.Subject : "", longest = FocusTimer.Longest,
+                    name = new Friend { Login = name }.Name, now = Ms(utc), running = on, started = on ? Ms(me.Timer.Started) : 0, length = on ? me.Timer.Length : 0, subject = on ? me.Timer.Subject : "", longest = FocusTimer.Longest, alerts = alerts?.PublicKey,
                     today = day, week, subjects = store.Subjects(today).Select(x => new { name = x.Name, today = x.Day, place = x.Place }).ToList(),
                     friends = people.Names.ToList().Where(n => n != name && !people.StoreOf(n).Hidden && Of(n).Card != null && Busy(Of(n), utc)).Select(n => new { name = new Friend { Login = n }.Name, subject = Of(n).Timer.Subject, started = Ms(Of(n).Timer.Started) }).ToList(),
                 };

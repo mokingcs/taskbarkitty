@@ -2,6 +2,11 @@
 {
   const server = { running: false, started: 0, length: 0, subject: '', longest: 180, today: 398, week: 398, cat: 'Loewie', look: 'Ginger', hat: 1, subjects: [{ name: 'Maths', today: 236, place: 0 }, { name: 'French', today: 0, place: 2 }, { name: 'History', today: 125, place: 3 }, { name: '<img src=x>', today: 0, place: 1 }], friends: [{ name: 'Sam', subject: 'Thesis', started: Date.now() - 67 * 60000 }] };
   const asked = [], said = [];
+  // A made-up push service: the real one is somewhere else, and needs https.
+  let bell = null; const worker = { pushManager: { getSubscription: async () => bell, subscribe: async (how) => bell = { endpoint: 'https://fcm.googleapis.com/x', how, unsubscribe: async () => { bell = null; } } } }, kept = {};
+  server.alerts = 'BAAB'; Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => worker, ready: Promise.resolve(worker), getRegistration: async () => worker } });
+  Object.defineProperty(window, 'caches', { value: { open: async () => ({ put: async (name, answer) => { kept[name] = await answer.json(); } }), delete: async () => delete kept.alert } });
+  let allowed = 'default'; Object.defineProperty(window, 'Notification', { value: { get permission() { return allowed; }, requestPermission: async () => allowed } });
   if (location.hash === '#running') Object.assign(server, { running: true, started: Date.now() - 600000, length: 25, subject: 'Maths' });
   window.fetch = async (url, { body }) => {
     const [, word, length, subject] = body.split('\n'); asked.push(body.split('\n').slice(1).join(','));
@@ -32,6 +37,13 @@
       check(asked.includes('stop') && find('Start Maths'), 'stops');
       const box = document.getElementById('new'); box.value = 'Art'; box.dispatchEvent(new Event('input')); find('Start').click(); await wait();
       check(asked.includes('start,25,Art'), 'starts something else');
+      const alert = () => find('Alert when the time is up');
+      allowed = 'denied'; alert().click(); await wait(); check(!bell && document.querySelector('main').textContent.includes('doesn\u2019t let me'), 'says so when alerts are not allowed');
+      allowed = 'granted'; alert().click(); await wait(); await wait();
+      check(asked.includes('alert,https://fcm.googleapis.com/x') && alert().getAttribute('aria-pressed') === 'true' && bell.how.userVisibleOnly && document.documentElement.scrollWidth <= innerWidth, 'an alert when the time is up');
+      check(kept.alert.cat === 'Loewie' && kept.alert.home === location.href, 'with the words kept on the phone');
+      alert().click(); await wait(); await wait(); check(asked.includes('quiet,https://fcm.googleapis.com/x') && !bell && !kept.alert && alert().getAttribute('aria-pressed') === 'false', 'which can be switched off');
+      check(JSON.parse(decodeURIComponent(document.querySelector('link[rel=manifest]').href.split(',').slice(1).join(','))).start_url === location.href, 'opens with your key from the home screen');
     } catch (e) { check(false, e.message); }
     const pre = document.createElement('pre'); pre.id = 'result';
     pre.textContent = said.join('\n') + '\n' + (said.some((s) => s.startsWith('FAIL')) ? 'PHONE FAILED' : 'PHONE PASSED');

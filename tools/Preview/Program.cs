@@ -895,6 +895,56 @@ Directory.Delete(folder, true);
     Check(top.X == perchX + 60, "and rides along with it");
 }
 
+// --- an alert on a phone when the time is up
+{
+    string house = Directory.CreateTempSubdirectory("kitty").FullName;
+    var people = new People(house); people.Add("sam"); people.Add("alex");
+    using var bells = new Bells(house); var rooms = new Rooms(house, people, bells);
+    const string Home = "https://web.push.apple.com/abc,=d", Second = "https://fcm.googleapis.com/fcm/send/x";
+    var t0 = new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc); var at = t0;
+    void Dial(string who, params string[] words) => rooms.Phone(who, words, 60, at);
+    int Go(double minutes) { int before = bells.Rung.Count; for (int i = 0; i < minutes * 60; i++) { at = at.AddSeconds(1); rooms.Ring(at); } return bells.Rung.Count - before; }
+    Dial("sam", "alert", Home); Dial("sam", "start", "25", "Maths");
+    Check(Go(24.9) == 0 && Go(.2) == 1 && bells.Rung[^1] == Home, "rings your phone when the time is up"); Check(Go(10) == 0, "once");
+    Dial("sam", "alert", Home); Dial("sam", "alert", Second); Dial("sam", "start", "5", ""); rooms = new Rooms(house, people, bells);
+    Check(Go(6) == 2, "each of your phones once, also when the server restarts");
+    Dial("sam", "start", "5", ""); Go(2); Dial("sam", "stop"); Check(Go(6) == 0, "not when you stopped before");
+    Dial("sam", "start", "0", ""); Check(Go(200) == 0, "nor for a stopwatch");
+    Dial("sam", "start", "5", ""); at = at.AddMinutes(30); Check(Go(5) == 0, "nor long after, when the server was off");
+    Dial("alex", "start", "5", ""); Check(Go(6) == 0, "and nobody who did not ask");
+    void Pc(string id, bool ended, DateTime start) => rooms.Answer("sam", Encoding.ASCII.GetBytes("kittyroom1 2026-12-29\ntimer=" + new TimerState { Turn = 99 + id[^1], Id = id, Started = start, Seen = at, Length = 5, Ended = ended }), at);
+    var began = at; Pc("desktop1", false, began); Go(4); Pc("desktop1", false, began); Check(Go(2) == 2, "also for a countdown on a PC");
+    began = at; Pc("desktop2", false, began); Go(3); Pc("desktop2", true, began); Check(Go(4) == 0, "that was not stopped there");
+    bells.Gone.Add(Second); Dial("sam", "start", "5", ""); Go(6); bells.Rung.Clear(); Dial("sam", "start", "5", ""); Go(6);
+    Check(bells.Rung.Count == 1 && bells.Rung[0] == Home, "forgets a phone that is gone");
+    Dial("sam", "quiet", Home); Dial("sam", "start", "5", ""); Check(Go(6) == 0, "stops when you switch it off");
+    Dial("sam", "alert", Home); people.Add("sam"); Dial("sam", "start", "5", ""); Check(Go(6) == 0, "and when your link is replaced");
+    foreach (string bad in new[] { "http://web.push.apple.com/x", "https://192.168.1.1/", "https://push.apple.com.example.com/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x", "file:///etc/passwd", "", "https://fcm.googleapis.com/" + new string('x', 1000) })
+        try { Dial("sam", "alert", bad); Check(false, "took a bad address: " + bad); } catch (FormatException) { }
+    Check(new Alerts(house, null).PublicKey == bells.PublicKey, "keeps its own key");
+
+    // the letter itself, as a push service gets it
+    var door = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); door.Start();
+    string url = $"http://127.0.0.1:{((System.Net.IPEndPoint)door.LocalEndpoint).Port}";
+    (bool Lives, string Letter) Knock(string reply)
+    {
+        using var real = new Alerts(house, url + "/"); var ring = real.Ring(url + "/phone");
+        using var guest = door.AcceptTcpClient(); using var stream = guest.GetStream(); var text = new StringBuilder(); var part = new byte[4096];
+        while (!text.ToString().Contains("\r\n\r\n")) { int n = stream.Read(part); if (n == 0) break; text.Append(Encoding.ASCII.GetString(part, 0, n)); }
+        stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 {reply}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); return (ring.Result, text.ToString());
+    }
+    static byte[] Bytes(string s) => Convert.FromBase64String(s.Replace('-', '+').Replace('_', '/').PadRight((s.Length + 3) / 4 * 4, '='));
+    var (lives, letter) = Knock("201 Created");
+    var m = System.Text.RegularExpressions.Regex.Match(letter, @"Authorization: vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)");
+    var q = Bytes(m.Groups[4].Value);
+    using var lock1 = System.Security.Cryptography.ECDsa.Create(new System.Security.Cryptography.ECParameters { Curve = System.Security.Cryptography.ECCurve.NamedCurves.nistP256, Q = new() { X = q[1..33], Y = q[33..] } });
+    string claims = Encoding.UTF8.GetString(Bytes(m.Groups[2].Value));
+    Check(lives && q.Length == 65 && q[0] == 4 && lock1.VerifyData(Encoding.ASCII.GetBytes(m.Groups[1].Value + "." + m.Groups[2].Value), Bytes(m.Groups[3].Value), System.Security.Cryptography.HashAlgorithmName.SHA256), "signs the alert, so that only this server can ring");
+    Check(letter.StartsWith("POST /phone ") && letter.Contains("TTL: 600") && letter.Contains("Content-Length: 0") && claims.Contains($"\"aud\":\"{url}\"") && !letter.Contains("sam") && !claims.Contains("sam"), "and says nothing about you in it");
+    Check(!Knock("410 Gone").Lives && Knock("500 Oops").Lives, "knows a phone that is gone from a service that is down");
+    door.Stop(); Directory.Delete(house, true);
+}
+
 // --- one timer on all your PCs, and other people
 {
     string house = Directory.CreateTempSubdirectory("kitty").FullName;
@@ -1536,4 +1586,12 @@ sealed class Home : IHome
     public bool CopyPicture(byte[] png) { if (!Locked) Copied = png; return !Locked; }
     public Shortcut? Keys { get; private set; }
     public string? UseKeys(Shortcut? keys) { if (keys?.Key == 'X') return "taken"; Keys = keys; return null; }
+}
+
+/// <summary>Only writes down what would ring.</summary>
+sealed class Bells : Alerts
+{
+    public readonly List<string> Rung = new(); public readonly HashSet<string> Gone = new();
+    public Bells(string folder) : base(folder, null) { }
+    public override System.Threading.Tasks.Task<bool> Ring(string address) { Rung.Add(address); return System.Threading.Tasks.Task.FromResult(!Gone.Contains(address)); }
 }
