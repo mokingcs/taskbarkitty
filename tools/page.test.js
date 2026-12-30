@@ -17,6 +17,10 @@
       check([...main.querySelectorAll('button, input, select')].every((e) => e.textContent.trim() || e.getAttribute('aria-label') || e.labels && e.labels.length), name + ' has a name on everything you can use');
     }
 
+    const tabs = [...nav.querySelectorAll('button')].map((b) => b.getBoundingClientRect()), strip = document.querySelector('footer').getBoundingClientRect(), sight = main.getBoundingClientRect();
+    check(tabs.every((b) => b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight) && [...nav.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth), 'every page is in sight in the menu');
+    check(strip.top >= sight.bottom - 1 && strip.bottom <= innerHeight + 1, 'the version lies over nothing');
+
     kitty.show('timer');
     const time = main.querySelector('.big').textContent;
     check(/^0:4\d:\d\d$/.test(time), 'the stopwatch runs: ' + time);
@@ -153,7 +157,7 @@
     find('Choose keys').click(); const before = messages.length; press({ key: 'Escape', code: 'Escape' }); check(messages.length === before && find('Choose keys'), 'Escape leaves it as it was');
     const foot = document.querySelector('footer'), on = [...new Set([...S.on, 'AutoUpdate'])];
     tell({ on, version: '1.2.3', update: 'latest' }); check(foot.querySelector('span').textContent === 'Version 1.2.3 · Up to date', 'says which version it is, and that it is the latest');
-    const spot = foot.getBoundingClientRect(); check(innerWidth - spot.right < 30 && innerHeight - spot.bottom < 30 && spot.left > 0, 'at the bottom right');
+    const spot = foot.getBoundingClientRect(); check(innerWidth - spot.right < 30 && innerHeight - spot.bottom < 30 && spot.left >= 0, 'at the bottom right');
     tell({ on, update: 'ready' }); check(foot.textContent.includes('Update ready'), 'or that there is a new one');
     tell({ on, update: '' }); check(foot.textContent.includes('Not checked'), 'and never claims to be up to date before it knows');
     tell({ on: on.filter((s) => s !== 'AutoUpdate'), update: 'latest' }); check(foot.textContent.includes('Updates are off'), 'nor when it no longer looks');

@@ -11,17 +11,19 @@
 @media(prefers-color-scheme:dark){:root{--bg:#211d25;--soft:#2e2933;--ink:#f6f2f6;--mut:#b9b1bd;--line:#443d4a;--red:#ef8f86;--rail:#6f2624;--sky:#27405c;--lab:#e6f0fa;--off:#6d6673}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{display:flex;background:var(--bg);color:var(--ink);font:500 16px/1.45 Nunito,"Segoe UI",system-ui,sans-serif;cursor:default;-webkit-user-select:none;user-select:none}
+body{display:grid;grid-template:minmax(0,1fr) auto/206px minmax(0,1fr);background:var(--bg);color:var(--ink);font:500 16px/1.45 Nunito,"Segoe UI",system-ui,sans-serif;cursor:default;-webkit-user-select:none;user-select:none}
 h1,h2,p{margin:0}h1{font-size:32px;line-height:1.1;font-weight:900}h2{font-size:18px;font-weight:800}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid #2f6ea8;outline-offset:2px}
 input{-webkit-user-select:text;user-select:text}
-nav{width:206px;flex:none;display:flex;flex-direction:column;gap:6px;padding:16px 12px;background:var(--rail)}
-nav button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:0;border-radius:12px;background:none;color:#fff;font-weight:700;text-align:start}
+nav{grid-row:1/3;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:16px 12px;background:var(--rail)}
+nav button{flex:none;display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:0;border-radius:12px;background:none;color:#fff;font-weight:700;text-align:start}
 nav button:hover{background:#ffffff1f}nav button[aria-current]{background:#fff;color:#8c2a27}
-main{flex:1;overflow:auto;padding:28px 32px 48px}
-footer{position:fixed;right:20px;bottom:8px;padding:2px 8px;border-radius:8px;background:var(--bg);color:var(--mut);font-size:13px;pointer-events:none}
-footer button{pointer-events:auto;margin-left:8px;min-height:28px;padding:2px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:700}footer button:hover{background:var(--soft)}footer button:disabled{opacity:.6;cursor:default}
+main{overflow:auto;padding:28px 32px 36px}
+/* On a line of its own, so that it never lies over anything. */
+footer{display:flex;align-items:center;justify-content:flex-end;min-height:40px;padding:5px 20px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+footer button{margin-left:8px;min-height:28px;padding:2px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:700}footer button:hover{background:var(--soft)}footer button:disabled{opacity:.6;cursor:default}
 .b{min-height:44px;padding:8px 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700;flex-shrink:0}.b.grow{flex-shrink:1;overflow-wrap:anywhere}.b:hover{background:var(--soft)}.b:disabled{opacity:.6;cursor:default}
+.b.sm{min-height:36px;padding:4px 12px;border-radius:10px;font-size:14px}
 .b.p{background:#b03a36;border-color:#b03a36;color:#fff}.b.p:hover{background:#94302d}.b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .f{min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);width:100%}
 .m{color:var(--mut);font-size:14px}.n{font-variant-numeric:tabular-nums}
@@ -29,7 +31,7 @@ footer button{pointer-events:auto;margin-left:8px;min-height:28px;padding:2px 10
 .g{display:grid;gap:36px;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));align-items:start}
 .grow{flex:1}.row{min-height:60px;border-bottom:1px solid var(--line)}.l{display:flex;flex-direction:column;gap:6px;font-weight:700}
 input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red);cursor:pointer}.dot{width:14px;height:14px;border-radius:7px;flex:none}
-.round{width:44px;padding:0;border-radius:22px;flex:none}.x{border:0;background:none;color:var(--mut);width:32px;height:32px;border-radius:16px;flex:none}.x:hover{background:var(--soft);color:var(--ink)}
+.round{width:44px;padding:0;border-radius:22px;flex:none;font-size:24px;line-height:1}.round svg{display:block;margin:auto}.x{border:0;background:none;color:var(--mut);width:32px;height:32px;border-radius:16px;flex:none}.x:hover{background:var(--soft);color:var(--ink)}
 .big{font-size:84px;font-weight:900;line-height:1;letter-spacing:-2px}
 .s{display:flex;flex-direction:column;align-items:flex-start;min-height:44px;justify-content:center;padding:2px 6px;border:0;border-radius:8px;background:none;text-align:start;overflow-wrap:anywhere}.s:hover{background:var(--soft)}
 .sw{width:48px;height:28px;border-radius:14px;border:0;padding:3px;background:var(--off);flex:none}.sw i{display:block;width:22px;height:22px;border-radius:11px;background:#fff}.sw[aria-checked=true]{background:#b03a36}.sw[aria-checked=true] i{margin-inline-start:20px}
@@ -37,14 +39,20 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red);cursor
 .day{height:62px;border-radius:8px;padding:6px 8px;font-size:13px;line-height:1.3;background:var(--soft);color:var(--mut)}
 .d1{background:#f8dcd9;color:#221d24}.d2{background:#e9a29c;color:#221d24}.d3{background:#94302d;color:#fff}
 .finds{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px 10px}.finds button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-height:96px;border:0;border-radius:12px;background:none;padding:6px}.finds button:enabled:hover{background:var(--soft)}.finds img{height:52px}.finds button:disabled img{filter:brightness(0);opacity:.2}
+.cols{columns:2 340px;column-gap:40px}.cols section{break-inside:avoid;padding-bottom:30px}
+.scene{display:flex;justify-content:center;background:var(--sky);border-radius:14px;padding:24px 20px 0}
+.tiles{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}.tile{flex:1 1 170px;display:flex;flex-direction:column;gap:2px;justify-content:center;min-height:76px;padding:12px 16px;border:1px solid transparent;border-radius:14px;background:var(--soft);text-align:start}.tile strong{font-weight:800}.tile:enabled:hover{border-color:var(--red)}.tile:disabled{opacity:.6;cursor:default}
 /* What the fish buy. */
-.wares{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;margin-top:10px}.ware{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:14px 10px;border-radius:14px;background:var(--soft)}.ware>div{height:58px;display:flex;align-items:flex-end}.ware img{max-height:56px;max-width:112px}.ware .b{width:100%;padding:0 8px}
+.wares{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;margin-top:10px}.ware{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:14px 10px;border-radius:14px;background:var(--soft)}.ware>div{height:58px;display:flex;align-items:flex-end}.ware img{max-height:56px;max-width:112px}.ware .b{width:100%;padding:0 8px}.ware .b.on{opacity:1;border-color:transparent;background:none;color:var(--mut)}
 @media(prefers-color-scheme:dark){.finds button:disabled img{filter:brightness(0) invert(1)}}
 .bar{height:14px;border-radius:7px;background:var(--soft);overflow:hidden}.bar div{height:100%;border-radius:7px}.box{padding:16px 18px;border-radius:14px;background:var(--soft)}
 .nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.nums strong{display:block;font-size:28px;line-height:1.15;font-weight:900}
 .heart{position:fixed;pointer-events:none;color:#b03a36;animation:up .9s ease-out forwards}@keyframes up{to{transform:translateY(-70px);opacity:0}}@media(prefers-reduced-motion:reduce){.heart{display:none}}
-#toast{position:fixed;right:20px;bottom:44px;max-width:340px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 18px;font-weight:700}
-@media(max-width:760px){body{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:6px}nav button{flex:none}main{padding:20px 16px 48px}.big{font-size:64px}}
+#toast{position:fixed;right:20px;bottom:52px;max-width:340px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 18px;font-weight:700}
+@media(max-height:560px){nav{gap:2px;padding:8px 12px}nav button{min-height:42px}}
+/* Every page stays in sight, in one row or two. */
+@media(max-width:760px){body{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}nav{grid-row:auto;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2px;padding:6px}nav button{flex-direction:column;justify-content:center;gap:3px;min-height:58px;padding:4px 0;font-size:12px;line-height:1.15;text-align:center}main{padding:20px 16px 32px}.big{font-size:64px}}
+@media(max-width:580px){nav{grid-template-columns:repeat(5,minmax(0,1fr))}nav button{min-height:48px}}
 </style>
 </head>
 <body>
@@ -328,7 +336,7 @@ const views = {
       S.room.parties.map((p) => { const others = p.who.filter((w) => w !== p.from); return el('div', { class: 'r w', style: 'padding:12px 14px;border-radius:12px;background:var(--soft)' }, el('div', { style: 'flex:1 1 180px;overflow-wrap:anywhere' }, el('strong', null, (p.from ? p.from + ': ' : 'You: ') + long(p.minutes)),
         ticking(el('div', { class: 'm' }), () => { const s = Math.ceil((p.start - Date.now()) / 1000), left = Math.max(0, Math.ceil((p.start + p.minutes * 60000 - Date.now()) / 60000)); return (s > 0 ? 'Starts in ' + Math.floor(s / 60) + ':' + pad(s % 60) : long(left) + ' to go') + (others.length ? '. With ' + others.join(', ') : ''); })),
         p.in ? el('span', { class: 'm' }, 'You are in') : button('Join', () => send('join', p.id, subject ?? S.subject ?? ''), { class: 'b p', 'aria-label': 'Join ' + (p.from || 'your own session') })); }),
-      S.room.parties.some((p) => p.in) ? null : [el('p', { class: 'm' }, 'Your friends get a message and can join. It starts after 2 minutes, with the same break for everybody.'), el('div', { class: 'r w' }, S.subjects.length ? which('with', subject && S.subjects.includes(subject) ? subject : S.subjects[0], (v) => { subject = v; }) : null, [25, 50, 90].map((m) => button(m + ' min', () => { send('together', m, document.getElementById('with')?.value ?? ''); if (S.on.includes('Shown')) say('Asking your friends\u2026'); else say('Turn on \u201cShow friends when I study\u201d first, under Settings.'); }, { 'aria-label': 'Study together for ' + m + ' minutes' })))]);
+      S.room.parties.some((p) => p.in) ? null : [el('p', { class: 'm' }, 'Your friends get a message and can join. It starts after 2 minutes, with the same break for everybody.'), el('div', { class: 'r w' }, S.subjects.length ? el('div', { class: 'r', style: 'flex:1 1 100%' }, which('with', subject && S.subjects.includes(subject) ? subject : S.subjects[0], (v) => { subject = v; })) : null, [25, 50, 90].map((m) => button(m + ' min', () => { send('together', m, document.getElementById('with')?.value ?? ''); if (S.on.includes('Shown')) say('Asking your friends\u2026'); else say('Turn on \u201cShow friends when I study\u201d first, under Settings.'); }, { 'aria-label': 'Study together for ' + m + ' minutes', class: 'b grow' })))]);
     const weekly = () => { const all = S.room.goal * 60, sum = S.room.minutes; return el('div', { class: 'c' }, el('h2', null, 'This week, all of us'),
       all ? [el('div', { role: 'progressbar', 'aria-label': 'Goal for the week', 'aria-valuemin': 0, 'aria-valuemax': all, 'aria-valuenow': Math.min(all, sum), style: 'height:22px;border-radius:11px;background:var(--soft);overflow:hidden' }, el('div', { style: 'height:100%;border-radius:11px;background:' + (sum >= all ? '#3d8f86' : '#b03a36') + ';width:' + Math.min(100, sum / all * 100) + '%' })), el('p', null, long(sum) + ' of ' + S.room.goal + ' h together' + (sum >= all ? '. You all did it! Every cat found something.' : ''))] : el('p', { class: 'm' }, 'Choose how much you want to study together in a week. When you get there, every cat finds the same thing.'),
       el('div', { class: 'r w' }, el('label', { for: 'hours' }, 'Goal'), select('hours', [...new Set([0, 5, 10, 20, 30, 40, 60, 80, 100, 150, 200, S.room.goal])].sort((a, b) => a - b).map((h) => [h, h ? h + ' hours a week' : 'No goal']), S.room.goal, (v) => send('goal', v)), el('span', { class: 'm' }, 'The same for everybody'))); };
@@ -348,10 +356,10 @@ const views = {
           el('div', { style: 'width:92px;height:84px;flex:none;display:flex;align-items:flex-end;justify-content:center' }, faces[f.face] ? el('img', { src: faces[f.face], alt: '', style: 'max-width:92px;max-height:84px' }) : null),
           el('div', { class: 'grow' }, el('strong', { style: 'overflow-wrap:anywhere' }, f.name), f.cat ? el('span', { class: 'm' }, ' and ' + f.cat) : null,
             el('div', { class: 'm', style: 'overflow-wrap:anywhere' }, busy(f) ? 'Studying' + (f.subject ? ' ' + f.subject : '') + (f.together ? ', with you' : '') : f.today ? long(f.today) + ' today' : 'Taking it easy'),
-            busy(f) ? ticking(el('div', { class: 'n', style: 'font-weight:800;font-size:20px;line-height:1.2' }), () => clock(run(f))) : null),
-          el('div', { class: 'c', style: 'gap:6px' }, button(f.treat ? 'Send a treat' : 'Sent', () => { send('treat', f.login); say(f.name + (f.cat ? ' and ' + f.cat + ' get' : ' gets') + ' it in the next break.'); }, { disabled: !f.treat, 'aria-label': 'Send ' + f.name + ' a treat' }),
-            f.treat && spare.length ? button('Give a find', () => { giving = open ? null : f.login; draw(); }, { 'aria-expanded': String(!!open), 'aria-label': 'Give ' + f.name + ' a find' }) : null,
-            busy(f) ? null : button(f.nudge ? 'Nudge' : 'Nudged', () => { send('nudge', f.login); say(f.name + ' will hear a friendly meow.'); }, { disabled: !f.nudge, 'aria-label': 'Nudge ' + f.name }))), open ? parcel(f) : null]; }).flat() : el('p', null, 'Whoever looks after your server can make a link for each person. They show up here once they have used it.')),
+            busy(f) ? ticking(el('div', { class: 'n', style: 'font-weight:800;font-size:20px;line-height:1.2' }), () => clock(run(f))) : null,
+            el('div', { class: 'r w', style: 'gap:6px;margin-top:8px' }, button(f.treat ? 'Send a treat' : 'Sent', () => { send('treat', f.login); say(f.name + (f.cat ? ' and ' + f.cat + ' get' : ' gets') + ' it in the next break.'); }, { class: 'b sm', disabled: !f.treat, 'aria-label': 'Send ' + f.name + ' a treat' }),
+            f.treat && spare.length ? button('Give a find', () => { giving = open ? null : f.login; draw(); }, { class: 'b sm', 'aria-expanded': String(!!open), 'aria-label': 'Give ' + f.name + ' a find' }) : null,
+            busy(f) ? null : button(f.nudge ? 'Nudge' : 'Nudged', () => { send('nudge', f.login); say(f.name + ' will hear a friendly meow.'); }, { class: 'b sm', disabled: !f.nudge, 'aria-label': 'Nudge ' + f.name })))), open ? parcel(f) : null]; }).flat() : el('p', null, 'Whoever looks after your server can make a link for each person. They show up here once they have used it.')),
         !S.on.includes('Leaderboard') ? null : el('div', { class: 'c', style: 'gap:14px' }, el('div', { class: 'r w', style: 'justify-content:space-between' }, el('h2', null, 'Leaderboard'), el('div', { class: 'r', style: 'gap:6px' }, pick('Today', board === 'today', () => { board = 'today'; draw(); }), pick('This week', board === 'week', () => { board = 'week'; draw(); }))),
           places.length ? places.map(([n, m, now], i) => el('div', { class: 'c', style: 'gap:5px' }, el('div', { class: 'r', style: 'justify-content:space-between;min-height:28px' }, el('span', { class: 'r', style: 'gap:8px' }, el('strong', { style: 'overflow-wrap:anywhere' }, n), i ? null : image(things.crown, 'Most time', 24)), ticking(el('span', { class: 'n', style: 'font-weight:700' }), () => long(m()))),
             el('div', { style: 'height:16px;border-radius:5px;background:' + (i ? 'var(--off)' : '#b03a36') + ';width:' + Math.max(3, now / places[0][2] * 100) + '%' }))) : el('p', null, 'The first one to study ' + (board === 'today' ? 'today' : 'this week') + ' gets the crown.'),
@@ -402,13 +410,16 @@ const views = {
   },
 
   play() {
-    const calm = S.on.includes('Calm'), game = (what, title, note) => el('div', { class: 'r row' }, el('div', { class: 'grow' }, el('strong', null, title), el('div', { class: 'm' }, note)), button('Go', () => send('play', what), { 'aria-label': title }));
-    return el('div', { class: 'g' }, el('div', { class: 'c' }, el('h1', null, 'Play with ' + (S.name || him())), el('p', null, 'All of this also works with only the keyboard.'), el('div', { style: 'align-self:center' }, image(pics.sit, 'Your cat', 260))),
-      el('div', null, game('pet', 'Pet ' + him(), He() + ' likes that'), game('treat', 'Give a treat', 'It lands next to ' + him()),
-        el('div', { class: 'r row' }, el('div', { class: 'grow' }, el('strong', null, 'Give a golden fish'), el('div', { class: 'm' }, S.fish ? S.fish + ' saved up' : 'None left. Every 25 minutes of studying earn one')), button('Go', () => send('feed'), { disabled: !S.fish, 'aria-label': 'Give a golden fish' })),
-        calm ? null : [game('yarn', 'Roll a ball of yarn', He() + ' runs after it'), game('mouse', 'Wind up the mouse', 'It gets away twice'), game('walk', 'Go for a walk', 'To the other side of the screen')],
-        game('meow', 'Ask for a meow', S.on.includes('Sounds') ? 'With sound' : 'Without sound: switch that on under Settings'), game('nap', 'Time for a nap', 'In ' + his() + ' bed, if there is one'),
-        calm ? el('p', { class: 'm', style: 'margin-top:12px' }, He() + ' is calm now, so there is no running around. You can change that under Settings.') : null));
+    const calm = S.on.includes('Calm'), tile = (title, note, click, off) => el('button', { class: 'tile', 'aria-label': title, title: note, disabled: off, onclick: (e) => { if (e.detail) hearts(e); click(); } }, el('strong', null, title), el('span', { class: 'm' }, note));
+    const game = (what, title, note) => tile(title, note, () => send('play', what));
+    const part = (title, ...tiles) => el('section', null, el('h2', null, title), el('div', { class: 'tiles' }, tiles));
+    return el('div', null, el('h1', null, 'Play with ' + (S.name || him())), el('p', { class: 'm', style: 'margin-top:4px' }, 'All of this also works with only the keyboard.'),
+      el('div', { class: 'g', style: 'margin-top:20px' }, el('div', { class: 'scene' }, image(pics.sit, 'Your cat', 300)),
+        el('div', { class: 'c', style: 'gap:24px' },
+          part('Be nice to ' + him(), game('pet', 'Pet ' + him(), He() + ' likes that'), game('treat', 'Give a treat', 'It lands next to ' + him()), tile('Give a golden fish', S.fish ? S.fish + ' saved up' : 'None left. Studying earns them', () => send('feed'), !S.fish)),
+          calm ? null : part('Run around', game('yarn', 'Roll a ball of yarn', He() + ' runs after it'), game('mouse', 'Wind up the mouse', 'It gets away twice'), game('walk', 'Go for a walk', 'To the other side of the screen')),
+          part('Take it easy', game('meow', 'Ask for a meow', S.on.includes('Sounds') ? 'With sound' : 'Without sound, see Settings'), game('nap', 'Time for a nap', 'In ' + his() + ' bed, if there is one')),
+          calm ? el('p', { class: 'm' }, He() + ' is calm now, so there is no running around. You can change that under Settings.') : null)));
   },
 
   finds() {
@@ -429,7 +440,7 @@ const views = {
   shop() {
     const kinds = [['Yarn', 'Yarn', 'For when you play'], ['Cushion', 'Cushions', S.on.includes('Bed') ? 'In ' + his() + ' basket' : 'In ' + his() + ' basket, which you can put out under Settings'], ['Hat', 'Hats', 'They hang with the others under Looks']];
     const ware = ([name, , price, have, on], i) => el('div', { class: 'ware' }, el('div', null, el('img', { src: things.shop[i], alt: '' })), el('strong', null, name),
-      have ? button(on ? 'In use' : 'Use', () => send('use', i), { disabled: on, 'aria-label': (on ? 'In use: ' : 'Use ') + name })
+      have ? button(on ? '\u2713 In use' : 'Use', () => send('use', i), { disabled: on, class: on ? 'b on' : 'b', 'aria-label': (on ? 'In use: ' : 'Use ') + name })
         : el('button', { class: S.fish >= price ? 'b p' : 'b', disabled: S.fish < price, 'aria-label': 'Buy ' + name + ' for ' + price + ' fish', onclick: (e) => { hearts(e); send('buy', i); } }, price + ' fish'));
     const next = S.proud * 60, way = (what, note) => el('div', { class: 'r row', style: 'min-height:44px' }, el('span', { class: 'grow' }, what), el('span', { class: 'm', style: 'text-align:end' }, note));
     return el('div', null, el('div', { class: 'r w', style: 'justify-content:space-between' }, el('h1', null, 'Fish shop'), el('div', { class: 'r', style: 'gap:10px' }, image(things.fish, '', 30), el('strong', { class: 'n', style: 'font-size:22px' }, times(S.fish, 'golden fish').replace(/s$/, '')))),
@@ -460,19 +471,20 @@ const views = {
   settings() {
     const mac = S.system === 'Mac';
     const row = (key, title, note) => { const on = S.on.includes(key); return el('div', { class: 'r row', style: 'padding:6px 0' }, el('div', { class: 'grow' }, el('strong', null, title), el('div', { class: 'm' }, note)), el('button', { class: 'sw', id: 'sw' + key, role: 'switch', 'aria-checked': String(on), 'aria-label': title, onclick: () => send('switch', key, on ? 0 : 1) }, el('i'))); };
-    const group = (title, ...rows) => el('section', null, el('h2', { style: 'padding-bottom:8px;border-bottom:2px solid var(--ink)' }, title), rows);
+    const group = (title, ...rows) => el('section', null, el('h2', { style: 'padding-bottom:8px;border-bottom:1px solid var(--line)' }, title), rows);
     const q = S.quiet, quiet = (i, v) => { const n = q.slice(); n[i] = v; send('quiet', n[0], n[1], n[2], n[3] ? 1 : 0); };
     const hours = Array.from({ length: 24 }, (_, h) => [h, pad(h) + ':00']);
     const loud = [[10, 'Very soft'], [25, 'Soft'], [40, 'Normal'], [65, 'Loud'], [100, 'Very loud']];
     const place = () => { send('weather', drafts.place ?? S.place); delete drafts.place; }, server = () => { send('server', drafts.server ?? ''); delete drafts.server; };
-    return el('div', null, el('h1', null, 'Settings'), el('div', { class: 'g', style: 'margin-top:22px;gap:32px 40px' },
+    return el('div', null, el('h1', null, 'Settings'), el('div', { class: 'cols', style: 'margin-top:22px' },
       group('At ' + his() + ' place', row('Bed', 'Basket', 'For long naps. Drag it where you like'), row('Box', 'Cardboard box', 'Instead of the basket. Also good to sit in'), row('SecondCat', 'Second cat', 'Company, with a name of its own')),
-      group('What ' + he() + ' does', row('Care', 'Look after ' + him(), He() + ' gets hungry, bored and cuddly, and has three wishes a day. See Friendship'), row('Calm', 'Calm', 'Sits, lies and sleeps, but doesn\u2019t run, climb or pounce. On by itself when ' + (mac ? 'macOS reduces motion' : 'Windows shows no animations')), row('StayOnTaskbar', mac ? 'Stay on the Dock' : 'Stay on the taskbar', 'Keeps ' + him() + ' off your windows'), row('Pounce', 'Pounce on the mouse', 'When you rest it near ' + him()), row('Paws', 'Paw along when I type', He() + ' counts keys, never which ones'), row('Sounds', 'Sounds', 'Real meows and purrs'), S.room ? row('Visitors', 'Friends\u2019 cats come over', 'They sleep near the ' + (mac ? 'end of the Dock' : 'clock') + ' while their people study') : null, S.room ? row('Leaderboard', 'Leaderboard', 'Who studied most, under Friends. Off, it is hidden only for you: your friends still see yours') : null),
+      group('What ' + he() + ' does', row('Care', 'Look after ' + him(), He() + ' gets hungry, bored and cuddly, and has three wishes a day. See Friendship'), row('Calm', 'Calm', 'Sits, lies and sleeps, but doesn\u2019t run, climb or pounce. On by itself when ' + (mac ? 'macOS reduces motion' : 'Windows shows no animations')), row('StayOnTaskbar', mac ? 'Stay on the Dock' : 'Stay on the taskbar', 'Keeps ' + him() + ' off your windows'), row('Pounce', 'Pounce on the mouse', 'When you rest it near ' + him()), row('Paws', 'Paw along when I type', He() + ' counts keys, never which ones'), row('Sounds', 'Sounds', 'Real meows and purrs')),
       group(mac ? 'This Mac' : 'This PC', row('StartUp', mac ? 'Open at login' : 'Start with Windows', 'So that ' + he() + ' is there after a restart'), row('AutoUpdate', 'Update automatically', 'Asks GitHub every few hours'), row('BreakReminder', 'Break reminder', 'After 50 minutes without a pause'),
         el('div', { class: 'r row w', style: 'padding:6px 0' }, el('div', { style: 'flex:1 1 200px' }, el('strong', null, 'Keyboard shortcut' + (S.keys ? ': ' + S.keys : '')), el('div', { class: 'm', role: 'status' }, catching ? 'Now hold two of ' + (mac ? '\u2303, \u2325, \u21e7 and \u2318' : 'Ctrl, Alt and Shift') + ', and press a letter or a number. Escape cancels.' : 'Starts your last subject or stops, from any program')),
           button(catching ? 'Cancel' : S.keys ? 'Change' : 'Choose keys', () => { catching = !catching; draw(); }, { id: 'keys' }), S.keys && !catching ? button('Off', () => send('shortcut', ''), { 'aria-label': 'Keyboard shortcut off' }) : null)),
-      group('While you study', el('div', { class: 'r w', style: 'padding:12px 0 8px;gap:8px' }, select('noise', S.noises.map((n, i) => [i, n]), S.noise, (v) => send('noise', v)), S.noise ? select('loud', loud.some((l) => l[0] === S.loud) ? loud : [...loud, [S.loud, S.loud + '%']], S.loud, (v) => send('loud', v)) : null), el('p', { class: 'm' }, 'A soft sound while the timer runs. It stops in the break and in quiet times.'),
-        S.room ? row('Shown', 'Show friends when I study', S.on.includes('Shown') || S.room.newer ? 'Off: they see your cat, but not that you study, what, or how long. Your own ' + (mac ? 'computers' : 'PCs') + ' still share it all' : 'Your server is an older one, and still shows it until it is updated') : null),
+      group('While you study', el('div', { class: 'r w', style: 'padding:12px 0 8px;gap:8px' }, select('noise', S.noises.map((n, i) => [i, n]), S.noise, (v) => send('noise', v)), S.noise ? select('loud', loud.some((l) => l[0] === S.loud) ? loud : [...loud, [S.loud, S.loud + '%']], S.loud, (v) => send('loud', v)) : null), el('p', { class: 'm' }, 'A soft sound while the timer runs. It stops in the break and in quiet times.')),
+      S.room ? group('Friends', row('Shown', 'Show friends when I study', S.on.includes('Shown') || S.room.newer ? 'Off: they see your cat, but not that you study, what, or how long. Your own ' + (mac ? 'computers' : 'PCs') + ' still share it all' : 'Your server is an older one, and still shows it until it is updated'),
+        row('Visitors', 'Friends\u2019 cats come over', 'They sleep near the ' + (mac ? 'end of the Dock' : 'clock') + ' while their people study'), row('Leaderboard', 'Leaderboard', 'Who studied most. Switching it off hides it only for you')) : null,
       group('Quiet times', el('div', { class: 'r w', style: 'padding:12px 0;gap:8px' }, select('quiet0', [[0, 'Off'], [1, 'Make no sound'], [2, 'Hide']], q[0], (v) => quiet(0, v)), q[0] ? ['from', select('quiet1', hours, q[1], (v) => quiet(1, v)), 'until', select('quiet2', hours, q[2], (v) => quiet(2, v))] : null),
         q[0] ? el('label', { class: 'r', style: 'min-height:44px' }, el('input', { type: 'checkbox', id: 'quiet3', checked: q[3], onchange: (e) => quiet(3, e.target.checked) }), 'Only on weekdays') : null),
       group('Dress for the weather', el('div', { class: 'r', style: 'padding:12px 0 8px' }, field('place', { value: drafts.place ?? S.place, maxlength: 60, placeholder: 'Your town', 'aria-label': 'Your town' }), button('Save', place)), el('p', { class: 'm' }, 'An umbrella for rain, a scarf for the cold. The name is sent to open-meteo.com. Leave it empty to stop.')),
