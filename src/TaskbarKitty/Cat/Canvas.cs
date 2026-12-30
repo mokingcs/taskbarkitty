@@ -25,7 +25,9 @@ namespace TaskbarKitty
         public void Clear() { Array.Clear(px, 0, px.Length); }
 
         /// <summary>Draws a sprite with its point (jointX, jointY) at (x, y), turned and sized around that point.</summary>
-        public void Sprite(Part p, double jointX, double jointY, double x, double y, double turn = 0, double size = 1, double tall = 1, Bend bend = null)
+        /// <param name="keep">How much of each point on the drawing to show, 0 to 1, to cut a piece out of it.</param>
+        /// <param name="light">Below 1 for what is in the shade.</param>
+        public void Sprite(Part p, double jointX, double jointY, double x, double y, double turn = 0, double size = 1, double tall = 1, Bend bend = null, Func<double, double, double> keep = null, float light = 1)
         {
             double ca = Math.Cos(turn * Math.PI / 180), sa = Math.Sin(turn * Math.PI / 180), d = Part.Density / size;
             double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, slack = bend == null ? 0 : 4;
@@ -48,7 +50,11 @@ namespace TaskbarKitty
                         double dx = (ix + (s % n + .5) / n) / K - x, dy = (iy + (s / n + .5) / n) / K - CatArt.Sky - y;
                         double u = jointX + (dx * ca + dy * sa) * d, v = jointY + (dy * ca - dx * sa) * d / tall;
                         if (bend != null) bend(ref u, ref v);
-                        sheet.Sample(p, u, v, ref r, ref g, ref b, ref a);
+                        if (keep == null) { sheet.Sample(p, u, v, ref r, ref g, ref b, ref a); continue; }
+                        float much = (float)keep(u, v), r1 = 0, g1 = 0, b1 = 0, a1 = 0;
+                        if (much <= 0) continue;
+                        sheet.Sample(p, u, v, ref r1, ref g1, ref b1, ref a1);
+                        r += r1 * much * light; g += g1 * much * light; b += b1 * much * light; a += a1 * much;
                     }
                     if (a > 0) Blend(ix, iy, r / (n * n), g / (n * n), b / (n * n), a / (n * n));
                 }

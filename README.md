@@ -4,6 +4,11 @@ A little tabby cat that lives on your Windows 11 taskbar or your Mac's Dock, cli
 
 ![Every pose with every hat](docs/poses.png)
 
+## New in 1.8.1
+
+- **He walks like a real cat**, with knees, heels and paws that bend, instead of sneaking along with his head down.
+- **He runs** when there is something to chase: he gallops, with all four paws off the ground now and then.
+
 ## New in 1.8.0
 
 - **A tidier, warmer window.** Every page is in sight, also in a small window. Your cat has [one page](#you-and-your-cat) for playing and friendship, and this week is under the timer.

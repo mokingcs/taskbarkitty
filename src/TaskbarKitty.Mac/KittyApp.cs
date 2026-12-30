@@ -244,7 +244,7 @@ namespace TaskbarKitty
             cat.Speak(sounds && !hide && !Mind.Quiet.Silent(DateTime.Now));
             if (hide) { cat.Window.Hide(); return; }
             double sharp = Scale * d.Sharpness;
-            Show(cat.Window, art.Render(brain.Pose, brain.Time, brain.FaceLeft, Worn(cat.Second ? hat2 : hat), sharp, cat.Second ? look2 : look, Mind.Weather.Wear), sharp, cat.Middle, brain.Feet);
+            Show(cat.Window, art.Render(brain.Look, brain.Time, brain.FaceLeft, Worn(cat.Second ? hat2 : hat), sharp, cat.Second ? look2 : look, Mind.Weather.Wear), sharp, cat.Middle, brain.Feet);
             if (!cat.Dragging) cat.Window.CatchClicks(mouse);
         }
 

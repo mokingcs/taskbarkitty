@@ -24,6 +24,10 @@ foreach (var hat in hats)
             if (!art.Render(pose, t, false, hat, S).Skip((H - 1) * W).Any(p => p >> 24 > 100))
                 Check(false, $"{hat} {pose} floats at t={t:0.00}");
 Check(true, "every grounded pose touches the taskbar in every frame");
+{
+    var strides = Enumerable.Range(0, 16).Select(i => art.Render(Pose.Run, i / 14.0 + 1e-4, false, Hat.None, S).Skip((H - 1) * W).Any(p => p >> 24 > 100)).ToList();
+    Check(strides.Contains(true) && strides.Contains(false), "a run touches the taskbar and leaves it");
+}
 for (int size = CatArt.Smallest; size <= CatArt.Largest; size++)
     foreach (double zoom in new[] { 1, 1.25, 1.5, 1.75, 2, 2.5 })
         foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep })
@@ -138,7 +142,7 @@ Check(Behind(8, out drops, new Box { Id = 8, Right = 1920, Bottom = 1032 }, hers
 var two = Ledges.Build(new[] { screens[0], new Monitor { Left = 1920, Top = 0, Right = 3840, Floor = 1000, CatHeight = 80 } }, new Box[0]);
 var walker = Dropped(two, 1800, 1000);
 walker.Stroll(2500);
-for (int i = 0; i < 900; i++) { walker.Update(1 / 30.0, two, 2); if (walker.X >= 2500) break; }
+for (int i = 0; i < 900; i++) { walker.Update(1 / 30.0, two, 2); if (walker.Look == Pose.Run) Check(false, "a stroll is no run"); if (walker.X >= 2500) break; }
 Check(walker.X == 2500 && walker.Feet == 1000, "walks onto the next screen");
 
 var climber = new CatBrain(new Random(3)) { X = 500, Feet = 1032 };
@@ -736,11 +740,11 @@ Check(Enumerable.Range(1, 12).Select(m => Season.Of(new DateTime(2026, m, 1))).S
 // finishing something, and hours to be proud of
 {
     var c = Person(new Dictionary<string, string>(), null); var at = new DateTime(2026, 12, 28, 9, 0, 0, DateTimeKind.Local); var cat = Fresh(); var heardHer = new List<string>(); var poses1 = new HashSet<Pose>(); double far = 0, from1 = cat.X;
-    void Go(double seconds) { for (int i = 0; i < seconds * 30; i++) { at = at.AddSeconds(1 / 30.0); var s = c.Tick(1 / 30.0, at, 0, 99, false, cat, null); if (s != null) heardHer.Add(s); cat.Update(1 / 30.0, flat, 2); poses1.Add(cat.Pose); far = Math.Max(far, Math.Abs(cat.X - from1)); } }
+    void Go(double seconds) { for (int i = 0; i < seconds * 30; i++) { at = at.AddSeconds(1 / 30.0); var s = c.Tick(1 / 30.0, at, 0, 99, false, cat, null); if (s != null) heardHer.Add(s); cat.Update(1 / 30.0, flat, 2); poses1.Add(cat.Look); far = Math.Max(far, Math.Abs(cat.X - from1)); } }
     c.StartFocus(0, "Chapter 3", at.ToUniversalTime(), "Maths"); at = at.AddMinutes(30); c.StopFocus(at.ToUniversalTime()); c.Present = null; int fish1 = c.Study.Fish; heardHer.Clear(); Go(1); heardHer.Clear(); from1 = cat.X; poses1.Clear();
     c.Answer(0, at.ToUniversalTime()); Go(20);
     Check(c.Study.Fish == fish1 + 1 && heardHer.Single().Contains("You finished \"Chapter 3\"") && c.Last.Reply.Contains("another golden fish"), "finishing what you wanted to earns a fish, and she says so");
-    Check(poses1.Contains(Pose.Walk) && poses1.Contains(Pose.Happy) && far > 40, "and she runs around for it");
+    Check(poses1.Contains(Pose.Run) && poses1.Contains(Pose.Happy) && far > 40, "and she runs around for it");
     var calmOne = Fresh(); calmOne.Calm = true; calmOne.Update(.1, flat, 2); double stood1 = calmOne.X; Check(calmOne.Celebrate() && calmOne.Pose == Pose.Happy && calmOne.X == stood1, "a calm cat stays where it is");
     foreach (int reply1 in new[] { 1, 2 }) { c.StartFocus(0, "x", at.ToUniversalTime()); at = at.AddMinutes(20); c.StopFocus(at.ToUniversalTime()); int fish2 = c.Study.Fish; c.Answer(reply1, at.ToUniversalTime()); Check(c.Study.Fish == fish2 && c.Last.Reply != null, "without it there is a kind word"); }
     c.StartFocus(0, "short", at.ToUniversalTime()); at = at.AddMinutes(5); c.StopFocus(at.ToUniversalTime()); int fish3 = c.Study.Fish; c.Answer(0, at.ToUniversalTime()); Check(c.Study.Fish == fish3 && c.Last.Reply.EndsWith("Well done."), "a few minutes earn none");
@@ -1375,7 +1379,7 @@ for (int cat = 0; cat < CatArt.Cats.Length; cat++)
 Check(true, "every cat keeps its paws on the taskbar");
 
 // the moves, one row per cat, for looking at
-var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Eat, 0.1), (Pose.Eat, 2.1), (Pose.Parachute, 1.0), (Pose.Nest, 1.0), (Pose.Nest, 10.0), (Pose.Yawn, 1.2), (Pose.Pant, .1), (Pose.Type, .1), (Pose.Type, .35), (Pose.Boxed, 1.0), (Pose.BoxNap, 10.0) };
+var tricks = new[] { (Pose.Sit, 1.0), (Pose.Crouch, 0.1), (Pose.Leap, 0.1), (Pose.Dive, 0.1), (Pose.Climb, 0.1), (Pose.Stalk, 0.3), (Pose.Stretch, 1.25), (Pose.Meow, 0.5), (Pose.Eat, 0.1), (Pose.Eat, 2.1), (Pose.Parachute, 1.0), (Pose.Nest, 1.0), (Pose.Nest, 10.0), (Pose.Yawn, 1.2), (Pose.Pant, .1), (Pose.Type, .1), (Pose.Type, .35), (Pose.Boxed, 1.0), (Pose.BoxNap, 10.0), (Pose.Run, .1), (Pose.Run, .6) };
 var extra = new uint[tricks.Length * W * CatArt.Cats.Length * H];
 for (int cat = 0; cat < CatArt.Cats.Length; cat++)
     for (int i = 0; i < tricks.Length; i++)
