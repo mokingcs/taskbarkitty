@@ -266,8 +266,8 @@ namespace TaskbarKitty
         }
 
         /// <summary>Pictures in one round of her four legs, and the part of it each paw is on the ground.</summary>
-        const int Strides = 21, Bounds = 16;
-        const double Planted = .62, Bounding = .3;
+        const int Strides = 24, Bounds = 16;
+        const double Planted = .62, Bounding = .26;
         /// <summary>How fast she walks, in units a second. Her paws are drawn to stand still on the ground at this speed.</summary>
         public const double WalkSpeed = 22;
 
@@ -282,40 +282,41 @@ namespace TaskbarKitty
             var p = Sprites.Walking;
             double round = run ? t * RunFps / Bounds : t * WalkFps / Strides, turn = round * Math.PI * 2;
             // 1 when all her legs are together under her, -1 when she is stretched out
-            double gather = run ? Math.Cos(turn - .94 * Math.PI * 2) : 0, sway = Math.Sin(turn) * (run ? 9 : 5);
-            double hips, chest;
+            double gather = run ? Math.Cos(turn - .95 * Math.PI * 2) : 0, hips, chest, high = 0;
             if (run)
             {
-                double leap = -5 * Math.Cos(turn * 2 - .43 * Math.PI * 4);
-                hips = 2 + leap + 8 * Math.Cos(turn - .2 * Math.PI * 2); chest = 2 + leap + 8 * Math.Cos(turn - .7 * Math.PI * 2);
+                high = 9 * Math.Cos(turn * 2 - .45 * Math.PI * 4);          // twice in the air: stretched out, and gathered
+                hips = 3 - high + 6 * Math.Cos(turn - .2 * Math.PI * 2); chest = 3 - high + 6 * Math.Cos(turn - .72 * Math.PI * 2);
             }
             else
             {
                 // her hips and her shoulders each rise as a leg passes under them, not at the same time
-                hips = 3 - 2.2 * Math.Cos((round - .31) * Math.PI * 4); chest = 3 - 2.2 * Math.Cos((round - .56) * Math.PI * 4);
+                hips = 4 - 4 * Math.Cos((round - .31) * Math.PI * 4); chest = 4 - 4 * Math.Cos((round - .56) * Math.PI * 4);
             }
-            double hipsOn = gather * 9, chestOn = gather * -5;          // how far forward each end of her back is
+            double hipsOn = gather * 15, chestOn = gather * -10;        // how far forward each end of her back is
+            double raise = run ? .4 : 1, ears = run ? .32 : .05 * Math.Sin(turn * 2 - 1);
             Func<double, double> fore = u => Smooth((u - 100) / 170);
             // her back arches as she gathers, and her head stays steadier than her shoulders
-            Func<double, double> sink = u => (hips + (chest - hips) * fore(u)) * (1 - .4 * Smooth((u - 290) / 60)) - Math.Max(0, gather) * 9 * Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (u - 90) / 190)));
+            Func<double, double> sink = u => (hips + (chest - hips) * fore(u)) * (1 - .4 * Smooth((u - 290) / 60)) - gather * (gather > 0 ? 17 : 5) * Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (u - 90) / 190)));
             Func<double, double> on = u => (hipsOn + (chestOn - hipsOn) * fore(u)) * Smooth((u + 20) / 110);
-            Action<bool, double, bool> leg = (front, late, far) => DrawLeg(p, front, round + late, far, front ? chest : hips, front ? chestOn : hipsOn, run);
+            Action<bool, double, bool> leg = (front, late, far) => DrawLeg(p, front, round + late, far, front ? chest : hips, front ? chestOn : hipsOn, run, Math.Max(0, high));
 
-            leg(true, run ? .43 : .27, true);
-            leg(false, run ? .93 : .5, true);
+            leg(true, run ? .48 : .27, true);
+            leg(false, run ? .88 : .5, true);
             // her tail
-            double up = run ? .5 : .75;
+            double up = run ? .42 : .75, curl = run ? .0005 : .003, wave = run ? 13 : 10;
             c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) =>
             {
                 double tail = Math.Max(0, 88 - u);
-                v += tail * up + tail * tail * .003 + sway * tail / 88 - sink(u); u -= on(u);
+                // the wave runs down her tail and is largest at the tip
+                v += tail * up + tail * tail * curl + wave * Math.Sin(turn - tail * .03) * tail * tail / 7744 - sink(u); u -= on(u);
             }, (u, v) => u > 100 || v > 108 && !Tail(u, v) ? 0 : 1);
             // her body and head, without legs
-            c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) => { v -= sink(u); u -= on(u); RaiseHead(ref u, ref v); },
-                (u, v) => u < 88 && (v < 90 || Tail(u, v)) ? 0 : Smooth((Belly(u) - v) / 4 + .5));
+            c.Sprite(p, p.W / 2.0, p.H, 26, Ground, 0, 1, 1, (ref double u, ref double v) => { v -= sink(u); u -= on(u); RaiseHead(ref u, ref v, raise, ears); },
+                (u, v) => u < 88 && (v < 90 || Tail(u, v)) ? 0 : Smooth((Belly(u) - v) / (u < 128 ? 8 : 4) + .5));
             leg(false, 0, false);
-            leg(true, run ? .5 : .77, false);
-            Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, 368 + HeadX + chestOn, 62 + HeadY + sink(368), 12 - HeadTurn, .92, true);
+            leg(true, run ? .36 : .77, false);
+            Wear(hat, p, p.W / 2.0, p.H, 26, Ground, 0, 368 + HeadX * raise + chestOn, 62 + HeadY * raise + sink(368), 12 - HeadTurn * raise, .92, raise, chestOn, sink(319));
         }
 
         /// <summary>How far down her body goes where a leg was cut away.</summary>
@@ -334,7 +335,8 @@ namespace TaskbarKitty
         /// <param name="round">Where it is in its step, in whole rounds: the paw lands at 0 and leaves the ground at <see cref="Planted"/>.</param>
         /// <param name="sink">How much lower her body is than on the drawing.</param>
         /// <param name="on">How much further forward.</param>
-        void DrawLeg(Part p, bool fore, double round, bool far, double sink, double on, bool run)
+        /// <param name="high">How far she is off the ground.</param>
+        void DrawLeg(Part p, bool fore, double round, bool far, double sink, double on, bool run, double high)
         {
             double[] x0 = fore ? ForeX : HindX, y0 = fore ? ForeY : HindY, x = new double[5], y = new double[5];
             double at = round - Math.Floor(round), planted = run ? Bounding : Planted;
@@ -342,7 +344,8 @@ namespace TaskbarKitty
             double air = Math.Max(0, (at - planted) / (1 - planted)), down = Math.Min(1, at / planted);
             // in the air a running leg stretches out further than it does on the ground
             double swing = at < planted ? reach * (1 - 2 * down) : -reach * Math.Cos(air * Math.PI) - (run ? 34 * Math.Sin(air * Math.PI * 2) : 0);
-            double lift = Math.Sin(Math.PI * Math.Pow(air, .8)) * (run ? fore ? 24 : 28 : fore ? 14 : 12);
+            double lift = Math.Sin(Math.PI * Math.Pow(air, .8)) * (run ? fore ? 24 : 28 : fore ? 14 : 13);
+            lift += high * Smooth(air / .15) * Smooth((1 - air) / .15);
 
             // how far the last long bone leans forward over the paw, and how far the toes point down, in degrees
             double lean, point;
@@ -360,7 +363,7 @@ namespace TaskbarKitty
             // the shoulder blade and the pelvis swing along a little
             x[0] = x0[0] + on + swing * (fore ? .16 : .08); y[0] = y0[0] + sink;
             double foot = Bone(x0, y0, 3), toes = point * Math.PI / 180, over = lean * Math.PI / 180;
-            double tipX = x0[0] + (fore ? 14 : 6) + swing, tipY = p.H - 6 - lift;        // the toes stay where they are as the heel comes up
+            double tipX = x0[0] + (fore ? 14 : 12) + swing, tipY = p.H - 6 - lift;        // the toes stay where they are as the heel comes up
             x[4] = tipX; y[4] = tipY;
             x[3] = tipX - foot * Math.Cos(toes); y[3] = tipY - foot * Math.Sin(toes) - 2 * Math.Cos(toes);
             double shin = Bone(x0, y0, 2);
@@ -378,18 +381,20 @@ namespace TaskbarKitty
             {
                 if (u < x1 || u > x2 || v < 60) { u = -99; return; }
                 // Every bone says where on the drawing this point is. The nearest ones count most.
-                double su = 0, sv = 0, all = 0;
+                double su = 0, sv = 0, all = 0, near = 1e9; int which = 0;
                 for (int i = 0; i < 4; i++)
                 {
                     double bx = x[i + 1] - x[i], by = y[i + 1] - y[i], len = Math.Sqrt(bx * bx + by * by), px = u - x[i], py = v - y[i];
                     double far1 = (px * bx + py * by) / len, side = (py * bx - px * by) / len, past = Math.Max(0, Math.Max(-far1, far1 - len));
                     double cx = x0[i + 1] - x0[i], cy = y0[i + 1] - y0[i], was = Math.Sqrt(cx * cx + cy * cy);
-                    double w = 1 / (past * past + side * side + 6); w *= w * w;
+                    double off = past * past + side * side, w = 1 / (off + 6);
+                    if (off < near) { near = off; which = i; } w *= w * w;
                     double go = far1 * was / len;
                     su += w * (x0[i] + (cx * go - cy * side) / was); sv += w * (y0[i] + (cy * go + cx * side) / was); all += w;
                 }
+                if (which > 0 && near > (which == 1 ? 900 : 484)) { u = -99; return; }       // too far from the leg to be on it
                 u = su / all; v = sv / all;
-            }, fore ? (Func<double, double, double>)ForeLeg : HindLeg, far ? .74f : 1);
+            }, fore ? (Func<double, double, double>)ForeLeg : HindLeg, far ? .6f : 1);
         }
 
         static double Bone(double[] x, double[] y, int i) { double a = x[i + 1] - x[i], b = y[i + 1] - y[i]; return Math.Sqrt(a * a + b * b); }
@@ -398,12 +403,12 @@ namespace TaskbarKitty
         static double HindLeg(double u, double v)
         {
             if (u < 50 || u > 150 || Tail(u, v)) return 0;
-            return Smooth((v - 74) / 26) * (v > 152 ? (u < 112 ? 1 : 0) : Smooth((146 - u) / 24));
+            return Smooth((v - 62) / 44) * (v > 152 ? (u < 112 ? 1 : 0) : Smooth((146 - u) / 24));
         }
         static double ForeLeg(double u, double v)
         {
-            if (u < 222 || u > (v > 142 && v < 192 ? 282 : 300)) return 0;
-            return Smooth((v - 82) / 26) * (v > 150 ? (u > 231 && u < 289 ? 1 : 0) : Smooth((u - 222) / 12) * Smooth((296 - Math.Max(0, v - 125) * .3 - u) / 8));
+            if (u < 222 || u > (v > 130 && v < 192 ? 282 : 300)) return 0;
+            return Smooth((v - 70) / 44) * (v > 150 ? (u > 231 && u < 289 ? 1 : 0) : Smooth((u - 222) / 12) * Smooth((296 - Math.Max(0, v - 125) * .3 - u) / 8));
         }
 
         /// <summary>Whether this point of the drawing is on her tail, and not on the leg beside it.</summary>
@@ -411,12 +416,15 @@ namespace TaskbarKitty
 
         // She is drawn on the prowl, with her head low. On a walk she carries it high.
         const double HeadTurn = 14, HeadX = -12, HeadY = -37;
-        static void RaiseHead(ref double u, ref double v)
+        /// <param name="ears">How far her ears lean back.</param>
+        static void RaiseHead(ref double u, ref double v, double raise, double ears)
         {
             double much = Math.Max(0, Math.Min(1, (u - 225) / 95)); much = much * much * (3 - 2 * much);
             if (much <= 0) return;
+            much *= raise;
             double a = HeadTurn * much * Math.PI / 180, x = u - 270, y = v - 100 + 14 * much;
             u = 270 + x * Math.Cos(a) - y * Math.Sin(a); v = 100 + x * Math.Sin(a) + y * Math.Cos(a);
+            u += ears * Math.Max(0, 66 - v) * Smooth((u - 295) / 25);
         }
 
         /// <summary>The side view, for everything she does on the move.</summary>
@@ -559,9 +567,9 @@ namespace TaskbarKitty
         // ---- hats ----
 
         /// <summary>Puts a hat on the head point (headX, headY) of a drawing that hangs from its joint at (x, y).</summary>
-        void Wear(Hat hat, Part p, double jointX, double jointY, double x, double y, double turn, double headX, double headY, double tilt, double size, bool walking = false)
+        void Wear(Hat hat, Part p, double jointX, double jointY, double x, double y, double turn, double headX, double headY, double tilt, double size, double raised = 0, double neckX = 0, double neckY = 0)
         {
-            if (scarf) Wrap(p, jointX, jointY, x, y, turn, size, walking);
+            if (scarf) Wrap(p, jointX, jointY, x, y, turn, size, raised, neckX, neckY);
             if (hat == Hat.None) return;
             Place(jointX, jointY, x, y, turn, headX, headY, size, out double hx, out double hy);
             if (hat == Hat.Winter) c.Sprite(Sprites.Santa, 103, 57, hx, hy, turn + tilt, size * 1.06);
@@ -583,13 +591,13 @@ namespace TaskbarKitty
         }
 
         /// <summary>Puts the scarf around her neck, in the drawings that show one.</summary>
-        void Wrap(Part p, double jointX, double jointY, double x, double y, double turn, double size, bool walking)
+        void Wrap(Part p, double jointX, double jointY, double x, double y, double turn, double size, double raised, double neckX, double neckY)
         {
             double u, v, tilt, big;
             if (p == Sprites.Sitting) { u = 163; v = 138; tilt = 0; big = .92; }
             else if (p == Sprites.Petted) { u = 138; v = 122; tilt = -4; big = .92; }
             else if (p == Sprites.Loaf) { u = 95; v = 150; tilt = 0; big = 1; }
-            else if (walking) { u = 319; v = 76; tilt = -52 - HeadTurn; big = .78; }       // her head is higher
+            else if (raised > 0) { u = 319 + neckX; v = 100 - 24 * raised + neckY; tilt = -52 - HeadTurn * raised; big = .78; }
             else if (p == Sprites.Walking) { u = 318; v = 100; tilt = -52; big = .78; }
             else return;                            // tucked in
             Place(jointX, jointY, x, y, turn, u, v, size, out double nx, out double ny);
