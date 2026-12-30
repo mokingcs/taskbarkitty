@@ -17,7 +17,12 @@
       check([...main.querySelectorAll('button, input, select')].every((e) => e.textContent.trim() || e.getAttribute('aria-label') || e.labels && e.labels.length), name + ' has a name on everything you can use');
     }
 
+    const tabs = [...nav.querySelectorAll('button')].map((b) => b.getBoundingClientRect()), strip = document.querySelector('footer').getBoundingClientRect(), sight = main.getBoundingClientRect();
+    check(tabs.every((b) => b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight) && [...nav.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth), 'every page is in sight in the menu');
+    check(strip.top >= sight.bottom - 1 && strip.bottom <= innerHeight + 1, 'the version lies over nothing');
+
     kitty.show('timer');
+    check(main.querySelectorAll('.week strong').length === 7 && main.querySelectorAll('.today').length === 1, 'with the bars of this week');
     const time = main.querySelector('.big').textContent;
     check(/^0:4\d:\d\d$/.test(time), 'the stopwatch runs: ' + time);
     await new Promise((r) => setTimeout(r, 1300));
@@ -62,12 +67,38 @@
     check(main.querySelector('h1').textContent === 'You and Loewie' || main.querySelector('h1').textContent.startsWith('You and '), 'shows how close you are');
     check([...main.querySelectorAll('[role=progressbar]')].every((e) => e.getAttribute('aria-label') && +e.getAttribute('aria-valuenow') <= +e.getAttribute('aria-valuemax')), 'with bars that say what they are');
     check(S.bond.wishes.length === 3 && S.bond.wishes.every(([text]) => main.textContent.includes(text)), 'with the wishes for today');
-    find('Pet').click(); check(last() === 'play\npet' && document.querySelectorAll('.heart').length === 3, 'pets, with hearts');
+    find('Pet him').click(); check(last() === 'play\npet' && document.querySelectorAll('.heart').length === 3, 'pets, with hearts');
     find('Send Sam a treat').click(); check(last() === 'treat\nsam' && main.textContent.includes('You sent 9 treats and got 7'), 'counts treats between friends');
     tell({ bond: { ...S.bond, needs: [['Food', 5]], mood: 'Would like some attention' } }); check(main.textContent.includes('Food5%'), 'shows what is needed');
     tell({ on: S.on.filter((s) => s !== 'Care') }); check(!main.textContent.includes('Wishes for today'), 'not when you leave that off'); find('Switch it on').click(); check(last() === 'switch\nCare\n1', 'and can be switched on');
 
     check(Object.keys(VIEWS).every((v) => { kitty.show(v); return !main.textContent.includes('[object'); }), 'shows no page half made');
+
+    // a postcard of the week
+    const rest = sessions; tell({ running: false, name: 'Loewie' }); kitty.show('stats');
+    find('Make a postcard').click(); check(main.querySelector('canvas').getAttribute('aria-label').startsWith('Postcard: ') && fits(), 'makes a postcard');
+    const drawn = async () => { await paint(); return sheet.toDataURL(); }, colourful = await drawn();
+    find('Show subjects').click(); const plain = await drawn(); check(plain !== colourful && find('Show subjects').getAttribute('aria-pressed') === 'false', 'with or without subjects');
+    const words = document.getElementById('greeting'); words.focus(); words.value = 'Hello <b>there</b>, exams are nearly over!!!'; words.dispatchEvent(new Event('input')); tell({ fish: 77 });
+    check(document.activeElement.id === 'greeting' && document.activeElement.value.startsWith('Hello <b>') && await drawn() !== plain, 'says what you type, and leaves your typing alone');
+    find('Copy the postcard').click(); for (let i = 0; i < 40 && !last().startsWith('postcard'); i++) await new Promise((r) => setTimeout(r, 50));
+    check(last().startsWith('postcard\ncopy\niVBOR'), 'copies it'); find('Save as a picture\u2026').click(); for (let i = 0; i < 40 && !last().startsWith('postcard\nsave'); i++) await new Promise((r) => setTimeout(r, 50));
+    check(last().startsWith('postcard\nsave\niVBOR'), 'and saves it');
+    kitty.sessions([]); check(main.querySelector('canvas').getAttribute('aria-label').includes('a quiet week'), 'a week without studying is a quiet one'); kitty.sessions(rest);
+    find('Back to stats').click(); check(!main.querySelector('canvas') && find('Make a postcard'), 'and goes back');
+
+    // finds of each season, spare ones, and the shop
+    tell({ counts: S.counts.map((n, i) => i === 0 ? 4 : i === 12 ? 1 : 0), spares: 3, season: 0, missing: 13 }); kitty.show('finds');
+    check([...main.querySelectorAll('h2')].slice(0, 5).map((e) => e.textContent).join() === 'All year,Winter,Spring,Summer,Autumn' && main.textContent.includes('found 2 of 24') && fits(), 'finds go by season, this one first');
+    check([...main.querySelectorAll('.finds button')].filter((b) => !b.disabled).length === 2 && main.textContent.includes('hasn\u2019t found yet'), 'and what is missing stays a secret');
+    find('Swap 3').click(); check(last() === 'swap', 'swaps spare ones'); tell({ spares: 2, missing: 0 }); check(find('Swap 3').disabled && main.textContent.includes('become a golden fish'), 'not when there are too few');
+    const shelf = S.shop; tell({ fish: 5, shop: shelf.map((w) => [w[0], w[1], w[2], w[2] === 0, w[2] === 0]) }); kitty.show('shop');
+    check(main.querySelectorAll('.ware').length === shelf.length && things.shop.length === shelf.length && things.shop.every((p) => p.startsWith('data:')) && fits(), 'the shop has a picture of everything');
+    check(find('Buy Rainbow yarn for 15 fish').disabled && !find('Buy Blue yarn for 5 fish').disabled, 'sells what you have fish for');
+    find('Buy Blue yarn for 5 fish').click(); check(last() === 'buy\n1', 'buys'); tell({ shop: S.shop.map((w, i) => i === 1 ? [w[0], w[1], w[2], true, false] : w) }); find('Use Blue yarn').click(); check(last() === 'use\n1', 'and uses it');
+    tell({ hats: S.hats.map((h, i) => i > 6 ? null : h) }); kitty.show('looks'); check(main.textContent.includes('more in the fish shop') && !main.textContent.includes('null') && !find('Crown'), 'hats you don\u2019t have yet are not there');
+    tell({ running: false, question: null, rest: 0, last: { minutes: 30, fish: 1, find: 13, goal: 'x', subject: 'Maths', reply: 'You finished <b>x</b>', proud: '10 hours of Maths!' } }); kitty.show('timer');
+    check(main.textContent.includes('You finished <b>x</b>') && main.textContent.includes('10 hours of Maths!') && fits(), 'says something nice when you finish'); tell({ last: null });
 
     // the first time
     const usual = { name: S.name, subjects: S.subjects, room: S.room };
@@ -88,9 +119,17 @@
     kitty.show('friends');
     check(last() === 'view\nfriends' && main.querySelector('h1').textContent === '2 friends are studying' && main.querySelectorAll('main img').length >= 4, 'shows your friends and their cats');
     find('Send Sam a treat').click(); check(last() === 'treat\nsam', 'sends a treat');
+    tell({ counts: S.counts.map((n, i) => i === 3 ? 2 : i === 4 ? 1 : i === 12 ? 5 : 0), room: { ...S.room, finds: 12 } });
+    find('Give Alex a find').click(); check(main.querySelectorAll('.finds button').length === 1 && main.textContent.includes('Acorn \u00d7 2') && fits(), 'offers the spare finds that the server knows');
+    find('Give Alex this: Acorn').click(); check(last() === 'gift\nalex\n3' && !main.querySelector('.finds'), 'gives one to a friend');
+    tell({ room: { ...S.room, finds: 0 } }); check(!find('Give Alex a find'), 'but not through an older server'); tell({ room: { ...S.room, finds: 24 } });
     find('Nudge Alex').click(); check(last() === 'nudge\nalex' && !find('Nudge Sam'), 'nudges, but nobody who is studying');
     find('This week').click();
     check(main.textContent.includes('Matt (you)') && main.querySelectorAll('img[alt="Most time"]').length === 1, 'has a leaderboard with one crown');
+    find('Hide the leaderboard').click(); check(last() === 'switch\nLeaderboard\n0', 'which you can hide');
+    const shown = S.on; tell({ on: S.on.filter((s) => s !== 'Leaderboard') }); check(!main.textContent.includes('Leaderboard') && !main.querySelector('img[alt="Most time"]') && find('Send Sam a treat') && fits(), 'and then only your friends are there');
+    kitty.show('settings'); check(find('Leaderboard').getAttribute('aria-checked') === 'false', 'it is switched off under Settings'); find('Leaderboard').click(); check(last() === 'switch\nLeaderboard\n1', 'and comes back from there');
+    tell({ on: shown }); kitty.show('friends'); check(!!find('Hide the leaderboard'), 'where it was');
     tell({ room: { ...S.room, friends: S.room.friends.map((f, i) => ({ ...f, name: '<b>' + i, subject: '<i>x', studying: i === 0, started: Date.now() - 1000 })) } });
     check(main.querySelector('h1').textContent === '1 friend is studying' && !main.querySelector('b, i') && main.textContent.includes('<b>0'), 'their names are never markup');
     find('Today').click(); tell({ room: { ...S.room, friends: S.room.friends.map((f) => ({ ...f, today: 0, studying: false })) } }); kitty.sessions([]);
@@ -107,7 +146,7 @@
     tell({ size: 13 }); check(document.getElementById('size') === slider, 'which stays in your hand while you drag it');
     dispatchEvent(new Event('pointerup')); check(document.getElementById('size') !== slider && document.getElementById('size').value === '13', 'and is up to date when you let go');
 
-    kitty.show('play');
+    kitty.show('bond');
     find('Give a treat').click(); check(last() === 'play\ntreat', 'feeds and plays without a mouse');
     tell({ on: [...S.on, 'Calm'] }); check(!find('Roll a ball of yarn') && find('Pet him'), 'a calm cat runs after nothing');
     kitty.sessions([[S.today, 'Maths', 50, '', 0, '10:00']]); kitty.show('stats'); find('Save as a file\u2026').click(); check(last() === 'csv', 'saves your time as a file');
@@ -119,7 +158,7 @@
     find('Choose keys').click(); const before = messages.length; press({ key: 'Escape', code: 'Escape' }); check(messages.length === before && find('Choose keys'), 'Escape leaves it as it was');
     const foot = document.querySelector('footer'), on = [...new Set([...S.on, 'AutoUpdate'])];
     tell({ on, version: '1.2.3', update: 'latest' }); check(foot.querySelector('span').textContent === 'Version 1.2.3 · Up to date', 'says which version it is, and that it is the latest');
-    const spot = foot.getBoundingClientRect(); check(innerWidth - spot.right < 30 && innerHeight - spot.bottom < 30 && spot.left > 0, 'at the bottom right');
+    const spot = foot.getBoundingClientRect(); check(innerWidth - spot.right < 30 && innerHeight - spot.bottom < 30 && spot.left >= 0, 'at the bottom right');
     tell({ on, update: 'ready' }); check(foot.textContent.includes('Update ready'), 'or that there is a new one');
     tell({ on, update: '' }); check(foot.textContent.includes('Not checked'), 'and never claims to be up to date before it knows');
     tell({ on: on.filter((s) => s !== 'AutoUpdate'), update: 'latest' }); check(foot.textContent.includes('Updates are off'), 'nor when it no longer looks');

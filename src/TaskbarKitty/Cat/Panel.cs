@@ -38,6 +38,10 @@ namespace TaskbarKitty
         bool DecimalComma { get; }
         /// <summary>Asks where, and saves it there.</summary>
         void Save(string name, string text);
+        /// <summary>Asks where, and saves the picture there.</summary>
+        void SavePicture(string name, byte[] png);
+        /// <returns>False when another program keeps the clipboard to itself.</returns>
+        bool CopyPicture(byte[] png);
         /// <summary>What starts and stops the timer from any program, or null. Setting it can fail: then it is still what it was.</summary>
         Shortcut Keys { get; }
         /// <returns>What went wrong, or null.</returns>
@@ -50,7 +54,7 @@ namespace TaskbarKitty
     /// </summary>
     sealed class Panel
     {
-        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Visitors", "Sounds", "BreakReminder", "AutoUpdate", "StartUp", "Calm", "Shown", "Care" };
+        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Visitors", "Sounds", "BreakReminder", "AutoUpdate", "StartUp", "Calm", "Shown", "Care", "Leaderboard" };
         public static readonly string[] Games = { "pet", "treat", "yarn", "mouse", "walk", "meow", "nap" };
 
         readonly Companion mind;
@@ -69,7 +73,7 @@ namespace TaskbarKitty
         /// <summary>What the page answered.</summary>
         public string Said { get; private set; }
         public const string Visit = "(async () => { try { await document.fonts.load('16px Nunito'); for (const v of Object.keys(VIEWS)) { kitty.show(v); if (!main.querySelector('h1, .big') || nav.querySelector('[aria-current]').textContent !== VIEWS[v]) throw v; }"
-            + " if (!main.isConnected || !document.fonts.check('16px Nunito')) throw 'lettering'; if (!pics.sit || things.finds.length !== 12) throw 'pictures'; kitty.show('timer');"
+            + " if (!main.isConnected || !document.fonts.check('16px Nunito')) throw 'lettering'; if (!pics.sit || things.finds.length !== S.names.length) throw 'pictures'; kitty.show('timer');"
             + " const box = document.getElementById('subject'); box.value = 'Maths <b>'; box.dispatchEvent(new Event('input')); [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add').click();"
             + " send('test', 'visited'); } catch (e) { send('test', 'failed at ' + e); } })(); 0";
         public const string Begin = "try { document.querySelector('[aria-label=\"Start Maths <b>\"]').click(); send('test', 'began'); } catch (e) { send('test', 'failed at ' + e); }";
@@ -130,7 +134,7 @@ namespace TaskbarKitty
                     mind.Study.Log(Int(p[3]), "", from1.ToUniversalTime(), day, mind.Study.AddSubject(p[4]) ?? "");
                     break;
                 case "todo": if (p.Length == 3) mind.Study.AddTodo(mind.Study.AddSubject(a) ?? "", p[2]); break;
-                case "todone": mind.Study.EndTodo(a, true); break;
+                case "todone": mind.Finish(a); break;
                 case "todrop": mind.Study.EndTodo(a, false); break;
                 case "exam": if (p.Length == 3 && a != "" && (p[2] == "" || Records.Day(p[2], out _))) mind.Study.SetExam(a, Records.Day(p[2], out var when) ? when : (DateTime?)null); break;
                 case "together": if (p.Length == 3) mind.StudyTogether(n, mind.Study.AddSubject(p[2]) ?? ""); break;
@@ -146,14 +150,34 @@ namespace TaskbarKitty
                 case "target": if (n == 0 || n >= 2 && n <= 7) mind.Study.Target = n; break;
                 case "feed": if (mind.Study.Fish > 0) home.Feed(); break;
                 case "find": if (n >= 0 && n < Collection.Finds.Length && mind.Collection.Counts[n] > 0) home.Show(n); break;
+                case "swap":
+                    var became = mind.Collection.Swap(Study.DayOf(utc.ToLocalTime()));
+                    if (became >= 0) home.Show(became.Value);
+                    if (became != null) calls.Add("say(" + Json(became < 0 ? "That is a golden fish more." : "Look what I got for it: " + Collection.Finds[became.Value] + "!") + ")");
+                    break;
+                case "buy":
+                    if (n < 0 || n >= Shop.Items.Length || !mind.Shop.Buy(Shop.Items[n])) break;
+                    Use(Shop.Items[n]); mind.Cheer();
+                    break;
+                case "use": if (n >= 0 && n < Shop.Items.Length && mind.Shop.Has(Shop.Items[n])) Use(Shop.Items[n]); break;
                 case "cat": if (n >= 0 && n < CatArt.Cats.Length) home.Cat = n; break;
                 case "cat2": if (n >= 0 && n < CatArt.Cats.Length) home.SecondLook = n; break;
                 case "treat": mind.Give(a, false); break;
                 case "nudge": mind.Give(a, true); break;
+                case "gift":
+                    string given = p.Length == 3 ? mind.GiveFind(a, Int(p[2])) : null;
+                    if (given != null) calls.Add("say(" + Json(given) + ")");
+                    break;
+                case "postcard":
+                    var png = p.Length == 3 ? PictureIn(p[2]) : null;
+                    if (png == null) break;
+                    if (a == "save") home.SavePicture("Study postcard.png", png);
+                    else if (a == "copy") calls.Add("say(" + Json(home.CopyPicture(png) ? "Copied. You can paste it in a chat now." : "I couldn't copy that. Try again, or save it.") + ")");
+                    break;
                 case "welcomed": mind.Welcomed(); break;
                 case "view": mind.Room.Watched = a == "friends" || a == "bond"; break;
-                case "hat": if (n >= 0 && n < mind.Hats.Length) home.Hat = n; break;
-                case "hat2": if (n >= 0 && n < mind.Hats.Length) home.SecondHat = n; break;
+                case "hat": if (n >= 0 && n < mind.Hats.Length && mind.Hats[n] != null) home.Hat = n; break;
+                case "hat2": if (n >= 0 && n < mind.Hats.Length && mind.Hats[n] != null) home.SecondHat = n; break;
                 case "play": if (Games.Contains(a)) home.Play(a); break;
                 case "csv": home.Save("Study time.csv", mind.Study.Csv(home.DecimalComma ? ';' : ',')); break;
                 case "shortcut":
@@ -172,7 +196,7 @@ namespace TaskbarKitty
                 case "update": home.CheckForUpdate(); break;
                 case "switch":
                     if (p.Length != 3 || !Switches.Contains(a)) break;
-                    if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else if (a == "Shown") mind.Shown = p[2] == "1"; else if (a == "Care") mind.Care.On = p[2] == "1"; else home[a] = p[2] == "1";
+                    if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else if (a == "Shown") mind.Shown = p[2] == "1"; else if (a == "Leaderboard") mind.Room.Leaderboard = p[2] == "1"; else if (a == "Care") mind.Care.On = p[2] == "1"; else home[a] = p[2] == "1";
                     break;
                 case "quiet":
                     if (n >= 0 && n <= 2 && p.Length == 5 && int.TryParse(p[2], out int from) && int.TryParse(p[3], out int until) && from >= 0 && from < 24 && until >= 0 && until < 24)
@@ -187,6 +211,20 @@ namespace TaskbarKitty
             }
         }
 
+        const int LargestPicture = 16 << 20;
+
+        /// <returns>The PNG that the page drew, or null when it is none.</returns>
+        static byte[] PictureIn(string base64)
+        {
+            if (base64.Length > LargestPicture) return null;
+            byte[] png;
+            try { png = Convert.FromBase64String(base64); }
+            catch (FormatException) { return null; }
+            return png.Length > 8 && png[0] == 0x89 && png[1] == 'P' && png[2] == 'N' && png[3] == 'G' ? png : null;
+        }
+
+        void Use(Shop.Item item) { if (item.Kind == Shop.Kind.Hat) home.Hat = item.Look + 1; else mind.Shop.Use(item); }
+
         static int Int(string s) { return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : -1; }
 
         /// <summary>What the page should run to be up to date. Call it often: mostly there is nothing.</summary>
@@ -197,13 +235,15 @@ namespace TaskbarKitty
             Hat hat = home.Hat == 0 ? Season.HatFor(now, home.Born) : (Hat)(home.Hat - 1);
             Hat hat2 = home.SecondHat == 0 ? Season.HatFor(now, home.Born) : (Hat)(home.SecondHat - 1);
             bool two = home["SecondCat"];
-            string looksNow = home.Cat + "," + (two ? home.SecondLook + "," + (int)hat2 : "") + "," + CatArt.Cats.Length + "," + (int)hat + "," + (int)mind.Weather.Wear;
+            mind.Shop.Lay();
+            string looksNow = home.Cat + "," + (two ? home.SecondLook + "," + (int)hat2 : "") + "," + CatArt.Cats.Length + "," + (int)hat + "," + (int)mind.Weather.Wear + "," + CatArt.Cushion;
             if (looksNow != looks)
             {
                 bool first = looks == null;
                 looks = looksNow;
                 news.Add("pictures(" + Json(Set("sit", Picture.Url(art.Render(Pose.Sit, 1, false, hat, 6, home.Cat, mind.Weather.Wear), 6), "sit2", two ? Picture.Url(art.Render(Pose.Sit, 1, false, hat2, 6, home.SecondLook, mind.Weather.Wear), 6) : "", "nest", Picture.Url(art.Render(Pose.Nest, 9.5, false, hat, 6, home.Cat), 6))) + ")");
-                if (first) news.Add("things(" + Json(Set("fish", Picture.Url(art.Render(Thing.Fish, 0, 8), 8), "crown", Picture.Url(art.Render(Thing.Crown, 0, 8), 8), "finds", Collection.Finds.Select((f, i) => Picture.Url(art.Render(Thing.Gift, i, 8), 8)))) + ")");
+                if (first) news.Add("things(" + Json(Set("fish", Picture.Url(art.Render(Thing.Fish, 0, 8), 8), "crown", Picture.Url(art.Render(Thing.Crown, 0, 8), 8), "finds", Collection.Finds.Select((f, i) => Picture.Url(art.Render(Thing.Gift, i, 8), 8)),
+                    "shop", Shop.Items.Select(i => Picture.Url(i.Kind == Shop.Kind.Yarn ? art.Render(Thing.Yarn, i.Look * CatArt.Around, 8) : art.Render(i.Kind == Shop.Kind.Cushion ? Thing.Bed : Thing.Hat, i.Look, 8), 8)))) + ")");
             }
             if (journal != mind.Journal.Version)
             {
@@ -227,7 +267,7 @@ namespace TaskbarKitty
         {
             var room = mind.Room;
             if (!room.On) return null;
-            return Set("newer", room.Newer, "goal", room.Goal, "minutes", room.GoalMinutes,
+            return Set("newer", room.Newer, "finds", room.Finds, "goal", room.Goal, "minutes", room.GoalMinutes,
                 "parties", room.Parties.Where(p => p.End > utc).Select(p => Set("id", p.Id, "from", p.From == room.Me ? "" : new Friend { Login = p.From }.Name, "start", Since1970(p.Start), "minutes", p.Minutes, "who", p.Who.Where(w => w != room.Me).Select(w => new Friend { Login = w }.Name), "in", p.Who.Contains(room.Me))),
                 "trouble", room.Trouble, "open", room.Open, "me", new Friend { Login = room.Me }.Name, "friends", room.Friends.Select(f =>
             {
@@ -255,15 +295,17 @@ namespace TaskbarKitty
                 "system", home.System, "version", typeof(Panel).Assembly.GetName().Version.ToString(3), "update", Release.State, "today", Records.Day(Study.DayOf(now)), "newDay", Study.NewDay,
                 "running", f.Running, "started", Since1970(f.Started), "length", f.Length, "longest", FocusTimer.Longest, "goal", f.Goal, "subject", f.Subject,
                 "rest", f.OnBreak ? Since1970(f.RestEnds) : 0,
-                "last", last == null ? null : Set("minutes", last.Minutes, "fish", last.Fish, "find", last.Find, "goal", last.Goal, "subject", last.Subject, "until", last.Until, "left", last.Until > 0 ? Since1970(last.Left) : 0),
+                "last", last == null ? null : Set("minutes", last.Minutes, "fish", last.Fish, "find", last.Find, "goal", last.Goal, "subject", last.Subject, "until", last.Until, "left", last.Until > 0 ? Since1970(last.Left) : 0, "proud", last.Proud, "reply", last.Reply),
                 "plan", f.Plan == null || f.Plan.Over ? null : Set("round", f.Plan.Round, "of", f.Plan.Of, "rest", f.Plan.More ? f.Plan.Break : f.Plan.Last, "more", f.Plan.More), "rounds", mind.UsualRounds,
                 "todos", mind.Study.Todos.Select(t => new[] { t.Id, t.Subject, t.Text }), "exams", mind.Study.Exams.OrderBy(x => x.Value).Select(x => new[] { x.Key, Records.Day(x.Value) }),
                 "noises", Ambience.Kinds, "noise", mind.Noise, "loud", mind.Loudness,
                 "question", mind.Question, "answers", mind.Question == null ? new string[0] : mind.Answers,
                 "subjects", mind.Study.Subjects, "target", mind.Study.Target, "days", mind.Study.DaysThisWeek(Study.DayOf(now)),
-                "fish", mind.Study.Fish, "counts", mind.Collection.Counts, "names", Collection.Finds.Select((n, i) => Collection.Line(i, 1)), "diary", mind.Diary.Lines(now, home.Born),
+                "fish", mind.Study.Fish, "counts", mind.Collection.Counts, "names", Collection.Finds.Select((n, i) => Collection.Line(i, 1)), "allYear", Collection.AllYear, "season", Season.Of(Study.DayOf(now)), "seasons", Season.Names, "spares", mind.Collection.Spares, "price", Collection.Price, "missing", mind.Collection.Missing(Study.DayOf(now)).Count,
+                "shop", Shop.Items.Select(i => new object[] { i.Name, i.Kind.ToString(), i.Price, mind.Shop.Has(i), i.Kind == Shop.Kind.Hat ? home.Hat == i.Look + 1 : mind.Shop.Uses(i) }), "worked", mind.Study.Worked, "proud", Study.Milestone(Study.Milestones(mind.Study.Worked) + 1), "proudFish", Study.Proud,
+                "diary", mind.Diary.Lines(now, home.Born),
                 "cats", CatArt.Cats, "cat", home.Cat, "cat2", home.SecondLook, "hats", mind.Hats, "hat", home.Hat, "hat2", home.SecondHat, "keys", home.Keys?.Title(home.System == "Mac") ?? "", "size", home.Size, "sizes", new[] { CatArt.Smallest, CatArt.Normal, CatArt.Largest }, "name", home.Name, "name2", home.SecondName, "female", mind.Female, "female2", mind.SecondFemale,
-                "on", Switches.Where(s => s == "Paws" ? mind.Paws : s == "Visitors" ? mind.Room.Visitors : s == "Shown" ? mind.Shown : s == "Care" ? mind.Care.On : home[s]),
+                "on", Switches.Where(s => s == "Paws" ? mind.Paws : s == "Visitors" ? mind.Room.Visitors : s == "Shown" ? mind.Shown : s == "Leaderboard" ? mind.Room.Leaderboard : s == "Care" ? mind.Care.On : home[s]),
                 "quiet", new object[] { (int)mind.Quiet.Mode, mind.Quiet.From, mind.Quiet.Until, mind.Quiet.Weekdays },
                 "welcome", mind.New, "bond", Bond(now), "room", Friends(now.ToUniversalTime()), "place", mind.Weather.Place, "server", mind.Sync.Address, "sync", mind.Sync.Address == "" ? "" : mind.Sync.Status);
         }

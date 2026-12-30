@@ -92,7 +92,21 @@ namespace TaskbarKitty
     }
 
     /// <summary>Something another person sent.</summary>
-    public sealed class Gift { public string Id, From, Login; public bool Nudge; }
+    public sealed class Gift
+    {
+        public string Id, From, Login; public bool Nudge;
+        /// <summary>One of the <see cref="Collection.Finds"/>, or -1 for a treat.</summary>
+        public int Find = -1;
+    }
+
+    /// <summary>A find that was on its way to somebody else.</summary>
+    public sealed class Parcel
+    {
+        public string Id, Login; public int Find;
+        /// <summary>The server has passed it on. Otherwise it is still yours.</summary>
+        public bool Arrived;
+        public string Name { get { return new Friend { Login = Login }.Name; } }
+    }
 
     /// <summary>A stretch of work that everybody on the server can join.</summary>
     public sealed class Party
@@ -123,7 +137,7 @@ namespace TaskbarKitty
     public sealed class Room
     {
         public const string Hello = "kittyroom1", NothingThere = "there is nothing at that address";
-        public const int LongestName = 20, LastHat = 7, LongestLetter = 64 << 10;
+        public const int LongestName = 20, LastHat = 9, HatsBefore = 7, LongestLetter = 64 << 10;
         const double Often = 20, Watching = 8, Seldom = 60, Patience = 120;
 
         readonly Func<string, string> get;
@@ -138,14 +152,14 @@ namespace TaskbarKitty
         string link = "", sentCard = "", sentTimer = "";
         double next, waiting = -1;
         DateTime ticked;
-        bool visitors, tooOld, wasAway, stale;
+        bool visitors, board, tooOld, wasAway, stale;
 
         sealed class Answer { public string Problem; public string[] Lines; public List<string> Got, Gifts, Asked; }
 
         public Room(Func<string, string> get, Action<string, string> set, Sync sync, Func<string, string, byte[], byte[]> post)
         {
             this.get = get; this.set = set; this.sync = sync; this.post = post;
-            visitors = get("Visitors") != "0";
+            visitors = get("Visitors") != "0"; board = get("Leaderboard") != "0";
         }
 
         /// <summary>How your cat looks to others. See <see cref="CardOf"/>.</summary>
@@ -167,6 +181,9 @@ namespace TaskbarKitty
         public readonly List<Gift> Gifts = new List<Gift>();
         /// <summary>The server knows of goals and of studying together.</summary>
         public bool Newer { get; private set; }
+        int hats = HatsBefore;              // the last hat the server knows: one from before the others refuses the whole letter for a newer one
+        /// <summary>How many of the finds the server can pass on. None for one from before that: it would refuse the whole letter.</summary>
+        public int Finds { get; private set; }
         /// <summary>What you all want to reach this week, in hours, or 0, and the minutes you have.</summary>
         public int Goal { get; private set; }
         public int GoalMinutes { get; private set; }
@@ -185,20 +202,33 @@ namespace TaskbarKitty
         /// <summary>Friends' cats come and sleep on your taskbar while they study.</summary>
         public bool Visitors { get { return visitors; } set { visitors = value; set("Visitors", value ? "1" : "0"); } }
 
+        /// <summary>You want to see who studied most. Only about what is shown here: it changes nothing for the others.</summary>
+        public bool Leaderboard { get { return board; } set { board = value; set("Leaderboard", value ? "1" : "0"); } }
+
         /// <summary>The cats that are visiting.</summary>
         public List<Friend> Visiting(DateTime utc) { return visitors && On ? Friends.Where(f => Busy(f, utc)).OrderBy(f => f.Together ? 0 : 1).Take(4).ToList() : new List<Friend>(); }
         public static bool Busy(Friend f, DateTime utc) { return f.Studying && utc < f.Started.AddMinutes(f.Length == 0 ? FocusTimer.Longest : f.Length); }
 
         /// <returns>True when it is on its way.</returns>
-        public bool Give(string to, bool nudge)
+        /// <param name="find">One of your finds, instead of a treat.</param>
+        public bool Give(string to, bool nudge, int find = -1)
         {
+            if (find >= 0 && (nudge || find >= Finds)) return false;
             var f = Friends.FirstOrDefault(p => p.Login == to);
             if (f == null || !(nudge ? f.MayNudge : f.MayTreat)) return false;
             if (nudge) f.MayNudge = false; else f.MayTreat = false;
-            gifts.Add(Journal.NewId() + "," + to + "," + (nudge ? "1" : "0"));
+            gifts.Add(Journal.NewId() + "," + to + "," + (nudge ? "1" : find < 0 ? "0" : (find + 2).ToString(CultureInfo.InvariantCulture)));
             next = 0;
             return true;
         }
+
+        /// <summary>Which find this is, or -1. The last word of a gift is 0 for a treat, 1 for a nudge, and from 2 on for the finds.</summary>
+        static int FindIn(string gift) { return Records.Number(gift.Split(',')[2], out long what) && what > 1 && what < 2 + Collection.Finds.Length ? (int)what - 2 : -1; }
+        /// <summary>How many of these are on their way.</summary>
+        public int Sending(int find) { return gifts.Count(g => FindIn(g) == find); }
+        /// <summary>What became of the finds you gave. Taken out by who looked at it.</summary>
+        public readonly List<Parcel> Parcels = new List<Parcel>();
+        void Settled(string gift, bool arrived) { var p = gift.Split(','); Parcels.Add(new Parcel { Id = p[0], Login = p[1], Find = FindIn(gift), Arrived = arrived }); }
 
         /// <summary>It has reached you, so the server can forget it.</summary>
         public void Accept(Gift gift) { Gifts.Remove(gift); got.Add(gift.Id); next = Math.Min(next, 2); }
@@ -229,7 +259,7 @@ namespace TaskbarKitty
             if (link != sync.Link)
             {
                 link = sync.Link; asking = null; next = 1; Open = tooOld = false; Trouble = null; Me = ""; Friends = new List<Friend>(); Gifts.Clear(); gifts.Clear(); got.Clear(); sentCard = "";
-                ask.Clear(); Parties = new List<Party>(); Newer = false; Goal = GoalMinutes = 0; Reached = null;
+                ask.Clear(); Parties = new List<Party>(); Newer = false; Goal = GoalMinutes = 0; Reached = null; hats = HatsBefore; Finds = 0; Parcels.Clear();
             }
             if (!On) return null;
             next -= dt;
@@ -246,6 +276,7 @@ namespace TaskbarKitty
                 if (a.Problem != null)
                 {
                     bool old = a.Problem == NothingThere;
+                    hats = HatsBefore; Finds = 0;
                     next = old ? 600 : waiting > 0 ? 5 : Seldom;
                     Trouble = old ? "Your server is from before there were friends. Whoever looks after it can update it." : "I can't reach the server right now: " + a.Problem + ".";
                     tooOld = old;
@@ -256,13 +287,15 @@ namespace TaskbarKitty
                 foreach (string g in a.Gifts) gifts.Remove(g);
                 foreach (string l in a.Asked) ask.Remove(l);
                 Read(a.Lines, stale);
+                foreach (string g in a.Gifts.Where(g => FindIn(g) >= 0)) Settled(g, a.Lines.Contains("gave=" + g.Split(',')[0]));
+                foreach (string g in gifts.Where(g => FindIn(g) >= Finds).ToList()) { gifts.Remove(g); Settled(g, false); }
                 Open = true; Trouble = null; tooOld = false;
                 next = got.Count + gifts.Count + ask.Count > 0 || stale && !away ? 0 : Watched ? Watching : away && (mine == null || mine.Ended) ? Seldom : Often;
                 if (Friends.Count == 0 || get("RoomTold") == "1") return null;
                 set("RoomTold", "1");
                 return "You share your server with " + Names(Friends) + ". You can now see each other's cat, subject and study time, but never what you typed as a goal. Look under Friends.";
             }
-            string card = Card(), timer = mine == null ? "" : mine.Text(false) + plan;
+            string card = Fitting(Card()), timer = mine == null ? "" : mine.Text(false) + plan;
             if (card != sentCard || timer != sentTimer) next = Math.Min(next, 1);
             if (Watched) next = Math.Min(next, Watching);
             if (next > 0) return null;
@@ -273,7 +306,7 @@ namespace TaskbarKitty
             if (mine != null && plan != null && plan.Id == mine.Id) letter.Append("rounds=").Append(plan).Append('\n');
             var asked = ask.Take(10).ToList();
             foreach (string l in asked) letter.Append(l).Append('\n');
-            var told = got.Take(50).ToList(); var given = gifts.Take(20).ToList();
+            var told = got.Take(50).ToList(); var given = gifts.Where(g => FindIn(g) < Finds).Take(20).ToList();
             foreach (string id in told) letter.Append("got=").Append(id).Append('\n');
             foreach (string g in given) letter.Append("give=").Append(g).Append('\n');
             var bytes = Encoding.ASCII.GetBytes(letter.ToString());
@@ -290,6 +323,13 @@ namespace TaskbarKitty
             return null;
         }
 
+        /// <summary>The card, bareheaded when the server doesn't know the hat.</summary>
+        string Fitting(string card)
+        {
+            int at = card.LastIndexOf(',') + 1;
+            return Records.Number(card.Substring(at), out long hat) && hat > hats ? card.Substring(0, at) + "0" : card;
+        }
+
         static string Names(List<Friend> all)
         {
             var n = all.Select(f => f.Name).ToList();
@@ -301,7 +341,7 @@ namespace TaskbarKitty
             var there = new HashSet<string>();
             var friends = new List<Friend>();
             var parties = new List<Party>(); bool newer = false; int goal = 0, reachedMinutes = 0;
-            Plan = null;
+            Plan = null; hats = HatsBefore; Finds = 0;
             foreach (string line in lines.Skip(1))
             {
                 int eq = line.IndexOf('=');
@@ -312,6 +352,8 @@ namespace TaskbarKitty
                     case "me": Me = value; break;
                     case "timer": Timer = TimerState.Read(value); break;
                     case "rounds": Plan = Rounds.Read(value); break;
+                    case "hats": if (Records.Number(value, out long last)) hats = (int)Math.Min(last, LastHat); break;
+                    case "finds": if (Records.Number(value, out long many)) Finds = (int)Math.Min(many, Collection.Finds.Length); break;
                     case "level": newer = value == Records.Level; break;
                     case "together": var party = Party.Read(value); if (party != null && parties.Count < 20) parties.Add(party); break;
                     case "goal":
@@ -324,7 +366,7 @@ namespace TaskbarKitty
                     case "gift":
                         var p = value.Split(',');
                         there.Add(p[0]);
-                        if (p.Length == 3 && p[1] != "" && !away && had.Add(p[0])) Gifts.Add(new Gift { Id = p[0], Login = p[1], From = new Friend { Login = p[1] }.Name, Nudge = p[2] == "1" });
+                        if (p.Length == 3 && p[1] != "" && !away && had.Add(p[0])) Gifts.Add(new Gift { Id = p[0], Login = p[1], From = new Friend { Login = p[1] }.Name, Nudge = p[2] == "1", Find = FindIn(value) });
                         break;
                 }
             }

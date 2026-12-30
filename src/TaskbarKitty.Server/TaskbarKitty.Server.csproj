@@ -10,6 +10,7 @@
     <!-- What a record is and which of two stays is the same on both sides. -->
     <Compile Include="../TaskbarKitty/Cat/Journal.cs;../TaskbarKitty/Cat/Sync.cs;../TaskbarKitty/Cat/Room.cs;../TaskbarKitty/Cat/Study.cs;../TaskbarKitty/Cat/Clocks.cs;../TaskbarKitty/Cat/Rounds.cs;../TaskbarKitty/Cat/Diary.cs;../TaskbarKitty/Cat/CatArt.cs;../TaskbarKitty/Cat/Canvas.cs;../TaskbarKitty/Cat/Sprites.cs;../TaskbarKitty/Cat/Toys.cs;../TaskbarKitty/Cat/Ledges.cs;../TaskbarKitty/Cat/Weather.cs;../TaskbarKitty/Cat/Picture.cs" LinkBase="Shared" />
     <EmbeddedResource Include="phone.html" LogicalName="phone.html" />
+    <EmbeddedResource Include="alert.js" LogicalName="alert.js" />
     <EmbeddedResource Include="phone.png" LogicalName="phone.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/tabby.png" LogicalName="tabby.png" />
     <EmbeddedResource Include="../TaskbarKitty/Cat/props.png" LogicalName="props.png" />

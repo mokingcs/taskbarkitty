@@ -141,7 +141,7 @@ namespace TaskbarKitty
         {
             born = Settings.Born;
             hiddenUntil = long.TryParse(Settings.Get("HiddenUntil"), out long t) && t > 0 && t < DateTime.MaxValue.Ticks ? new DateTime(t) : DateTime.MinValue;
-            hat = Settings.Number("Hat", 0, 8); hat2 = Settings.Number("SecondHat", hat, 8); size = Settings.Number("CatSize", 0, CatArt.Largest); if (size < CatArt.Smallest) size = CatArt.SizeWas(Settings.Number("Size", 1, 2));
+            hat = Settings.Number("Hat", 0, CatArt.LastChoice); hat2 = Settings.Number("SecondHat", hat, CatArt.LastChoice); size = Settings.Number("CatSize", 0, CatArt.Largest); if (size < CatArt.Smallest) size = CatArt.SizeWas(Settings.Number("Size", 1, 2));
             ReadLooks();
             box = Settings.On("Box");
             stay = Settings.On("StayOnTaskbar"); pounce = Settings.On("Pounce", true); sounds = Settings.On("Sounds"); breaks = Settings.On("BreakReminder"); autoUpdate = Settings.On("AutoUpdate", true);
@@ -265,7 +265,7 @@ namespace TaskbarKitty
                 bedX = Math.Max(d.Left + half, Math.Min(d.Right - half, bedX)); bedY = (int)d.Floor;
                 // While she lies in it, the bed is part of her own picture.
                 if (SentAway || FullscreenOn(d) || cats.Any(c => c.Brain.InBed)) bed.Hide();
-                else { Show(bed, art.Render(box ? Thing.Box : Thing.Bed, 0, Scale * d.Sharpness), Scale * d.Sharpness, bedX, bedY); if (!bedHeld) bed.CatchClicks(mouse); }
+                else { Show(bed, art.Render(box ? Thing.Box : Thing.Bed, box ? 0 : CatArt.Cushion, Scale * d.Sharpness), Scale * d.Sharpness, bedX, bedY); if (!bedHeld) bed.CatchClicks(mouse); }
             }
 
             Welcome(mouse);
@@ -569,7 +569,7 @@ namespace TaskbarKitty
             public string System { get { return "Mac"; } }
             public int Cat { get { return look; } set { look = value; Settings.Set("Cat", CatArt.Cats[value]); ReadLooks(); } }
             public int SecondLook { get { return look2; } set { look2 = value; Settings.Set("SecondLook", CatArt.Cats[value]); } }
-            public int Hat { get { return hat; } set { hat = value; Settings.Set("Hat", value.ToString()); hat2 = Settings.Number("SecondHat", hat, 8); } }
+            public int Hat { get { return hat; } set { hat = value; Settings.Set("Hat", value.ToString()); hat2 = Settings.Number("SecondHat", hat, CatArt.LastChoice); } }
             public int SecondHat { get { return hat2; } set { hat2 = value; Settings.Set("SecondHat", value.ToString()); } }
             public int Size
             {
@@ -592,6 +592,15 @@ namespace TaskbarKitty
             public bool DecimalComma { get { return Mac.DecimalComma; } }
             public Shortcut Keys { get { return keys; } }
             public string UseKeys(Shortcut wanted) { return KittyApp.UseKeys(wanted); }
+
+            public bool CopyPicture(byte[] png) { return Mac.CopyPicture(png); }
+            public void SavePicture(string name, byte[] png)
+            {
+                string where = Mac.AskWhere(name);
+                if (where == null) return;
+                try { File.WriteAllBytes(where, png); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say("I couldn't save that. " + e.Message); }
+            }
 
             public void Save(string name, string text)
             {

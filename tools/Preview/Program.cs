@@ -17,7 +17,7 @@ var art = new CatArt();
 void Check(bool ok, string what) { if (!ok) { Console.Error.WriteLine("FAIL: " + what); Environment.Exit(1); } Console.WriteLine("ok: " + what); }
 
 // --- art: her paws must reach the last pixel row, which sits on the taskbar's top edge
-var hats = new[] { Hat.None, Hat.Winter, Hat.Summer, Hat.Autumn, Hat.Witch, Hat.Party, Hat.Bow, Hat.Crown };
+var hats = new[] { Hat.None, Hat.Winter, Hat.Summer, Hat.Autumn, Hat.Witch, Hat.Party, Hat.Bow, Hat.Crown, Hat.Wreath, Hat.Cap };
 foreach (var hat in hats)
     foreach (var pose in new[] { Pose.Sit, Pose.Walk, Pose.Sleep, Pose.Groom, Pose.Happy })
         for (double t = 0; t < (pose == Pose.Sleep ? 50 : 5); t += pose == Pose.Sleep ? 0.5 : 0.05)
@@ -639,7 +639,7 @@ for (int kind = 1; kind < Ambience.Kinds.Length; kind++)
     {
         if (!url.EndsWith("/v1/room")) throw new IOException("no answer");
         Friend F(string login, string cat, string look, Hat hat, bool female, int minutes, string subject, int today, int week) => new() { Login = login, Cat = cat, Look = look, Hat = (int)hat, Female = female, Studying = minutes > 0, Started = DateTime.UtcNow.AddMinutes(-minutes), Subject = subject, Today = today, Week = week, MayTreat = true, MayNudge = true };
-        return Encoding.ASCII.GetBytes("kittyroom1\nme=matt\nlevel=2\ngoal=60,1985,\ntogether=abcdefgh1,sam," + DateTime.UtcNow.AddSeconds(95).Ticks + ",50,sam+noor\n" + string.Concat(new[] { F("sam", "Pip", "Ginger", Hat.Winter, true, 72, "Biology", 95, 610), F("noor", "Smokey", "Grey", Hat.None, false, 18, "French", 30, 480), F("alex", "Inky", "Black", Hat.Party, false, 0, "", 130, 390), F("kim", "", "Cream", Hat.Bow, true, 0, "", 0, 75) }.Select(f => "friend=" + f.Text() + "\n")));
+        return Encoding.ASCII.GetBytes("kittyroom1\nme=matt\nlevel=2\nfinds=24\ngoal=60,1985,\ntogether=abcdefgh1,sam," + DateTime.UtcNow.AddSeconds(95).Ticks + ",50,sam+noor\n" + string.Concat(new[] { F("sam", "Pip", "Ginger", Hat.Winter, true, 72, "Biology", 95, 610), F("noor", "Smokey", "Grey", Hat.None, false, 18, "French", 30, 480), F("alex", "Inky", "Black", Hat.Party, false, 0, "", 130, 390), F("kim", "", "Cream", Hat.Bow, true, 0, "", 0, 75) }.Select(f => "friend=" + f.Text() + "\n")));
     }
     var sample = Person(new Dictionary<string, string>(), null, Company);
     sample.Sync.Use("http://localhost#" + new string('k', 40));
@@ -657,6 +657,7 @@ for (int kind = 1; kind < Ambience.Kinds.Length; kind++)
     sample.StartFocus(0, "Past exam 2024", DateTime.UtcNow.AddMinutes(-42), "Maths");
     for (int i = 0; i < 200 && !sample.Room.Open; i++) { sample.Room.Tick(1, DateTime.Now, null, false); System.Threading.Thread.Sleep(5); }
     Check(sample.Room.Friends.Count == 4, "has company in the sample");
+    sample.Shop.Buy(Shop.Items[1]); sample.Shop.Buy(Shop.Items[5]); sample.Shop.Buy(Shop.Items[9]); sample.Shop.Use(Shop.Items[5]);
     sample.Welcomed(); sample.Care.On = true;
     for (int i = 0; i < 46; i++) sample.Did(i % 3 == 0 ? Deed.Ate : i % 3 == 1 ? Deed.Petted : Deed.Played);
     foreach (var (who, gave, got, with) in new[] { ("sam", 9, 7, 5), ("noor", 4, 6, 1), ("alex", 2, 1, 0) })
@@ -668,8 +669,95 @@ for (int kind = 1; kind < Ambience.Kinds.Length; kind++)
 
 var luck = new Collection(new Journal(null, "x"), new Random(3));
 for (int i = 0; i < 1000; i++) luck.Find(local, false);
-Check(luck.Counts.Take(6).Min() > 70 && luck.Counts.Skip(10).Max() < 60 && luck.Counts.Min() > 10, "some finds are rarer than others, and all can be found");
-Check(Enumerable.Range(0, 12).All(i => art.Render(Thing.Gift, i, S).Skip((H - S) * W).Any(p => p >> 24 > 100)), "every find lies on the taskbar");
+Check(luck.Counts.Take(6).Min() > 55 && luck.Counts.Skip(10).Take(2).Max() < 50 && luck.Counts.Take(15).Min() > 10, "some finds are rarer than others, and all can be found");
+Check(luck.Counts.Skip(12).Take(3).Min() > 50 && luck.Counts.Skip(15).Sum() == 0, "in winter only those of winter");
+Check(Enumerable.Range(1, 12).Select(m => Season.Of(new DateTime(2026, m, 1))).SequenceEqual(new[] { 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0 }) && Collection.Finds.Length == Collection.AllYear + 4 * Collection.EachSeason, "every season has its own");
+{
+    var j = new Journal(null, "x"); var box1 = new Collection(j, new Random(1)); var winter = new DateTime(2026, 1, 10);
+    void Got(int what, int times) { for (int i = 0; i < times; i++) j.Set("g/" + Journal.NewId(), "2026-01-10," + what); }
+    Got(0, 3); Check(box1.Spares == 2 && box1.Swap(winter) == null && box1.Counts[0] == 3, "two spare ones are too few");
+    Got(1, 2); int? became = box1.Swap(winter);
+    Check(became is >= 2 and < 15 && box1.Counts[0] == 1 && box1.Counts[1] == 1 && box1.Counts[became!.Value] == 1 && box1.Spares == 0, "three of them become something new, and one of each stays");
+    for (int i = 0; i < 15; i++) if (box1.Counts[i] == 0) Got(i, 1);
+    Got(4, 3); var purse = new Study(_ => "", (_, _) => { }, j); int fish0 = purse.Fish;
+    Check(box1.Missing(winter).Count == 0 && box1.Swap(winter) == -1 && purse.Fish == fish0 + 1, "or a golden fish, when nothing is missing");
+    Check(box1.Missing(winter.AddMonths(3)).SequenceEqual(new[] { 15, 16, 17 }) && box1.Find(winter.AddMonths(3), true) == 15, "until the next season, and a week that goes as planned brings one of those");
+    var j2 = new Journal(null, "y"); foreach (var r in j.Kind("g").Concat(j.Kind("c"))) j2.Set(r.Key, r.Value);
+    j.Add("swap4", 5); j2.Add("swap4", 5); foreach (var r in j2.Kind("c").ToList()) j.Set(r.Key, r.Value);
+    Check(box1.Counts[4] == 1, "two PCs that swap the same ones never take the last");
+}
+
+// a server from before the shop refuses a letter with a hat it doesn't know
+{
+    var letters = new List<string>(); string knows = "";
+    var visit = Person(new Dictionary<string, string>(), null, (url, _, letter) => { if (!url.EndsWith("/v1/room")) throw new IOException("no answer"); letters.Add(Encoding.ASCII.GetString(letter)); return Encoding.ASCII.GetBytes("kittyroom1\nme=matt\nlevel=2\n" + knows); });
+    visit.Sync.Use("http://localhost#" + new string('k', 40)); visit.Room.Card = () => Room.CardOf("Pip", false, "Ginger", (int)Hat.Cap);
+    void Talk() { int n = letters.Count; for (int i = 0; i < 400 && letters.Count < n + 2; i++) { visit.Room.Tick(5, DateTime.Now, null, false); System.Threading.Thread.Sleep(3); } }
+    Talk(); Check(letters.Count > 1 && letters.All(l => l.Contains("card=Pip,0,Ginger,0\n")), "an older server hears of no new hat");
+    knows = "hats=9\n"; Talk(); Talk(); Check(letters.Last().Contains("card=Pip,0,Ginger,9\n"), "a newer one does");
+}
+
+// no leaderboard, for who doesn't like to be compared
+{
+    var saved1 = new Dictionary<string, string>(); var c = Person(saved1, null); var p = new Panel(c, new Home());
+    Check(c.Room.Leaderboard, "there is a leaderboard"); p.Got("switch\nLeaderboard\n0", DateTime.UtcNow);
+    Check(!c.Room.Leaderboard && !Person(saved1, null).Room.Leaderboard && c.Shown, "which can be hidden, also after a restart, and your friends see what they saw");
+    p.Got("switch\nLeaderboard\n1", DateTime.UtcNow); Check(Person(saved1, null).Room.Leaderboard, "and shown again");
+}
+
+// a postcard
+{
+    var c = Person(new Dictionary<string, string>(), null); var home = new Home(); var p = new Panel(c, home); var utc1 = DateTime.UtcNow; string png = Picture.Url(art.Render(Pose.Sit, 1, false, Hat.None, 6), 6).Split(',')[1];
+    p.Got("postcard\nsave\n" + png, utc1); Check(home.Saved.StartsWith("Study postcard.png\n") && home.Copied == null, "saves a postcard");
+    p.Got("postcard\ncopy\n" + png, utc1); Check(home.Copied is { Length: > 1000 }, "or copies it"); home.Copied = null; home.Locked = true;
+    foreach (string bad in new[] { "copy\n" + png, "copy\n", "copy\n***", "copy\naGVsbG8gdGhlcmUgeW91", "burn\n" + png, "copy" }) p.Got("postcard\n" + bad, utc1);
+    Check(home.Copied == null, "but nothing that isn't a picture");
+}
+
+// what the fish are for
+{
+    var m = new Dictionary<string, string>(); var c = Person(m, null); var home = new Home(); var p = new Panel(c, home); var noon1 = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Local);
+    int Ware(string id) => Array.FindIndex(Shop.Items, i => i.Id == id);
+    Check(Shop.Items.Select(i => i.Id).Distinct().Count() == Shop.Items.Length && Shop.Items.All(i => Records.Valid("c/abcdefgh/own" + i.Id, "1")), "everything in the shop has a name of its own");
+    p.Got("buy\n" + Ware("blueYarn"), noon1); p.Got("use\n" + Ware("blueYarn"), noon1); p.Got("buy\n99", noon1); p.Got("buy\n-1", noon1); p.Got("hat\n9", noon1);
+    Check(CatArt.Yarn == 0 && !c.Shop.Has(Shop.Items[Ware("blueYarn")]) && home.Hat == 0, "nothing is sold without fish");
+    c.Study.Log(170, "", noon1.ToUniversalTime(), noon1.Date, "Maths"); c.Study.Log(170, "", noon1.AddHours(3).ToUniversalTime(), noon1.Date, "Maths"); c.Study.Log(170, "", noon1.AddHours(6).ToUniversalTime(), noon1.Date, "Maths"); c.Study.Log(170, "", noon1.AddHours(9).ToUniversalTime(), noon1.Date, "Maths"); Check(c.Study.Fish == 27, "saves up");
+    p.Got("buy\n" + Ware("blueYarn"), noon1); p.Got("buy\n" + Ware("blueYarn"), noon1);
+    Check(c.Study.Fish == 22 && CatArt.Yarn == 1 && c.Shop.Uses(Shop.Items[Ware("blueYarn")]), "buys once, and uses it at once");
+    p.Got("buy\n" + Ware("wreath"), noon1); Check(c.Study.Fish == 2 && home.Hat == 1 + (int)Hat.Wreath && c.Hats[9] != null && c.Hats[10] == null, "a hat is put on");
+    p.Got("buy\n" + Ware("goldCushion"), noon1); Check(c.Study.Fish == 2 && CatArt.Cushion == 0, "never for more than there is");
+    var again1 = new Companion(n => m.TryGetValue(n, out var v) ? v : "", (n, v) => m[n] = v, _ => throw new IOException(), (_, _, _) => throw new IOException(), null); CatArt.Yarn = 0; again1.Shop.Lay();
+    Check(CatArt.Yarn == 1, "is still in use after a restart"); p.Got("use\n0", noon1); Check(CatArt.Yarn == 0, "and the old one stays");
+    var plainBed = art.Render(Thing.Bed, 0, S); var colours = Enumerable.Range(0, 5).Select(i => art.Render(Thing.Bed, i, S)).ToArray();
+    Check(Enumerable.Range(1, 4).All(i => colours[i].Zip(plainBed, (a, b) => a != b).Count(x => x) is var n && n > 100 && n < plainBed.Count(q => q >> 24 > 0) * .7) , "another cushion changes the cloth and leaves the basket");
+    Check(Enumerable.Range(0, 4).Select(i => art.Render(Thing.Yarn, i * CatArt.Around, S)).Select(q => string.Join(",", q)).Distinct().Count() == 4, "yarn comes in four colours");
+}
+
+// finishing something, and hours to be proud of
+{
+    var c = Person(new Dictionary<string, string>(), null); var at = new DateTime(2026, 12, 28, 9, 0, 0, DateTimeKind.Local); var cat = Fresh(); var heardHer = new List<string>(); var poses1 = new HashSet<Pose>(); double far = 0, from1 = cat.X;
+    void Go(double seconds) { for (int i = 0; i < seconds * 30; i++) { at = at.AddSeconds(1 / 30.0); var s = c.Tick(1 / 30.0, at, 0, 99, false, cat, null); if (s != null) heardHer.Add(s); cat.Update(1 / 30.0, flat, 2); poses1.Add(cat.Pose); far = Math.Max(far, Math.Abs(cat.X - from1)); } }
+    c.StartFocus(0, "Chapter 3", at.ToUniversalTime(), "Maths"); at = at.AddMinutes(30); c.StopFocus(at.ToUniversalTime()); c.Present = null; int fish1 = c.Study.Fish; heardHer.Clear(); Go(1); heardHer.Clear(); from1 = cat.X; poses1.Clear();
+    c.Answer(0, at.ToUniversalTime()); Go(20);
+    Check(c.Study.Fish == fish1 + 1 && heardHer.Single().Contains("You finished \"Chapter 3\"") && c.Last.Reply.Contains("another golden fish"), "finishing what you wanted to earns a fish, and she says so");
+    Check(poses1.Contains(Pose.Walk) && poses1.Contains(Pose.Happy) && far > 40, "and she runs around for it");
+    var calmOne = Fresh(); calmOne.Calm = true; calmOne.Update(.1, flat, 2); double stood1 = calmOne.X; Check(calmOne.Celebrate() && calmOne.Pose == Pose.Happy && calmOne.X == stood1, "a calm cat stays where it is");
+    foreach (int reply1 in new[] { 1, 2 }) { c.StartFocus(0, "x", at.ToUniversalTime()); at = at.AddMinutes(20); c.StopFocus(at.ToUniversalTime()); int fish2 = c.Study.Fish; c.Answer(reply1, at.ToUniversalTime()); Check(c.Study.Fish == fish2 && c.Last.Reply != null, "without it there is a kind word"); }
+    c.StartFocus(0, "short", at.ToUniversalTime()); at = at.AddMinutes(5); c.StopFocus(at.ToUniversalTime()); int fish3 = c.Study.Fish; c.Answer(0, at.ToUniversalTime()); Check(c.Study.Fish == fish3 && c.Last.Reply.EndsWith("Well done."), "a few minutes earn none");
+    c.Study.AddTodo("Maths", "Read"); string todo = c.Study.Todos[0].Id; poses1.Clear(); for (int i = 0; i < 300 && cat.Pose != Pose.Sit; i++) Go(.1); poses1.Clear(); c.Finish(todo); Go(15); Check(c.Study.Todos.Count == 0 && poses1.Contains(Pose.Happy) && c.Study.Fish == fish3, "ticking something off makes her happy too");
+}
+{
+    Check(Study.Milestones(599) == 0 && Study.Milestones(600) == 1 && Study.Milestones(6000) == 4 && Study.Milestones(9000) == 5 && Enumerable.Range(1, 12).All(n => Study.Milestones(Study.Milestone(n) * 60) == n && Study.Milestones(Study.Milestone(n) * 60 - 1) == n - 1), "hours to be proud of never run out");
+    var c = Person(new Dictionary<string, string>(), null); var at = new DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Local);
+    for (int i = 0; i < 3; i++) c.Study.Log(170, "", at.AddHours(i * 4).ToUniversalTime(), at.Date, "Maths"); int fish1 = c.Study.Fish;
+    at = at.AddDays(2); c.StartFocus(0, "", at.ToUniversalTime(), "Maths"); c.StopFocus(at.AddMinutes(100).ToUniversalTime());
+    Check(c.Study.Fish == fish1 + 4 + Study.Proud && c.Last.Proud.StartsWith("10 hours of studying"), "ten hours bring more fish");
+    c.Study.Remove(c.Last.Id, true); Check(c.Study.Fish == fish1 + 4 + Study.Proud, "which stay, whatever you change");
+    var j = new Journal(null, "z"); var close = new Diary(_ => "", (_, _) => { }, j); var stay = new Study(_ => "", (_, _) => { }, j); var toldMe = new List<string>(); int d1 = 0;
+    for (; j.Total("points") < 2300; d1++) for (int i = 0; i < 20; i++) { var line1 = close.Note(Deed.Played, new DateTime(2026, 1, 1).AddDays(d1)); if (line1 != null) toldMe.Add(line1); }
+    Check(close.Bond == 6 && stay.Fish == 30 && toldMe.Count(line1 => line1.Contains("10 golden fish")) == 3 && close.Step is [2250, 3000], "there is always something more after best friends");
+}
+Check(Enumerable.Range(0, Collection.Finds.Length).All(i => art.Render(Thing.Gift, i, S).Skip((H - S) * W).Any(p => p >> 24 > 100)), "every find lies on the taskbar");
 Check(Collection.Line(8, 2) == "Old key \u00d7 2" && Collection.Line(3, 1) == "Acorn" && Collection.Line(3, 0) == "???", "a find you don't have stays a secret");
 
 var glutton = Fresh(); Deed? dish = null; glutton.Did = d => dish = d;
@@ -807,6 +895,56 @@ Directory.Delete(folder, true);
     Check(top.X == perchX + 60, "and rides along with it");
 }
 
+// --- an alert on a phone when the time is up
+{
+    string house = Directory.CreateTempSubdirectory("kitty").FullName;
+    var people = new People(house); people.Add("sam"); people.Add("alex");
+    using var bells = new Bells(house); var rooms = new Rooms(house, people, bells);
+    const string Home = "https://web.push.apple.com/abc,=d", Second = "https://fcm.googleapis.com/fcm/send/x";
+    var t0 = new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc); var at = t0;
+    void Dial(string who, params string[] words) => rooms.Phone(who, words, 60, at);
+    int Go(double minutes) { int before = bells.Rung.Count; for (int i = 0; i < minutes * 60; i++) { at = at.AddSeconds(1); rooms.Ring(at); } return bells.Rung.Count - before; }
+    Dial("sam", "alert", Home); Dial("sam", "start", "25", "Maths");
+    Check(Go(24.9) == 0 && Go(.2) == 1 && bells.Rung[^1] == Home, "rings your phone when the time is up"); Check(Go(10) == 0, "once");
+    Dial("sam", "alert", Home); Dial("sam", "alert", Second); Dial("sam", "start", "5", ""); rooms = new Rooms(house, people, bells);
+    Check(Go(6) == 2, "each of your phones once, also when the server restarts");
+    Dial("sam", "start", "5", ""); Go(2); Dial("sam", "stop"); Check(Go(6) == 0, "not when you stopped before");
+    Dial("sam", "start", "0", ""); Check(Go(200) == 0, "nor for a stopwatch");
+    Dial("sam", "start", "5", ""); at = at.AddMinutes(30); Check(Go(5) == 0, "nor long after, when the server was off");
+    Dial("alex", "start", "5", ""); Check(Go(6) == 0, "and nobody who did not ask");
+    void Pc(string id, bool ended, DateTime start) => rooms.Answer("sam", Encoding.ASCII.GetBytes("kittyroom1 2026-12-29\ntimer=" + new TimerState { Turn = 99 + id[^1], Id = id, Started = start, Seen = at, Length = 5, Ended = ended }), at);
+    var began = at; Pc("desktop1", false, began); Go(4); Pc("desktop1", false, began); Check(Go(2) == 2, "also for a countdown on a PC");
+    began = at; Pc("desktop2", false, began); Go(3); Pc("desktop2", true, began); Check(Go(4) == 0, "that was not stopped there");
+    bells.Gone.Add(Second); Dial("sam", "start", "5", ""); Go(6); bells.Rung.Clear(); Dial("sam", "start", "5", ""); Go(6);
+    Check(bells.Rung.Count == 1 && bells.Rung[0] == Home, "forgets a phone that is gone");
+    Dial("sam", "quiet", Home); Dial("sam", "start", "5", ""); Check(Go(6) == 0, "stops when you switch it off");
+    Dial("sam", "alert", Home); people.Add("sam"); Dial("sam", "start", "5", ""); Check(Go(6) == 0, "and when your link is replaced");
+    foreach (string bad in new[] { "http://web.push.apple.com/x", "https://192.168.1.1/", "https://push.apple.com.example.com/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x", "file:///etc/passwd", "", "https://fcm.googleapis.com/" + new string('x', 1000) })
+        try { Dial("sam", "alert", bad); Check(false, "took a bad address: " + bad); } catch (FormatException) { }
+    Check(new Alerts(house, null).PublicKey == bells.PublicKey, "keeps its own key");
+
+    // the letter itself, as a push service gets it
+    var door = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); door.Start();
+    string url = $"http://127.0.0.1:{((System.Net.IPEndPoint)door.LocalEndpoint).Port}";
+    (bool Lives, string Letter) Knock(string reply)
+    {
+        using var real = new Alerts(house, url + "/"); var ring = real.Ring(url + "/phone");
+        using var guest = door.AcceptTcpClient(); using var stream = guest.GetStream(); var text = new StringBuilder(); var part = new byte[4096];
+        while (!text.ToString().Contains("\r\n\r\n")) { int n = stream.Read(part); if (n == 0) break; text.Append(Encoding.ASCII.GetString(part, 0, n)); }
+        stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 {reply}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); return (ring.Result, text.ToString());
+    }
+    static byte[] Bytes(string s) => Convert.FromBase64String(s.Replace('-', '+').Replace('_', '/').PadRight((s.Length + 3) / 4 * 4, '='));
+    var (lives, letter) = Knock("201 Created");
+    var m = System.Text.RegularExpressions.Regex.Match(letter, @"Authorization: vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)");
+    var q = Bytes(m.Groups[4].Value);
+    using var lock1 = System.Security.Cryptography.ECDsa.Create(new System.Security.Cryptography.ECParameters { Curve = System.Security.Cryptography.ECCurve.NamedCurves.nistP256, Q = new() { X = q[1..33], Y = q[33..] } });
+    string claims = Encoding.UTF8.GetString(Bytes(m.Groups[2].Value));
+    Check(lives && q.Length == 65 && q[0] == 4 && lock1.VerifyData(Encoding.ASCII.GetBytes(m.Groups[1].Value + "." + m.Groups[2].Value), Bytes(m.Groups[3].Value), System.Security.Cryptography.HashAlgorithmName.SHA256), "signs the alert, so that only this server can ring");
+    Check(letter.StartsWith("POST /phone ") && letter.Contains("TTL: 600") && letter.Contains("Content-Length: 0") && claims.Contains($"\"aud\":\"{url}\"") && !letter.Contains("sam") && !claims.Contains("sam"), "and says nothing about you in it");
+    Check(!Knock("410 Gone").Lives && Knock("500 Oops").Lives, "knows a phone that is gone from a service that is down");
+    door.Stop(); Directory.Delete(house, true);
+}
+
 // --- one timer on all your PCs, and other people
 {
     string house = Directory.CreateTempSubdirectory("kitty").FullName;
@@ -923,6 +1061,34 @@ Directory.Delete(folder, true);
     Check(heard[a].Count(s => s.Contains("wonders")) == 0, "once an hour at most");
     Live(31, a, friend); Check(friend.Room.Friends[0].MayNudge && friend.Room.Friends[0].MayTreat, "after that you can again");
     Check(heard[friend].Count(s => s.Contains("You share your server with Sam.")) == 1, "says once that you see each other");
+
+    // a find for a friend
+    {
+        void Has(Companion who, int find, int times) { for (int i = 0; i < times; i++) who.Journal.Set("g/" + Journal.NewId(), "2026-12-01," + find); }
+        int N(Companion who, int find) => who.Collection.Counts[find];
+        Has(friend, 3, 3); Has(friend, 20, 1); Live(6, a, b, friend); int acorns = N(a, 3); heard[a].Clear(); heard[friend].Clear(); a.Present = null;
+        Check(friend.Room.Finds == Collection.Finds.Length && friend.GiveFind("nobody", 3) == null && friend.GiveFind("sam", 99) == null && friend.GiveFind("sam", 20).Contains("only one") && friend.GiveFind("sam", 5).Contains("only one"), "the last of something is never given away");
+        Check(friend.GiveFind("sam", 3) == "Sam gets an acorn in the next break." && N(friend, 3) == 3, "gives an acorn, and keeps it until it is there");
+        Live(1, friend); Check(N(friend, 3) == 2 && !friend.Room.Friends[0].MayTreat && friend.GiveFind("sam", 3).Contains("few minutes"), "then it is gone, and one gift at a time");
+        Live(1, a); Check(heard[a].Any(s => s.Contains("Alex sent you an acorn!")) && a.Present == (Toss.Gift, 3) && N(a, 3) == acorns + 1, "your friend's cat brings it");
+        a.Present = null; b.Present = null; heard[b].Clear(); Live(12, a, b, friend);
+        Check(N(a, 3) == acorns + 1 && N(b, 3) == acorns + 1 && N(friend, 3) == 2 && !heard[b].Any(s => s.Contains("acorn")), "once, on all your PCs");
+        // the answer gets lost on the way
+        string gone1 = "abcdef0123456789"; byte[] Gives(string id, string what) => rooms.Answer("alex", Encoding.ASCII.GetBytes("kittyroom1 2026-12-29\ngive=" + id + ",sam," + what + "\n"), Utc());
+        Check(Encoding.ASCII.GetString(Gives(gone1, "5")).Contains("\ngave=" + gone1) && Encoding.ASCII.GetString(Gives(gone1, "5")).Contains("\ngave=" + gone1), "asked twice, it says so twice");
+        Check(people.StoreOf("sam").Get("g/" + gone1) == "2026-12-29,3" && people.StoreOf("alex").Get("c/" + gone1 + "/swap3") == "1", "and has given it once");
+        Check(!Encoding.ASCII.GetString(Gives("abcdef0123456780", "5")).Contains("gave="), "too soon after the last one it is not taken");
+        rooms = new Rooms(house, people); Live(12, a, b, friend); Check(N(a, 3) == acorns + 2 && N(friend, 3) == 1, "also when the server restarts");
+        // refused: another PC of yours was first
+        Has(friend, 7, 2); Live(1, friend); heard[friend].Clear(); Check(friend.GiveFind("sam", 7) != null, "wants to give a marble");
+        Gives("abcdef0123456781", "0"); Live(1, friend);
+        Check(N(friend, 7) >= 2 && heard[friend].Any(s => s.Contains("Sam can't get a marble right now, so it stays here.")), "what can't be given stays");
+        // the server is suddenly an older one, which refuses what it doesn't know
+        Live(11, a, friend); int marbles = N(friend, 7); friend.GiveFind("sam", 7); unplugged.Add("alex"); Live(2, friend); Check(N(friend, 7) == marbles, "without an answer it is still here"); unplugged.Clear(); Live(12, a, b, friend);
+        Check(N(friend, 7) == marbles - 1, "and arrives once the server is back");
+        try { Gives("abcdef0123456782", "26"); Check(false, "the room took a find there isn't"); } catch (FormatException) { }
+        a.Present = b.Present = null; Live(12, a, b, friend); a.Present = b.Present = null;
+    }
 
     foreach (string rude in new[] { "", "kittyroom1", "kittyroom1 x", "kittyroom1 2026-12-29\ncard=1", "kittyroom1 2026-12-29\ncard=a,0,b,99", "kittyroom1 2026-12-29\ntimer=1,2,3", "kittyroom1 2026-12-29\ngive=../x,sam,0", "kittyroom1 2026-12-29\ncard=" + new string('a', 70000) })
         try { rooms.Answer("alex", Encoding.ASCII.GetBytes(rude), Utc()); Check(false, "the room took " + rude); } catch (FormatException) { }
@@ -1118,7 +1284,7 @@ kept.Clear();
 var mind = new Companion(Get, Set, _ => throw new IOException(), null, null);
 var her = Fresh(); her.Did = mind.Did;
 mind.Reminders.Add("tea", DateTime.UtcNow.AddMinutes(-1));
-Check(mind.Tick(.03, DateTime.Now, 0, 0, false, her, null) == "tea" && her.Pose == Pose.Meow && mind.Hats.Length == 7, "meows with a reminder");
+Check(mind.Tick(.03, DateTime.Now, 0, 0, false, her, null) == "tea" && her.Pose == Pose.Meow && mind.Hats.Count(h => h != null) == 7, "meows with a reminder");
 Run(her, 10, flat); her.Pet();
 Check(mind.Diary.Lines(DateTime.Now, DateTime.Now)[0].StartsWith("Today: 1 pet"), "writes a pet in the diary");
 kept["Friendship"] = "70"; mind = new Companion(Get, Set, _ => throw new IOException(), null, null);
@@ -1127,7 +1293,7 @@ var morning = DateTime.Today.AddHours(9);
 mind.Tick(.03, morning, 0, 0, false, her, null);
 bool hello = her.Pose == Pose.Meow; Run(her, 5, flat); while (her.Pose != Pose.Sit) Run(her, .1, flat);
 mind.Tick(.03, morning.AddHours(1), 0, 0, false, her, null);
-Check(hello && her.Pose == Pose.Sit && mind.Hats.Length == 8, "greets a friend once each morning");
+Check(hello && her.Pose == Pose.Sit && mind.Hats.Count(h => h != null) == 8, "greets a friend once each morning");
 
 var payload = Encoding.ASCII.GetBytes("abc");
 Release Offer(string tag, string url, string digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") =>
@@ -1415,6 +1581,17 @@ sealed class Home : IHome
     public void Play(string game) => Played += game + " ";
     public bool DecimalComma => true;
     public void Save(string name, string text) => Saved = name + "\n" + text;
+    public byte[]? Copied; public bool Locked;
+    public void SavePicture(string name, byte[] png) => Saved = name + "\n" + png.Length;
+    public bool CopyPicture(byte[] png) { if (!Locked) Copied = png; return !Locked; }
     public Shortcut? Keys { get; private set; }
     public string? UseKeys(Shortcut? keys) { if (keys?.Key == 'X') return "taken"; Keys = keys; return null; }
+}
+
+/// <summary>Only writes down what would ring.</summary>
+sealed class Bells : Alerts
+{
+    public readonly List<string> Rung = new(); public readonly HashSet<string> Gone = new();
+    public Bells(string folder) : base(folder, null) { }
+    public override System.Threading.Tasks.Task<bool> Ring(string address) { Rung.Add(address); return System.Threading.Tasks.Task.FromResult(!Gone.Contains(address)); }
 }

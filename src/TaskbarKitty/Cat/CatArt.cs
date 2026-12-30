@@ -6,12 +6,16 @@ namespace TaskbarKitty
     public enum Pose { Sit, Walk, Sleep, Groom, Happy, Held, Fall, Parachute, Leap, Dive, Crouch, Climb, Stalk, Stretch, Meow, Eat, Nest, Yawn, Pant, Type, Boxed, BoxNap }
 
     /// <summary>The things around her that have a window of their own.</summary>
-    public enum Thing { Yarn, Treat, Laser, Bed, Mouse, Box, Fish, Gift, Crown }
+    public enum Thing { Yarn, Treat, Laser, Bed, Mouse, Box, Fish, Gift, Crown, Hat }
 
-    public enum Hat { None, Winter, Summer, Autumn, Witch, Party, Bow, Crown }
+    public enum Hat { None, Winter, Summer, Autumn, Witch, Party, Bow, Crown, Wreath, Cap }
 
     public static class Season
     {
+        public static readonly string[] Names = { "Winter", "Spring", "Summer", "Autumn" };
+        /// <summary>Which of the <see cref="Names"/> it is.</summary>
+        public static int Of(DateTime day) { return day.Month % 12 / 3; }
+
         /// <summary>The hat for the time of year. Spring is bareheaded.</summary>
         /// <param name="born">The day she moved in. She celebrates it every year after that.</param>
         public static Hat HatFor(DateTime day, DateTime born)
@@ -20,7 +24,7 @@ namespace TaskbarKitty
             if (m == born.Month && day.Day == born.Day && day.Year > born.Year) return Hat.Party;
             if (m == 12 && day.Day == 31 || m == 1 && day.Day == 1) return Hat.Party;
             if (m == 10 && day.Day >= 25) return Hat.Witch;
-            return m == 12 || m <= 2 ? Hat.Winter : m <= 5 ? Hat.None : m <= 8 ? Hat.Summer : Hat.Autumn;
+            return new[] { Hat.Winter, Hat.None, Hat.Summer, Hat.Autumn }[Of(day)];
         }
     }
 
@@ -156,7 +160,7 @@ namespace TaskbarKitty
             {
                 case Pose.Walk: DrawWalk(t, hat); break;
                 case Pose.Sleep: DrawSleep(t, hat, 0); break;
-                case Pose.Nest: DrawBed(false); DrawSleep(t, hat, 4.6); DrawBed(true); break;
+                case Pose.Nest: DrawBed(false, Cushion); DrawSleep(t, hat, 4.6); DrawBed(true, Cushion); break;
                 case Pose.Groom: DrawGroom(t, hat); break;
                 case Pose.Happy: DrawHappy(t, hat); break;
                 case Pose.Held: DrawSitting(t, hat, Math.Sin(t * Math.PI * 1.6) * 5); break;
@@ -312,11 +316,11 @@ namespace TaskbarKitty
             Action<double, double, double> rope = (from, dx, down) => c.Line(x + from * 23 * open, brim - 1,
                 x + dx * Math.Cos(a) - (down - brim) * Math.Sin(a), brim + dx * Math.Sin(a) + (down - brim) * Math.Cos(a), .2, 0xFF4A4348, .95);
             rope(-.4, -12, bottom - 9); rope(.4, 12, bottom - 9);
-            hang(Sprites.BedBack, 2.8, size);
+            hang(Sprites.BedBacks[Cushion], 2.8, size);
             var cat = Sprites.Loaf;
             hang(cat, 3.7, .88);
             Wear(hat, cat, cat.W / 2.0, cat.H - (bottom - 3.7 - brim) * Part.Density / .88, x, brim, swing, 97, 45, 0, .88);
-            hang(Sprites.BedFront, 0, size);
+            hang(Sprites.BedFronts[Cushion], 0, size);
             rope(-.95, -18, bottom - 6.6); rope(.95, 18, bottom - 6.6);
             DrawCanopy(x, brim, open);
         }
@@ -326,20 +330,29 @@ namespace TaskbarKitty
 
         // ---- her things ----
 
+        static int yarn, cushion;
+        /// <summary>The colour of her yarn: red, blue, green, or all of them.</summary>
+        public static int Yarn { get { return yarn; } set { if (value != yarn) { yarn = value; drawn.Clear(); } } }
+        /// <summary>The colour of the cushion in her bed: red, blue, green, purple or golden.</summary>
+        public static int Cushion { get { return cushion; } set { if (value != cushion) { cushion = value; drawn.Clear(); } } }
+        /// <summary>The last one to choose from: by season, and then every <see cref="Hat"/>.</summary>
+        public const int LastChoice = (int)Hat.Cap + 1;
+        /// <summary>For how far yarn has rolled: this many steps are once around. More than that is the next colour.</summary>
+        public const int Around = 24;
+
         /// <summary>Where the middle of the laser dot is, in units below the top of her head room.</summary>
         public const int LaserY = CatH - 6;
 
         /// <summary>A picture of one of her things, as large as one of her, with the thing in the middle of the bottom edge.</summary>
-        /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten, or 1 for a mouse that heads left, or which find it is.</param>
+        /// <param name="step">How far the yarn has rolled, or how often the treat has been bitten, or 1 for a mouse that heads left, or which find, cushion or hat it is.</param>
         public uint[] Render(Thing what, int step, double scale)
         {
-            if (what == Thing.Yarn) step = (step % 24 + 24) % 24;
             var key = ((Pose)(-1 - (int)what), step, false, Hat.None, scale, 0, Dress.None);
             if (drawn.TryGetValue(key, out var px)) return px;
             if (c == null || c.K != scale) c = new Canvas(scale); else c.Clear();
             const double x = W / 2.0;
-            if (what == Thing.Yarn) DrawYarn(x, step * Math.PI / 12);
-            else if (what == Thing.Bed) { DrawBed(false); DrawBed(true); }
+            if (what == Thing.Yarn) DrawYarn(x, step % Around * Math.PI / 12, step / Around);
+            else if (what == Thing.Bed) { DrawBed(false, step); DrawBed(true, step); }
             else if (what == Thing.Box) { DrawBox(false); DrawBox(true); }
             else if (what == Thing.Mouse) { c.Sprite(Sprites.Mouse, 48, 49, x, Ground, 0, 1.1); if (step == 1) c.Mirror(); }
             else if (what == Thing.Laser)
@@ -348,6 +361,7 @@ namespace TaskbarKitty
                 c.Line(x, LaserY, x, LaserY, .7, 0xFFFFD8D8);
             }
             else if (what == Thing.Crown) c.Sprite(Sprites.Crown, 50, 70, x, Ground, 0, 1);
+            else if (what == Thing.Hat) { var p = (Hat)step == Hat.Cap ? Sprites.Cap : Sprites.Wreath; c.Sprite(p, p.W / 2.0, p.H, x, Ground); }
             else if (what == Thing.Gift) { var p = Sprites.Finds[step]; c.Sprite(p, p.W / 2.0, p.H - 2, x, Ground, 0, .95); }
             else c.Sprite(what == Thing.Fish ? Sprites.GoldenFish : Sprites.Biscuit, 32 + step * 6, 38, x, Ground, 0, .8 * (1 - step * .22));
             px = c.ToPixels();
@@ -361,14 +375,14 @@ namespace TaskbarKitty
         {
             if (toy.Find >= 0) return Render(Thing.Gift, toy.Find, scale);
             if (toy.Food) return Render(toy.Golden ? Thing.Fish : Thing.Treat, toy.Bites, scale);
-            return toy.Runs ? Render(Thing.Mouse, toy.FaceLeft ? 1 : 0, scale) : Render(Thing.Yarn, (int)(toy.X / pixels / 1.5), scale);
+            return toy.Runs ? Render(Thing.Mouse, toy.FaceLeft ? 1 : 0, scale) : Render(Thing.Yarn, ((int)(toy.X / pixels / 1.5) % Around + Around) % Around + Yarn * Around, scale);
         }
 
         /// <summary>The bed in two halves, so that she can lie between them.</summary>
-        void DrawBed(bool front)
+        void DrawBed(bool front, int cushion)
         {
-            if (front) c.Sprite(Sprites.BedFront, 196, 76, W / 2.0, Ground);
-            else c.Sprite(Sprites.BedBack, 196, 84, W / 2.0, Ground - 3.5);
+            if (front) c.Sprite(Sprites.BedFronts[cushion], 196, 76, W / 2.0, Ground);
+            else c.Sprite(Sprites.BedBacks[cushion], 196, 84, W / 2.0, Ground - 3.5);
         }
 
         /// <summary>The cardboard box, in two halves as well.</summary>
@@ -378,7 +392,10 @@ namespace TaskbarKitty
             else c.Sprite(Sprites.BoxBack, 170, 96, W / 2.0, Ground - 5);
         }
 
-        void DrawYarn(double x, double turn)
+        static readonly uint[] dark = { 0xFF7E2430, 0xFF24457E, 0xFF2C6238, 0xFF8A6418, 0xFF5A347E }, bright = { 0xFFE0605C, 0xFF6CA4E4, 0xFF7CC47C, 0xFFF4CC58, 0xFFB08AE0 };
+
+        /// <param name="colour">The one after the green one has all of them.</param>
+        void DrawYarn(double x, double turn, int colour)
         {
             const double r = 5.6;
             double y = Ground - r;
@@ -390,8 +407,9 @@ namespace TaskbarKitty
                 bool other = u * .6 + v * .8 > 1.2;                                 // two windings, one across the other
                 double strand = Math.Abs(Math.Sin((other ? u * .9 - v * .5 : v + u * u * .06) * 2.6));
                 double light = 1 - .3 * far * far + .22 * (-dx - dy) / (2 * r);
-                uint wool = Canvas.Mix(0xFF7E2430, 0xFFE0605C, strand * .75 + .15);
-                return Canvas.Mix(0xFF3A1820, wool, Math.Min(1, light) * (far > .92 ? .55 : 1));
+                int dye = colour < 3 ? colour : new[] { 0, 3, 2, 1, 4 }[Math.Max(0, Math.Min(4, (int)((v / r + 1) * 2.5)))];
+                uint wool = Canvas.Mix(dark[dye], bright[dye], strand * .75 + .15);
+                return Canvas.Mix(Canvas.Mix(0xFF000000, dark[dye], .45), wool, Math.Min(1, light) * (far > .92 ? .55 : 1));
             });
         }
 
@@ -409,6 +427,8 @@ namespace TaskbarKitty
             else if (hat == Hat.Party) c.Sprite(Sprites.Party, 48, 117, hx, hy, turn + tilt + 6, size * .62);
             else if (hat == Hat.Bow) c.Sprite(Sprites.Bow, 52, 44, hx, hy, turn + tilt, size * .72);
             else if (hat == Hat.Crown) c.Sprite(Sprites.Crown, 50, 66, hx, hy, turn + tilt, size * .8);
+            else if (hat == Hat.Wreath) c.Sprite(Sprites.Wreath, 62, 40, hx, hy, turn + tilt, size * .8);
+            else if (hat == Hat.Cap) c.Sprite(Sprites.Cap, 75, 72, hx, hy, turn + tilt - 3, size * .82);
             else c.Sprite(Sprites.Pumpkin, 60, 78, hx, hy, turn + tilt - 3, size * .8);
         }
 

@@ -51,6 +51,9 @@ namespace TaskbarKitty
             return All().FirstOrDefault(p => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(p[1]), Encoding.ASCII.GetBytes(hash)))?[0];
         }
 
+        /// <summary>Something that changes with the key, so that what an old link asked for ends with it.</summary>
+        public string MarkOf(string name) => All().FirstOrDefault(p => p[0] == name)?[1][..16];
+
         public Store StoreOf(string name)
         {
             lock (stores) return stores.TryGetValue(name, out var store) ? store : stores[name] = new Store(Path.Combine(folder, "people", name + ".txt"));

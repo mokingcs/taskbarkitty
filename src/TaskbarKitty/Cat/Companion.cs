@@ -19,6 +19,7 @@ namespace TaskbarKitty
         public readonly Room Room;
         public readonly Care Care;
         public readonly Buddies Buddies;
+        public readonly Shop Shop;
         public readonly TypingPace Typing = new TypingPace();
         readonly Func<string, string> get;
         readonly Action<string, string> set;
@@ -61,6 +62,7 @@ namespace TaskbarKitty
             greeted = get("Greeted");
             Care = new Care(get, set);
             Buddies = new Buddies(Journal);
+            Shop = new Shop(get, set, Journal, Study);
             if (get("Counted") == "") set("Counted", Stamp(DateTime.Today));
             // Settings that got lost don't make her a new cat.
             if (fresh && Study.Sessions.Count == 0 && Diary.Points == 0) set("Welcome", "1");
@@ -78,6 +80,27 @@ namespace TaskbarKitty
             if (!Room.Give(to, nudge) || nudge) return;
             Care.SentTreat(DateTime.Today);
             Closer("gave", to);
+        }
+
+        /// <summary>Gives a friend one of your spare finds. It stays here until the server has passed it on.</summary>
+        /// <returns>What to say about it, or null when it makes no sense.</returns>
+        public string GiveFind(string to, int find)
+        {
+            var friend = Room.Friends.FirstOrDefault(f => f.Login == to);
+            if (friend == null || find < 0 || find >= Collection.Finds.Length) return null;
+            if (Collection.Counts[find] - Room.Sending(find) < 2) return "That is the only one, so it stays here.";
+            if (!Room.Give(to, false, find)) return friend.Name + " can't get anything more right now. Try again in a few minutes.";
+            Care.SentTreat(DateTime.Today);
+            Closer("gave", to);
+            return friend.Name + " gets " + Collection.Finds[find] + " in the next break.";
+        }
+
+        void Delivered()
+        {
+            foreach (var p in Room.Parcels)
+                if (p.Arrived) Journal.Set("c/" + p.Id + "/swap" + p.Find, "1");            // as the server wrote it down
+                else toSay.Add(p.Name + " can't get " + Collection.Finds[p.Find] + " right now, so it stays here.");
+            Room.Parcels.Clear();
         }
 
         void Closer(string what, string login) { string said = Buddies.Note(what, login); if (said != null) toSay.Add(said); }
@@ -105,13 +128,16 @@ namespace TaskbarKitty
         /// <summary>She paws along with fast typing.</summary>
         public bool Paws { get { return paws; } set { paws = value; set("Typing", value ? "1" : "0"); } }
 
-        /// <summary>Her hats in the order of the <see cref="Hat"/>s. The last ones only once she has earned them.</summary>
+        /// <summary>Her hats in the order of the <see cref="Hat"/>s, with nothing for the ones she hasn't earned yet.</summary>
         public string[] Hats
         {
             get
             {
-                var all = new[] { "By season", "No hat", "Winter", "Summer", "Autumn", "Witch", "Party", "Bow", "Crown" };
-                return all.Take(Diary.Bond >= Diary.CrownAt ? 9 : Diary.Bond >= Diary.BowAt ? 8 : 7).ToArray();
+                var all = new[] { "By season", "No hat", "Winter", "Summer", "Autumn", "Witch", "Party", "Bow", "Crown", "Flower wreath", "Graduate's cap" };
+                if (Diary.Bond < Diary.BowAt) all[1 + (int)Hat.Bow] = null;
+                if (Diary.Bond < Diary.CrownAt) all[1 + (int)Hat.Crown] = null;
+                foreach (var hat in new[] { Hat.Wreath, Hat.Cap }) if (!Shop.Has(hat)) all[1 + (int)hat] = null;
+                return all;
             }
         }
 
@@ -119,10 +145,25 @@ namespace TaskbarKitty
 
         void Did(Deed what, DateTime now, int times = 1)
         {
-            if (what == Deed.Feasted) Study.Feed();
+            if (what == Deed.Feasted) { Study.Feed(); Cheer(); }
             Care.Note(what);
             string said = Diary.Note(what, now, times);
             if (said != null) toSay.Add(said);
+        }
+
+        // ---- something to be happy about ----
+
+        double cheer;                       // seconds in which she still wants to run around
+
+        /// <summary>She runs around, as soon as she has a moment. Never while you study.</summary>
+        public void Cheer() { cheer = 30; }
+
+        /// <summary>Something on your list is done.</summary>
+        public void Finish(string todo)
+        {
+            if (!Study.Todos.Any(t => t.Id == todo)) return;
+            Study.EndTodo(todo, true);
+            Cheer();
         }
 
         // ---- studying ----
@@ -136,6 +177,8 @@ namespace TaskbarKitty
             public int Minutes, Fish, Find = -1; public string Id, Goal, Subject;
             /// <summary>How long it was until you last touched the PC, or 0 when you were there all the time, and when that was.</summary>
             public int Until; public DateTime Left;
+            /// <summary>So many hours, all together or of this subject, or null. And what she says to how it went, or null.</summary>
+            public string Proud, Reply;
         }
         /// <summary>The last stretch, until you start another or have seen enough of it.</summary>
         public Result Last;
@@ -315,6 +358,12 @@ namespace TaskbarKitty
             if (Present != null) return;
             Room.Accept(gift);
             if (gift.Nudge) { cat.Meow(6); toSay.Add(gift.From + " wonders if you feel like studying."); }
+            else if (gift.Find >= 0)
+            {
+                string key = "g/" + gift.Id, what = Records.Day(Study.DayOf(DateTime.Now)) + "," + gift.Find;
+                if (Records.Valid(key, what)) Journal.Set(key, what);           // the server wrote it down too, under the same name
+                Present = (Toss.Gift, gift.Find); toSay.Add(gift.From + " sent you " + Collection.Finds[gift.Find] + "!"); Closer("got", gift.Login);
+            }
             else { Present = (Toss.Treat, -1); toSay.Add(gift.From + " sent a treat!"); Closer("got", gift.Login); }
         }
 
@@ -351,6 +400,7 @@ namespace TaskbarKitty
             if (f.Minutes < Study.Shortest) return;
             var day = Study.DayOf(f.Started.ToLocalTime());
             int before = Study.DaysThisWeek(day), fish = Study.FishFor(f.Minutes);
+            int proud = Study.Milestones(Study.Worked), proudOf = Study.Milestones(Of(f.Subject));
             string id = Study.Log(f.Minutes, f.Goal, f.Started, day, f.Subject, f.Id);
             if (fish > 0 && !f.Elsewhere) Did(Deed.Studied, now, fish);
             if (companyIn == f.Id && !f.Elsewhere && f.Minutes >= Study.Worth) foreach (string login in company) Closer("with", login);
@@ -359,6 +409,9 @@ namespace TaskbarKitty
             if (f.Goal != "" && !goesOn && !more) { asking = id; askedFor = 0; }
             lastGoal = f.Goal; lastSubject = f.Subject; lastLength = length;
             Last = new Result { Id = id, Minutes = f.Minutes, Fish = fish, Goal = f.Goal, Subject = f.Subject };
+            if (Study.Milestones(Study.Worked) is int all && all > proud) Last.Proud = Study.Milestone(all) + " hours of studying, all together! That earns " + Study.Proud * (all - proud) + " golden fish more.";
+            else if (f.Subject != "" && Study.Milestones(Of(f.Subject)) is int some && some > proudOf) Last.Proud = Study.Milestone(some) + " hours of " + f.Subject + "!";
+            if (Last.Proud != null) Cheer();
             // You forgot to stop it, or read a book: she only asks. Not after a countdown that ran out, which was meant to be that long.
             int until = (int)(left - f.Started).TotalMinutes;
             if (leftFor >= 600 && now.ToUniversalTime() - back < TimeSpan.FromMinutes(5) && until >= Study.Shortest && until <= f.Minutes - 10 && f.Minutes != length && !f.Late) { Last.Until = until; Last.Left = left; }
@@ -378,11 +431,14 @@ namespace TaskbarKitty
                 toyIn = Playtime;
             }
             else if (!goesOn && Focus.RestAsPlanned()) said[0] = Study.Long(f.Minutes) + " done. Time for a break!";
+            if (Last.Proud != null) said.Add(Last.Proud);
             if (more) said.Add("Round " + (Focus.Plan.Round + 1) + " of " + Focus.Plan.Of + " starts by itself.");
             if (Last.Until > 0) said.Add("You last touched this PC at " + left.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + ". If you stopped then, say so under Timer.");
             if (asking != null) said.Add("Did you finish \"" + Study.Short(f.Goal) + "\"? Click me to tell.");
             if (!Watched) toSay.Add(string.Join(" ", said));
         }
+
+        int Of(string subject) { return Study.Sessions.Where(s => s.Subject == subject).Sum(s => s.Minutes); }
 
         /// <summary>You did stop when you last touched the PC.</summary>
         public void StoppedThen() { if (Last != null && Last.Until > 0) { Study.Correct(Last.Id, Last.Until, Last.Subject); Last.Minutes = Last.Until; Last.Until = 0; } }
@@ -408,6 +464,10 @@ namespace TaskbarKitty
             {
                 if (choice == 0) foreach (var t in Study.Todos.Where(t => t.Text == lastGoal && t.Subject == lastSubject).Take(1)) Study.EndTodo(t.Id, true);
                 if (choice >= 0) Study.Tell(asking, choice == 0 ? Outcome.Done : choice == 1 ? Outcome.Partly : Outcome.NotYet);
+                string reply = choice == 0 ? "You finished \"" + Study.Short(lastGoal) + "\"! " + (Study.Pays(asking) ? "That earns another golden fish." : "Well done.")
+                    : choice == 1 ? "A good part of it is done, and that counts." : "That happens. The time you put in still counts.";
+                if (choice >= 0 && Last != null && Last.Id == asking) Last.Reply = reply;
+                if (choice == 0) { Cheer(); if (!Watched) toSay.Add(reply); }
                 if (choice == 0) lastGoal = "";         // the next round is for something else
                 asking = null;
             }
@@ -471,6 +531,7 @@ namespace TaskbarKitty
             else if (dropped != null && droppedFor > 170) Sync.Hurry(0);
             string room = Room.Tick(dt, now, Focus.Shared, idle > 120, Focus.Plan);
             if (room != null) toSay.Add(room);
+            Delivered();
             Unpack(idle, gone, cat);
             Meet(now.ToUniversalTime(), gone || idle > 120);
             if (Room.Reached != null) { string week = Room.Reached; if (!Focus.Running && Present == null) { Room.Reached = null; Celebrate(week, now); } }
@@ -500,10 +561,14 @@ namespace TaskbarKitty
             foreach (var c in new[] { cat, friend })
             {
                 if (c == null) continue;
-                c.Fondness = Diary.Bond;
+                c.Fondness = Math.Min(4, Diary.Bond);
                 c.Focus = Focus.Running;
                 c.Typing = Typing.Fast;
             }
+
+            Shop.Lay();
+            if (Focus.Running) cheer = 0;
+            else if (cheer > 0 && ((cheer -= dt) <= 0 || !gone && cat.Celebrate())) cheer = 0;
 
             // The first time you are there after five in the morning, once she knows you.
             if (now.Hour >= 5 && idle < 2 && !gone && Diary.Bond > 0 && !Focus.Running && greeted != Stamp(now) && cat.Greet())

@@ -22,7 +22,7 @@ namespace TaskbarKitty
         readonly Action<string, string> set;
         readonly Journal journal;
         List<Session> sessions;
-        int read = -1, target, earned;
+        int read = -1, target, earned, worked;
         readonly List<string> subjects = new List<string>(), gone = new List<string>();     // in your order, and the ones you took off the list
 
         public Study(Func<string, string> get, Action<string, string> set, Journal journal)
@@ -86,14 +86,14 @@ namespace TaskbarKitty
             {
                 if (read == journal.Version) return sessions;
                 read = journal.Version;
-                sessions = new List<Session>(); earned = 0;
+                sessions = new List<Session>(); earned = worked = 0;
                 foreach (var r in journal.Kind("s"))
                 {
                     var v = r.Value.Split(',');
                     Records.Number(v[0], out long ticks); Records.Number(v[1], out long minutes); Records.Day(v[2], out var day); Records.Number(v[3], out long outcome);
                     var words = v[4].Split('/');
                     // Whatever you change, she keeps what she earned with it.
-                    earned += FishFor((int)minutes);
+                    earned += FishFor((int)minutes) + (Extra((int)minutes, (Outcome)outcome, words[0]) ? 1 : 0); worked += (int)minutes;
                     string subject = words.Length > 1 ? words[1] : "";
                     var change = journal.Get("e/" + r.Key.Substring(2))?.Split(',');
                     if (change != null)
@@ -111,8 +111,25 @@ namespace TaskbarKitty
         /// <summary>One for a session worth the name, and one more for every 25 minutes after the first 25.</summary>
         public static int FishFor(int minutes) { return minutes < Worth ? 0 : Math.Max(1, minutes / 25); }
 
-        /// <summary>Fish she has earned and not eaten.</summary>
-        public int Fish { get { return All == null ? 0 : Math.Max(0, earned - journal.Total("fed")); } }
+        /// <summary>One more for a real session in which you finished what you wanted to.</summary>
+        static bool Extra(int minutes, Outcome outcome, string goal) { return minutes >= Worth && outcome == Outcome.Done && goal != ""; }
+        /// <summary>Whether finishing the goal of this session brings a fish.</summary>
+        public bool Pays(string id) { var v = journal.Get(id)?.Split(','); return v != null && Records.Number(v[1], out long minutes) && Extra((int)minutes, Outcome.Done, v[4].Split('/')[0]); }
+
+        // ---- hours to be proud of: 10, 25, 50, 100, and then every 50 ----
+
+        /// <summary>Fish for each of them, over all subjects together.</summary>
+        public const int Proud = 3;
+        static readonly int[] First = { 10, 25, 50, 100 };
+        /// <summary>How many of them this is.</summary>
+        public static int Milestones(int minutes) { int hours = minutes / 60; return hours < 100 ? First.Count(h => hours >= h) : 4 + (hours - 100) / 50; }
+        /// <summary>The hours of the first, the second and so on, counted from 1.</summary>
+        public static int Milestone(int number) { return number <= 4 ? First[number - 1] : 100 + (number - 4) * 50; }
+        /// <summary>Minutes of all sessions, whatever you changed about them afterwards: she takes nothing back.</summary>
+        public int Worked { get { return All == null ? 0 : worked; } }
+
+        /// <summary>Fish she has earned, and not eaten or spent.</summary>
+        public int Fish { get { return All == null ? 0 : Math.Max(0, earned + Milestones(worked) * Proud + Diary.Presents(journal.Total("points")) + journal.Total("swapfish") - journal.Total("fed") - journal.Total("spent")); } }
 
         public void Feed() { if (Fish > 0) journal.Add("fed", 1); }
 
@@ -263,8 +280,13 @@ namespace TaskbarKitty
     public sealed class Collection
     {
         /// <summary>In the order of the drawings, and of the numbers in the journal: only ever add to the end.</summary>
-        public static readonly string[] Finds = { "a button", "a pebble", "a leaf", "an acorn", "a bottle cap", "a feather", "a seashell", "a marble", "an old key", "a coin", "a golden bell", "a fallen star" };
-        const int Common = 6, Uncommon = 10;
+        public static readonly string[] Finds = { "a button", "a pebble", "a leaf", "an acorn", "a bottle cap", "a feather", "a seashell", "a marble", "an old key", "a coin", "a golden bell", "a fallen star",
+            "a snowflake", "a pine cone", "a candy cane", "a tulip", "a painted egg", "a ladybird", "a strawberry", "a starfish", "a sunflower", "a chestnut", "a toadstool", "a little pumpkin" };
+        /// <summary>The first ones are there all year. After those come a few for each <see cref="Season"/>, from winter on.</summary>
+        public const int AllYear = 12, EachSeason = 3;
+        /// <summary>So many spare ones for something else.</summary>
+        public const int Price = 3;
+        const int Common = 6, Uncommon = 10, Seasonal = 25;
 
         readonly Journal journal;
         readonly Random rng;
@@ -277,8 +299,33 @@ namespace TaskbarKitty
             {
                 var n = new int[Finds.Length];
                 foreach (var r in journal.Kind("g")) if (Records.Number(r.Value.Split(',')[1], out long i) && i < n.Length) n[i]++;
+                // Two PCs may have swapped the same one: the last one always stays.
+                for (int i = 0; i < n.Length; i++) if (n[i] > 0) n[i] = Math.Max(1, n[i] - journal.Total("swap" + i));
                 return n;
             }
+        }
+
+        /// <summary>How many there are more than one of each.</summary>
+        public int Spares { get { return Counts.Sum(n => Math.Max(0, n - 1)); } }
+
+        /// <summary>What can be found now and isn't there yet.</summary>
+        public List<int> Missing(DateTime day)
+        {
+            var have = Counts; int first = AllYear + Season.Of(day) * EachSeason;
+            return Enumerable.Range(0, AllYear).Concat(Enumerable.Range(first, EachSeason)).Where(i => have[i] == 0).ToList();
+        }
+
+        /// <summary>Gives away spare ones, of which there are most first, for something that isn't there yet. When nothing is missing it is for a golden fish.</summary>
+        /// <returns>What it became, -1 for a fish, or null when there are too few.</returns>
+        public int? Swap(DateTime day)
+        {
+            if (Spares < Price) return null;
+            for (int i = 0; i < Price; i++) { var have = Counts; journal.Add("swap" + Array.IndexOf(have, have.Max()), 1); }
+            var missing = Missing(day);
+            if (missing.Count == 0) { journal.Add("swapfish", 1); return -1; }
+            int what = missing[rng.Next(missing.Count)];
+            journal.Set("g/" + Journal.NewId(), Records.Day(day) + "," + what.ToString(CultureInfo.InvariantCulture));
+            return what;
         }
 
         /// <param name="special">For a week that went as planned: something that isn't there yet, the rarest first.</param>
@@ -286,9 +333,9 @@ namespace TaskbarKitty
         public int Find(DateTime day, bool special, string name = null)
         {
             var rng = name == null ? this.rng : new Random(Convert.ToInt32(name.Substring(0, 7), 16));       // the same on every PC
-            var have = Counts;
-            int luck = rng.Next(100), what = luck < 65 ? rng.Next(Common) : luck < 93 ? rng.Next(Common, Uncommon) : rng.Next(Uncommon, Finds.Length);
-            if (special) { int missing = Array.LastIndexOf(have, 0); what = missing >= 0 ? missing : rng.Next(Uncommon, Finds.Length); }
+            int luck = rng.Next(100), what = luck < 65 ? rng.Next(Common) : luck < 93 ? rng.Next(Common, Uncommon) : rng.Next(Uncommon, AllYear);
+            if (rng.Next(100) < Seasonal) what = AllYear + Season.Of(day) * EachSeason + rng.Next(EachSeason);
+            if (special) { var missing = Missing(day); what = missing.Count == 0 ? rng.Next(Uncommon, AllYear) : missing.Any(i => i < AllYear) ? missing.Last(i => i < AllYear) : missing[0]; }
             journal.Set("g/" + (name ?? Journal.NewId()), Records.Day(day) + "," + what.ToString(CultureInfo.InvariantCulture));
             return what;
         }
