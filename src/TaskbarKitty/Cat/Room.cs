@@ -152,14 +152,14 @@ namespace TaskbarKitty
         string link = "", sentCard = "", sentTimer = "";
         double next, waiting = -1;
         DateTime ticked;
-        bool visitors, tooOld, wasAway, stale;
+        bool visitors, board, tooOld, wasAway, stale;
 
         sealed class Answer { public string Problem; public string[] Lines; public List<string> Got, Gifts, Asked; }
 
         public Room(Func<string, string> get, Action<string, string> set, Sync sync, Func<string, string, byte[], byte[]> post)
         {
             this.get = get; this.set = set; this.sync = sync; this.post = post;
-            visitors = get("Visitors") != "0";
+            visitors = get("Visitors") != "0"; board = get("Leaderboard") != "0";
         }
 
         /// <summary>How your cat looks to others. See <see cref="CardOf"/>.</summary>
@@ -201,6 +201,9 @@ namespace TaskbarKitty
         public bool Watched;
         /// <summary>Friends' cats come and sleep on your taskbar while they study.</summary>
         public bool Visitors { get { return visitors; } set { visitors = value; set("Visitors", value ? "1" : "0"); } }
+
+        /// <summary>You want to see who studied most. Only about what is shown here: it changes nothing for the others.</summary>
+        public bool Leaderboard { get { return board; } set { board = value; set("Leaderboard", value ? "1" : "0"); } }
 
         /// <summary>The cats that are visiting.</summary>
         public List<Friend> Visiting(DateTime utc) { return visitors && On ? Friends.Where(f => Busy(f, utc)).OrderBy(f => f.Together ? 0 : 1).Take(4).ToList() : new List<Friend>(); }

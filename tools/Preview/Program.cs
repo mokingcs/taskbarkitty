@@ -697,6 +697,14 @@ Check(Enumerable.Range(1, 12).Select(m => Season.Of(new DateTime(2026, m, 1))).S
     knows = "hats=9\n"; Talk(); Talk(); Check(letters.Last().Contains("card=Pip,0,Ginger,9\n"), "a newer one does");
 }
 
+// no leaderboard, for who doesn't like to be compared
+{
+    var saved1 = new Dictionary<string, string>(); var c = Person(saved1, null); var p = new Panel(c, new Home());
+    Check(c.Room.Leaderboard, "there is a leaderboard"); p.Got("switch\nLeaderboard\n0", DateTime.UtcNow);
+    Check(!c.Room.Leaderboard && !Person(saved1, null).Room.Leaderboard && c.Shown, "which can be hidden, also after a restart, and your friends see what they saw");
+    p.Got("switch\nLeaderboard\n1", DateTime.UtcNow); Check(Person(saved1, null).Room.Leaderboard, "and shown again");
+}
+
 // a postcard
 {
     var c = Person(new Dictionary<string, string>(), null); var home = new Home(); var p = new Panel(c, home); var utc1 = DateTime.UtcNow; string png = Picture.Url(art.Render(Pose.Sit, 1, false, Hat.None, 6), 6).Split(',')[1];

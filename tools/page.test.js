@@ -121,6 +121,10 @@
     find('Nudge Alex').click(); check(last() === 'nudge\nalex' && !find('Nudge Sam'), 'nudges, but nobody who is studying');
     find('This week').click();
     check(main.textContent.includes('Matt (you)') && main.querySelectorAll('img[alt="Most time"]').length === 1, 'has a leaderboard with one crown');
+    find('Hide the leaderboard').click(); check(last() === 'switch\nLeaderboard\n0', 'which you can hide');
+    const shown = S.on; tell({ on: S.on.filter((s) => s !== 'Leaderboard') }); check(!main.textContent.includes('Leaderboard') && !main.querySelector('img[alt="Most time"]') && find('Send Sam a treat') && fits(), 'and then only your friends are there');
+    kitty.show('settings'); check(find('Leaderboard').getAttribute('aria-checked') === 'false', 'it is switched off under Settings'); find('Leaderboard').click(); check(last() === 'switch\nLeaderboard\n1', 'and comes back from there');
+    tell({ on: shown }); kitty.show('friends'); check(!!find('Hide the leaderboard'), 'where it was');
     tell({ room: { ...S.room, friends: S.room.friends.map((f, i) => ({ ...f, name: '<b>' + i, subject: '<i>x', studying: i === 0, started: Date.now() - 1000 })) } });
     check(main.querySelector('h1').textContent === '1 friend is studying' && !main.querySelector('b, i') && main.textContent.includes('<b>0'), 'their names are never markup');
     find('Today').click(); tell({ room: { ...S.room, friends: S.room.friends.map((f) => ({ ...f, today: 0, studying: false })) } }); kitty.sessions([]);

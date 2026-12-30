@@ -108,7 +108,7 @@ With a [server](#your-own-server) you grow closer to your friends too: from new 
 With a [server](#your-own-server) you can study together. Paste your link under **Friends**, and you see everybody else who has one:
 
 - who is studying, what subject, and for how long
-- a leaderboard for today and for this week, with a crown for the most time
+- a leaderboard for today and for this week, with a crown for the most time. **Hide the leaderboard** takes it away, only for you; **Settings** > **Leaderboard** brings it back
 - up to four of their cats, asleep on your taskbar near the clock while their people study. Rest the mouse on one to see whose it is. **Settings** > **Friends' cats come over** switches that off.
 
 **Send a treat** and their cat gets it in the next break. **Give a find** sends one of your spare ones instead; the last one of a kind always stays with you, and so does one that can't be delivered. This needs a server that is up to date. A friend with an older version of the app sees a treat, and the find is there once they update. **Nudge** somebody who isn't studying, once an hour at most, and their cat meows at them.

@@ -54,7 +54,7 @@ namespace TaskbarKitty
     /// </summary>
     sealed class Panel
     {
-        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Visitors", "Sounds", "BreakReminder", "AutoUpdate", "StartUp", "Calm", "Shown", "Care" };
+        public static readonly string[] Switches = { "SecondCat", "Bed", "Box", "StayOnTaskbar", "Pounce", "Paws", "Visitors", "Sounds", "BreakReminder", "AutoUpdate", "StartUp", "Calm", "Shown", "Care", "Leaderboard" };
         public static readonly string[] Games = { "pet", "treat", "yarn", "mouse", "walk", "meow", "nap" };
 
         readonly Companion mind;
@@ -196,7 +196,7 @@ namespace TaskbarKitty
                 case "update": home.CheckForUpdate(); break;
                 case "switch":
                     if (p.Length != 3 || !Switches.Contains(a)) break;
-                    if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else if (a == "Shown") mind.Shown = p[2] == "1"; else if (a == "Care") mind.Care.On = p[2] == "1"; else home[a] = p[2] == "1";
+                    if (a == "Paws") mind.Paws = p[2] == "1"; else if (a == "Visitors") mind.Room.Visitors = p[2] == "1"; else if (a == "Shown") mind.Shown = p[2] == "1"; else if (a == "Leaderboard") mind.Room.Leaderboard = p[2] == "1"; else if (a == "Care") mind.Care.On = p[2] == "1"; else home[a] = p[2] == "1";
                     break;
                 case "quiet":
                     if (n >= 0 && n <= 2 && p.Length == 5 && int.TryParse(p[2], out int from) && int.TryParse(p[3], out int until) && from >= 0 && from < 24 && until >= 0 && until < 24)
@@ -305,7 +305,7 @@ namespace TaskbarKitty
                 "shop", Shop.Items.Select(i => new object[] { i.Name, i.Kind.ToString(), i.Price, mind.Shop.Has(i), i.Kind == Shop.Kind.Hat ? home.Hat == i.Look + 1 : mind.Shop.Uses(i) }), "worked", mind.Study.Worked, "proud", Study.Milestone(Study.Milestones(mind.Study.Worked) + 1), "proudFish", Study.Proud,
                 "diary", mind.Diary.Lines(now, home.Born),
                 "cats", CatArt.Cats, "cat", home.Cat, "cat2", home.SecondLook, "hats", mind.Hats, "hat", home.Hat, "hat2", home.SecondHat, "keys", home.Keys?.Title(home.System == "Mac") ?? "", "size", home.Size, "sizes", new[] { CatArt.Smallest, CatArt.Normal, CatArt.Largest }, "name", home.Name, "name2", home.SecondName, "female", mind.Female, "female2", mind.SecondFemale,
-                "on", Switches.Where(s => s == "Paws" ? mind.Paws : s == "Visitors" ? mind.Room.Visitors : s == "Shown" ? mind.Shown : s == "Care" ? mind.Care.On : home[s]),
+                "on", Switches.Where(s => s == "Paws" ? mind.Paws : s == "Visitors" ? mind.Room.Visitors : s == "Shown" ? mind.Shown : s == "Leaderboard" ? mind.Room.Leaderboard : s == "Care" ? mind.Care.On : home[s]),
                 "quiet", new object[] { (int)mind.Quiet.Mode, mind.Quiet.From, mind.Quiet.Until, mind.Quiet.Weekdays },
                 "welcome", mind.New, "bond", Bond(now), "room", Friends(now.ToUniversalTime()), "place", mind.Weather.Place, "server", mind.Sync.Address, "sync", mind.Sync.Address == "" ? "" : mind.Sync.Status);
         }
