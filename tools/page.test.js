@@ -22,6 +22,7 @@
     check(strip.top >= sight.bottom - 1 && strip.bottom <= innerHeight + 1, 'the version lies over nothing');
 
     kitty.show('timer');
+    check(main.querySelectorAll('.week strong').length === 7 && main.querySelectorAll('.today').length === 1, 'with the bars of this week');
     const time = main.querySelector('.big').textContent;
     check(/^0:4\d:\d\d$/.test(time), 'the stopwatch runs: ' + time);
     await new Promise((r) => setTimeout(r, 1300));
@@ -66,7 +67,7 @@
     check(main.querySelector('h1').textContent === 'You and Loewie' || main.querySelector('h1').textContent.startsWith('You and '), 'shows how close you are');
     check([...main.querySelectorAll('[role=progressbar]')].every((e) => e.getAttribute('aria-label') && +e.getAttribute('aria-valuenow') <= +e.getAttribute('aria-valuemax')), 'with bars that say what they are');
     check(S.bond.wishes.length === 3 && S.bond.wishes.every(([text]) => main.textContent.includes(text)), 'with the wishes for today');
-    find('Pet').click(); check(last() === 'play\npet' && document.querySelectorAll('.heart').length === 3, 'pets, with hearts');
+    find('Pet him').click(); check(last() === 'play\npet' && document.querySelectorAll('.heart').length === 3, 'pets, with hearts');
     find('Send Sam a treat').click(); check(last() === 'treat\nsam' && main.textContent.includes('You sent 9 treats and got 7'), 'counts treats between friends');
     tell({ bond: { ...S.bond, needs: [['Food', 5]], mood: 'Would like some attention' } }); check(main.textContent.includes('Food5%'), 'shows what is needed');
     tell({ on: S.on.filter((s) => s !== 'Care') }); check(!main.textContent.includes('Wishes for today'), 'not when you leave that off'); find('Switch it on').click(); check(last() === 'switch\nCare\n1', 'and can be switched on');
@@ -145,7 +146,7 @@
     tell({ size: 13 }); check(document.getElementById('size') === slider, 'which stays in your hand while you drag it');
     dispatchEvent(new Event('pointerup')); check(document.getElementById('size') !== slider && document.getElementById('size').value === '13', 'and is up to date when you let go');
 
-    kitty.show('play');
+    kitty.show('bond');
     find('Give a treat').click(); check(last() === 'play\ntreat', 'feeds and plays without a mouse');
     tell({ on: [...S.on, 'Calm'] }); check(!find('Roll a ball of yarn') && find('Pet him'), 'a calm cat runs after nothing');
     kitty.sessions([[S.today, 'Maths', 50, '', 0, '10:00']]); kitty.show('stats'); find('Save as a file\u2026').click(); check(last() === 'csv', 'saves your time as a file');

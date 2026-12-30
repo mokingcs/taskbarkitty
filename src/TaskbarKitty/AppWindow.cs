@@ -24,7 +24,7 @@ namespace TaskbarKitty
             this.panel = panel; this.mind = mind;
             Text = "Taskbar Kitty"; Name = "TaskbarKittyApp"; Icon = icon;
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = web.DefaultBackgroundColor = MenuLook.Dark() ? Color.FromArgb(33, 29, 37) : Color.White;
+            BackColor = web.DefaultBackgroundColor = MenuLook.Dark() ? Color.FromArgb(38, 32, 29) : Color.FromArgb(253, 249, 244);
             var room = Screen.FromPoint(Cursor.Position).WorkingArea;
             double zoom = Native.Zoom(Screen.FromPoint(Cursor.Position).Bounds);
             Size = new Size(Math.Min(room.Width, (int)(1140 * zoom)), Math.Min(room.Height, (int)(780 * zoom)));
