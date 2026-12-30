@@ -11,10 +11,10 @@ namespace TaskbarKitty
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "TaskbarKitty";
 
-        /// <summary>0 by season, 1 none, 2 winter, 3 summer, 4 autumn, 5 witch, 6 party, 7 bow, 8 crown.</summary>
-        public static int Hat { get { return Get("Hat", 0, 8); } set { Set("Hat", value); } }
+        /// <summary>0 by season, 1 none, 2 winter, 3 summer, 4 autumn, 5 witch, 6 party, 7 bow, 8 crown, 9 flower wreath, 10 graduate's cap.</summary>
+        public static int Hat { get { return Get("Hat", 0, CatArt.LastChoice); } set { Set("Hat", value); } }
         /// <summary>Follows the first cat's until you choose one.</summary>
-        public static int SecondHat { get { int v = Get("SecondHat", -1, 8); return v >= 0 ? v : Hat; } set { Set("SecondHat", value); } }
+        public static int SecondHat { get { int v = Get("SecondHat", -1, CatArt.LastChoice); return v >= 0 ? v : Hat; } set { Set("SecondHat", value); } }
         /// <summary>Until you choose, as Windows itself: no animations, no running about.</summary>
         public static bool Calm { get { string v = Get("Calm"); return v == "" ? !Program.Testing && Native.LessMotion : v == "1"; } set { Set("Calm", value ? "1" : "0"); } }
         public static int Size

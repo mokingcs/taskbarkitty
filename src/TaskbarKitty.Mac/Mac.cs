@@ -164,6 +164,17 @@ namespace TaskbarKitty
             return Send(ask, Sel("runModal")) == 1 ? Text(Send(Send(ask, Sel("URL")), Sel("path"))) : null;
         }
 
+        /// <summary>Puts a PNG on the clipboard.</summary>
+        public static bool CopyPicture(byte[] png)
+        {
+            nint board = Send(Class("NSPasteboard"), Sel("generalPasteboard")), data;
+            fixed (byte* p = png) data = CFDataCreate(0, p, png.Length);
+            Send(board, Sel("clearContents"));
+            bool done = (Send(board, Sel("setData:forType:"), data, Text("public.png")) & 0xFF) != 0;
+            CFRelease(data);
+            return done;
+        }
+
         // ---- the keys that work in any program. macOS tells about these and no others, and asks no permission ----
 
         const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";

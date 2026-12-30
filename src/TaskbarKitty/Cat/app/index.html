@@ -37,6 +37,8 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red);cursor
 .day{height:62px;border-radius:8px;padding:6px 8px;font-size:13px;line-height:1.3;background:var(--soft);color:var(--mut)}
 .d1{background:#f8dcd9;color:#221d24}.d2{background:#e9a29c;color:#221d24}.d3{background:#94302d;color:#fff}
 .finds{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px 10px}.finds button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-height:96px;border:0;border-radius:12px;background:none;padding:6px}.finds button:enabled:hover{background:var(--soft)}.finds img{height:52px}.finds button:disabled img{filter:brightness(0);opacity:.2}
+/* What the fish buy. */
+.wares{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;margin-top:10px}.ware{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:14px 10px;border-radius:14px;background:var(--soft)}.ware>div{height:58px;display:flex;align-items:flex-end}.ware img{max-height:56px;max-width:112px}.ware .b{width:100%;padding:0 8px}
 @media(prefers-color-scheme:dark){.finds button:disabled img{filter:brightness(0) invert(1)}}
 .bar{height:14px;border-radius:7px;background:var(--soft);overflow:hidden}.bar div{height:100%;border-radius:7px}.box{padding:16px 18px;border-radius:14px;background:var(--soft)}
 .nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.nums strong{display:block;font-size:28px;line-height:1.15;font-weight:900}
@@ -59,13 +61,14 @@ const ICONS = {
   friends: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6M18 14.500c2.100.8 3.500 2.700 3.500 5.500',
   play: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5 7c5 1 9 5 10 13M9 4c5 2 9 6 11 11',
   finds: 'M12 3l2.7 5.8 6.3.7-4.7 4.2 1.3 6.3L12 16.800 6.400 20l1.300-6.300L3 9.500l6.300-.7z', looks: 'M4 10V3l5 4h6l5-4v7c0 6-3 10-8 10S4 16 4 10zM9 12v.01M15 12v.01M12 15.500v.01',
+  shop: 'M3 12c3-5 7-6.500 11-5.500 1.500.4 2.800 1.500 3.800 2.800L21 7v10l-3.200-2.300c-1 1.300-2.300 2.400-3.800 2.800-4 1-8-.5-11-5.500zM8 11v.01',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'
 };
-const VIEWS = { timer: 'Timer', bond: 'Friendship', friends: 'Friends', stats: 'Stats', play: 'Play', finds: 'Finds and diary', looks: 'Looks', settings: 'Settings' };
+const VIEWS = { timer: 'Timer', bond: 'Friendship', friends: 'Friends', stats: 'Stats', play: 'Play', finds: 'Finds and diary', shop: 'Fish shop', looks: 'Looks', settings: 'Settings' };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const main = document.querySelector('main'), foot = document.querySelector('footer'), nav = document.querySelector('nav'), toast = document.getElementById('toast');
-let S = null, sessions = [], pics = {}, things = { finds: [] }, faces = {}, board = 'today', view = 'timer', range = 'Week', back = 0;
-let subject = null, mode = 'up', minutes = 25, drafts = {}, rounds = null, unfolded = null, fixing = null, adding = false, removed = null, live = [], composing = false, sliding = false, late = false, step = 0, met = false, held = null, typing = null, settling, catching = false, hush;
+let S = null, sessions = [], pics = {}, things = { finds: [], shop: [] }, faces = {}, board = 'today', view = 'timer', range = 'Week', back = 0;
+let subject = null, mode = 'up', minutes = 25, drafts = {}, rounds = null, unfolded = null, fixing = null, adding = false, removed = null, live = [], composing = false, sliding = false, late = false, step = 0, met = false, held = null, typing = null, settling, catching = false, hush, card = null, giving = null;
 
 const send = (...words) => {
   const text = words.map((w) => String(w).replace(/\n/g, ' ')).join('\n');
@@ -127,6 +130,66 @@ const closer = (label, points, [from, to]) => bar(label, to ? points - from : 1,
 const hearts = (e) => { const r = e.currentTarget.getBoundingClientRect(); for (let i = 0; i < 3; i++) { const h = el('div', { class: 'heart', 'aria-hidden': 'true', style: 'left:' + (r.left + r.width * (i + 1) / 4 - 8) + 'px;top:' + (r.top - 6) + 'px;animation-delay:' + i * .12 + 's' }, icon('M8 14S1.500 10 1.500 5.700A3.200 3.200 0 0 1 8 4.300a3.200 3.200 0 0 1 6.500 1.400C14.500 10 8 14 8 14z', true)); document.body.append(h); setTimeout(() => h.remove(), 1200); } };
 const times = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
 
+/* ---- a postcard of your week: drawn here, saved or copied by the app ---- */
+const sheet = document.createElement('canvas'), loaded = {};
+sheet.width = 1200; sheet.height = 800; sheet.style.cssText = 'display:block;width:100%;max-width:760px;border-radius:14px;border:1px solid var(--line)'; sheet.setAttribute('role', 'img');
+const load = (src) => loaded[src] ??= new Promise((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = src; });
+/* The Monday and Sunday of a week, and what was studied in it. */
+const weekOf = (n) => { const today = day(S.today), from = plus(today, -((today.getDay() + 6) % 7) + n * 7), days = DAYS.map((_, i) => stamp(plus(from, i))); return { days, sum: total(days[0], days[6]), when: nice(days[0]) + ' \u2013 ' + nice(days[6]) }; };
+const greeting = () => (drafts.greeting ?? 'What a week!').trim();
+async function paint() {
+  const [cat, ...found] = await Promise.all([pics.sit, ...S.counts.map((n, i) => n && i >= S.allYear + S.season * 3 && i < S.allYear + S.season * 3 + 3 ? things.finds[i] : null).filter(Boolean)].filter(Boolean).map(load));
+  await document.fonts.ready;
+  if (!card) return;
+  const g = sheet.getContext('2d'), w = weekOf(card.back), ink = '#221d24', soft = '#5f5963';
+  const text = (words, x, y, size, weight, fill, most, align) => { g.textAlign = align || 'left'; g.fillStyle = fill; do g.font = weight + ' ' + size + 'px Nunito, "Segoe UI", system-ui, sans-serif'; while (g.measureText(words).width > most && --size > 12); g.fillText(words, x, y); return g.measureText(words).width; };
+  /* Without roundRect, which the web view of an older Mac doesn't have. */
+  const box = (x, y, wide, high, round, fill) => { const r = Math.min(round, wide / 2, high / 2), a = x + wide, b = y + high; g.fillStyle = fill; g.beginPath(); g.moveTo(x + r, y); g.arcTo(a, y, a, b, r); g.arcTo(a, b, x, b, r); g.arcTo(x, b, x, y, r); g.arcTo(x, y, a, y, r); g.closePath(); g.fill(); };
+  const [above, below, ground] = [['#a9c8e6', '#dfeaf5', '#f5f9fd'], ['#a5d5ee', '#e2f2ea', '#8dbb74'], ['#79bfe8', '#d6eefa', '#ecd596'], ['#f0c68c', '#fbe9cd', '#b9773f']][S.season];
+  const sky = g.createLinearGradient(0, 0, 0, 640); sky.addColorStop(0, above); sky.addColorStop(1, below);
+  g.fillStyle = sky; g.fillRect(0, 0, 1200, 800); g.fillStyle = ground; g.beginPath(); g.moveTo(0, 660); g.quadraticCurveTo(700, 590, 1200, 650); g.lineTo(1200, 800); g.lineTo(0, 800); g.fill();
+
+  // the week
+  box(50, 50, 640, 700, 36, '#ffffffee');
+  text(S.name ? 'A week with ' + S.name : 'A week with my cat', 95, 122, 40, 900, '#b03a36', 550);
+  text(w.when, 95, 162, 24, 700, soft, 550);
+  text(w.sum ? long(w.sum) : 'A quiet week', 95, 262, 84, 900, ink, 550);
+  if (w.sum) text('of studying', 95, 302, 26, 700, soft, 550);
+  const all = [...new Set([...S.subjects, ...sessions.map((s) => s[1]), S.running ? S.subject : ''])].filter((n) => total(w.days[0], w.days[6], n)).sort((a, b) => total(w.days[0], w.days[6], b) - total(w.days[0], w.days[6], a));
+  const named = card.subjects && all.some(Boolean), foot = named ? 590 : 660, high = foot - 375, most = Math.max(60, ...w.days.map((d) => total(d, d)));
+  w.days.forEach((d, i) => {
+    const x = 95 + i * 79; let y = foot;
+    for (const n of card.subjects ? all : [null]) { const tall = total(d, d, n) * high / most; if (tall) { y -= tall; box(x, y, 64, Math.max(3, tall - 2), 6, n == null ? '#b03a36' : color(n)); } }
+    if (total(d, d)) text(short(total(d, d)), x + 32, y - 10, 20, 700, ink, 76, 'center'); else box(x, foot - 5, 64, 5, 2, '#dedbe0');
+    text(DAYS[i], x + 32, foot + 30, 21, 800, soft, 70, 'center');
+  });
+  if (named) all.slice(0, 4).forEach((n, i) => { const x = 95 + i % 2 * 280, y = 668 + (i >> 1) * 38; box(x, y - 16, 18, 18, 5, color(n)); text(n || 'Other', x + 28, y, 22, 700, ink, 235); });
+
+  // your cat, on whatever was found this season
+  if (cat) { const k = Math.min(430 / cat.width, 400 / cat.height); g.imageSmoothingEnabled = true; g.drawImage(cat, 945 - cat.width * k / 2, 706 - cat.height * k, cat.width * k, cat.height * k); }
+  found.forEach((f, i) => { if (!f) return; const k = Math.min(64 / f.width, 60 / f.height); g.drawImage(f, 760 + i * 185 - f.width * k / 2, 764 - f.height * k, f.width * k, f.height * k); });
+  const words = greeting().split(/\s+/).filter(Boolean), rows = [];
+  g.font = '900 36px Nunito, "Segoe UI", system-ui, sans-serif';
+  for (const word of words) { const longer = rows.length ? rows[rows.length - 1] + ' ' + word : word; if (rows.length && g.measureText(longer).width <= 350) rows[rows.length - 1] = longer; else rows.push(word); }
+  if (rows.length) {
+    const tall = rows.length * 46 + 44, top = 262 - tall;
+    box(740, top, 410, tall, 30, '#fff'); g.beginPath(); g.moveTo(915, top + tall - 1); g.lineTo(945, top + tall + 30); g.lineTo(965, top + tall - 1); g.fill();
+    rows.forEach((r, i) => text(r, 945, top + 56 + i * 46, 36, 900, ink, 370, 'center'));
+  }
+  text('Taskbar Kitty', 1170, 788, 18, 700, '#221d2499', 200, 'right');
+}
+function postcard() {
+  const w = weekOf(card.back), turn = (n) => () => { card.back += n; draw(); };
+  const out = (how) => async () => { await paint(); send('postcard', how, sheet.toDataURL('image/png').split(',')[1]); };
+  sheet.setAttribute('aria-label', 'Postcard: ' + (w.sum ? long(w.sum) + ' of studying' : 'a quiet week') + ', ' + w.when); paint();
+  return el('div', null, el('div', { class: 'r w', style: 'justify-content:space-between' }, el('h1', null, 'A postcard of your week'), el('div', { class: 'r', style: 'gap:6px' }, el('button', { class: 'b round', 'aria-label': 'Earlier', onclick: turn(-1) }, '\u2039'), el('button', { class: 'b round', 'aria-label': 'Later', disabled: card.back >= 0, onclick: turn(1) }, '\u203a'), button('Back to stats', () => { card = null; draw(); }))),
+    el('div', { style: 'margin-top:18px' }, sheet),
+    el('div', { class: 'r w', style: 'margin-top:16px;max-width:760px;align-items:flex-end' }, el('label', { class: 'l', style: 'flex:1 1 220px' }, 'What ' + (S.name || he()) + ' says', field('greeting', { maxlength: 45, value: drafts.greeting ?? 'What a week!', oninput: (e) => { drafts.greeting = e.target.value; paint(); } })),
+      pick('Show subjects', card.subjects, () => { card.subjects = !card.subjects; draw(); })),
+    el('div', { class: 'r w', style: 'margin-top:14px' }, button('Copy', out('copy'), { class: 'b p', 'aria-label': 'Copy the postcard' }), button('Save as a picture\u2026', out('save'))),
+    el('p', { class: 'm', style: 'margin-top:10px' }, 'It is made here and goes nowhere by itself. What you wanted to finish is never on it.'));
+}
+
 const views = {
   /* Only until you have been introduced. */
   welcome() {
@@ -159,7 +222,7 @@ const views = {
     const b = S.bond, calm = S.on.includes('Calm'), care = S.on.includes('Care'), who = S.name || him();
     const num = (n, what) => el('div', null, el('strong', { class: 'n' }, String(n)), el('span', { class: 'm' }, what));
     const act = (what, title) => button(title, (e) => { hearts(e); send('play', what); });
-    const [, to] = b.step, prize = b.level < 2 ? '. Once you are friends, ' + he() + ' has a bow to wear' : '. Best friends have a crown to wear';
+    const [, to] = b.step, prize = b.level < 2 ? '. Once you are friends, ' + he() + ' has a bow to wear' : b.level < 4 ? '. Best friends have a crown to wear' : '. It comes with 10 golden fish';
     const colors = { Food: '#d99a26', Fun: '#2f6ea8', Cuddles: '#c46a8f' };
     const friends = S.room && S.room.open ? S.room.friends : [];
     return el('div', null, el('h1', null, 'You and ' + who),
@@ -168,7 +231,7 @@ const views = {
           el('div', { style: 'display:flex;justify-content:center;background:var(--sky);border-radius:14px;padding:20px 20px 0' }, image(pics.sit, 'Your cat', 220)),
           el('div', { class: 'r w', style: 'gap:8px' }, act('pet', 'Pet'), act('treat', 'Treat'), button('Golden fish' + (S.fish ? ' (' + S.fish + ')' : ''), (e) => { hearts(e); send('feed'); }, { disabled: !S.fish, title: 'Every 25 minutes of studying earn one' }), calm ? null : act('yarn', 'Play')),
           el('div', { class: 'c', style: 'gap:6px' }, el('h2', null, b.name), closer('Friendship with ' + who, b.points, b.step),
-            el('p', { class: 'm' }, to ? times(to - b.points, 'point') + ' to the next step' + prize + '. Petting, feeding, playing and studying all count, up to 15 a day.' : 'It doesn\u2019t get any closer than this.'))),
+            el('p', { class: 'm' }, times(to - b.points, 'point') + ' to the next ' + (b.level < 6 ? 'step' : 'present') + prize + '. Petting, feeding, playing and studying all count, up to 15 a day.'))),
         el('div', { class: 'c', style: 'gap:20px' },
           care ? el('div', { class: 'box c' }, el('div', { class: 'r', style: 'justify-content:space-between' }, el('h2', null, 'How ' + he() + ' is doing'), el('span', { class: 'm' }, b.mood)),
               b.needs.map(([n, full]) => el('div', { class: 'r' }, el('span', { style: 'width:70px;flex:none' }, n), el('div', { class: 'grow', style: 'background:var(--bg);border-radius:7px' }, bar(n, full, 100, colors[n])), el('span', { class: 'n m', style: 'width:42px;text-align:end' }, full + '%'))))
@@ -200,7 +263,7 @@ const views = {
       const put = () => { const text = (drafts.todo ?? '').trim(); if (!text) return document.getElementById('todo')?.focus(); send('todo', n, text); drafts.todo = ''; };
       const date = S.exams.find((x) => x[0] === n), kept = date ? date[1] : '';
       return el('div', { class: 'c', style: 'padding:12px 0 18px 26px;border-bottom:1px solid var(--line)' },
-        S.todos.filter((t) => t[1] === n).map(([id, , text]) => el('div', { class: 'r', style: 'gap:8px' }, el('input', { type: 'checkbox', style: 'width:20px;height:20px;flex:none;accent-color:var(--red)', 'aria-label': 'Done: ' + text, onchange: () => send('todone', id) }), el('span', { class: 'grow', style: 'overflow-wrap:anywhere' }, text),
+        S.todos.filter((t) => t[1] === n).map(([id, , text]) => el('div', { class: 'r', style: 'gap:8px' }, el('input', { type: 'checkbox', style: 'width:20px;height:20px;flex:none;accent-color:var(--red)', 'aria-label': 'Done: ' + text, onchange: (e) => { hearts(e); send('todone', id); } }), el('span', { class: 'grow', style: 'overflow-wrap:anywhere' }, text),
           S.running ? null : el('button', { class: 'b round', 'aria-label': 'Start on ' + text, onclick: () => { subject = n; start(n, text); } }, icon('M4 2l10 6-10 6z', true)), el('button', { class: 'x', 'aria-label': 'Take ' + text + ' off the list', onclick: () => send('todrop', id) }, '\u00d7'))),
         el('div', { class: 'r' }, field('todo', { maxlength: 80, placeholder: 'Something to do', 'aria-label': 'Something to do for ' + n, onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) put(); } }), button('Add', put, { 'aria-label': 'Add to the list' })),
         el('div', { class: 'r w' }, el('label', { for: 'exam', style: 'font-weight:700' }, 'Exam'), field('exam', { type: 'date', value: drafts.exam ?? kept, style: 'width:auto' }), button('Set', () => { const d = drafts.exam ?? kept; if (d) send('exam', n, d); delete drafts.exam; }, { 'aria-label': 'Set the day of the exam' }), kept ? button('No exam', () => { send('exam', n, ''); delete drafts.exam; }) : null),
@@ -221,10 +284,11 @@ const views = {
       left = el('div', { class: 'c', style: 'gap:18px' },
         el('h1', null, long(l.minutes) + (l.subject ? ' of ' + l.subject : '')),
         el('p', null, l.fish ? 'I earned ' + (l.fish === 1 ? 'a golden fish' : l.fish + ' golden fish') + (l.find >= 0 ? ' and found you something: ' + S.names[l.find].toLowerCase() + '.' : '.') : 'It counts for today. From 15 minutes on I earn a golden fish.'),
+        l.proud ? el('p', { style: 'font-weight:800' }, l.proud) : null,
         el('div', { class: 'r', style: 'gap:20px;align-items:flex-end' }, image(pics.sit, 'Your cat', 170), l.fish ? image(things.fish, 'A golden fish', 36) : null, l.find >= 0 ? image(things.finds[l.find], S.names[l.find], 52) : null),
         l.until ? el('div', { class: 'c', style: 'padding:14px 16px;border-radius:12px;background:var(--soft)' }, el('p', null, 'You last touched this ' + (S.system === 'Mac' ? 'Mac' : 'PC') + ' at ' + new Date(l.left).toTimeString().slice(0, 5) + '. Did you stop then?'), el('div', { class: 'r w' }, button('I stopped at ' + new Date(l.left).toTimeString().slice(0, 5) + ' (' + long(l.until) + ')', () => send('until')))) : null,
-        asks ? [el('h2', null, S.question), el('div', { class: 'r w' }, S.answers.map((a, i) => button(a, () => send('answer', i), i ? null : { class: 'b p' })))]
-          : S.plan && S.plan.more && S.rest ? null : el('div', { class: 'r w' }, button('Another round', () => { start(l.subject, l.goal); }, { class: 'b p' }), button('Pick something else', () => send('done'))),
+        asks ? [el('h2', null, S.question), el('div', { class: 'r w' }, S.answers.map((a, i) => button(a, (e) => { if (!i) hearts(e); send('answer', i); }, i ? null : { class: 'b p' })))]
+          : S.plan && S.plan.more && S.rest ? null : [l.reply ? el('p', { role: 'status', style: 'font-weight:700' }, l.reply) : null, el('div', { class: 'r w' }, button('Another round', () => { start(l.subject, l.goal); }, { class: 'b p' }), button('Pick something else', () => send('done')))],
         S.rest ? pause() : null);
     } else {
       left = el('div', { class: 'c', style: 'gap:18px' },
@@ -268,6 +332,9 @@ const views = {
     const weekly = () => { const all = S.room.goal * 60, sum = S.room.minutes; return el('div', { class: 'c' }, el('h2', null, 'This week, all of us'),
       all ? [el('div', { role: 'progressbar', 'aria-label': 'Goal for the week', 'aria-valuemin': 0, 'aria-valuemax': all, 'aria-valuenow': Math.min(all, sum), style: 'height:22px;border-radius:11px;background:var(--soft);overflow:hidden' }, el('div', { style: 'height:100%;border-radius:11px;background:' + (sum >= all ? '#3d8f86' : '#b03a36') + ';width:' + Math.min(100, sum / all * 100) + '%' })), el('p', null, long(sum) + ' of ' + S.room.goal + ' h together' + (sum >= all ? '. You all did it! Every cat found something.' : ''))] : el('p', { class: 'm' }, 'Choose how much you want to study together in a week. When you get there, every cat finds the same thing.'),
       el('div', { class: 'r w' }, el('label', { for: 'hours' }, 'Goal'), select('hours', [...new Set([0, 5, 10, 20, 30, 40, 60, 80, 100, 150, 200, S.room.goal])].sort((a, b) => a - b).map((h) => [h, h ? h + ' hours a week' : 'No goal']), S.room.goal, (v) => send('goal', v)), el('span', { class: 'm' }, 'The same for everybody'))); };
+    const spare = S.counts.map((n, i) => i).filter((i) => S.counts[i] > 1 && i < S.room.finds);
+    const parcel = (f) => el('div', { style: 'padding:12px 0 14px;border-bottom:1px solid var(--line)' }, el('div', { class: 'r', style: 'justify-content:space-between' }, el('span', { class: 'm' }, 'Which spare one is for ' + f.name + '? One of each stays with you.'), button('Cancel', () => { giving = null; draw(); })),
+      el('div', { class: 'finds', style: 'margin-top:8px' }, spare.map((i) => el('button', { 'aria-label': 'Give ' + f.name + ' this: ' + S.names[i], onclick: (e) => { hearts(e); giving = null; send('gift', f.login, i); draw(); } }, el('img', { src: things.finds[i], alt: '' }), S.names[i] + ' \u00d7 ' + S.counts[i]))));
     const run = (f) => Math.max(0, Math.floor((Date.now() - f.started) / 1000)), sum = (f) => f[board] + (busy(f) ? Math.floor(run(f) / 60) : 0);
     const today = day(S.today), monday = stamp(plus(today, -((today.getDay() + 6) % 7)));
     const mine = () => board === 'today' ? total(S.today, S.today) : total(monday, S.today);
@@ -277,19 +344,21 @@ const views = {
       S.on.includes('Shown') ? null : el('p', { class: 'm', style: 'margin-top:6px' }, 'Your friends don\u2019t see that you study. You can change that under Settings.'),
       S.room.newer ? el('div', { class: 'g', style: 'margin-top:20px;padding-bottom:22px;border-bottom:1px solid var(--line)' }, together(), weekly()) : el('p', { class: 'm', style: 'margin-top:6px' }, 'Your server is an older one. Once it is updated you can study together, and share a goal for the week.'),
       el('div', { class: 'g', style: 'margin-top:20px' },
-        el('div', null, all.length ? all.map((f) => el('div', { class: 'r', style: 'padding:12px 0;border-bottom:1px solid var(--line)' },
+        el('div', null, all.length ? all.map((f) => { const open = giving === f.login && f.treat && spare.length; return [el('div', { class: 'r', style: 'padding:12px 0' + (open ? '' : ';border-bottom:1px solid var(--line)') },
           el('div', { style: 'width:92px;height:84px;flex:none;display:flex;align-items:flex-end;justify-content:center' }, faces[f.face] ? el('img', { src: faces[f.face], alt: '', style: 'max-width:92px;max-height:84px' }) : null),
           el('div', { class: 'grow' }, el('strong', { style: 'overflow-wrap:anywhere' }, f.name), f.cat ? el('span', { class: 'm' }, ' and ' + f.cat) : null,
             el('div', { class: 'm', style: 'overflow-wrap:anywhere' }, busy(f) ? 'Studying' + (f.subject ? ' ' + f.subject : '') + (f.together ? ', with you' : '') : f.today ? long(f.today) + ' today' : 'Taking it easy'),
             busy(f) ? ticking(el('div', { class: 'n', style: 'font-weight:800;font-size:20px;line-height:1.2' }), () => clock(run(f))) : null),
-          el('div', { class: 'c', style: 'gap:6px' }, button(f.treat ? 'Send a treat' : 'Treat sent', () => { send('treat', f.login); say(f.name + (f.cat ? ' and ' + f.cat + ' get' : ' gets') + ' it in the next break.'); }, { disabled: !f.treat, 'aria-label': 'Send ' + f.name + ' a treat' }),
-            busy(f) ? null : button(f.nudge ? 'Nudge' : 'Nudged', () => { send('nudge', f.login); say(f.name + ' will hear a friendly meow.'); }, { disabled: !f.nudge, 'aria-label': 'Nudge ' + f.name })))) : el('p', null, 'Whoever looks after your server can make a link for each person. They show up here once they have used it.')),
+          el('div', { class: 'c', style: 'gap:6px' }, button(f.treat ? 'Send a treat' : 'Sent', () => { send('treat', f.login); say(f.name + (f.cat ? ' and ' + f.cat + ' get' : ' gets') + ' it in the next break.'); }, { disabled: !f.treat, 'aria-label': 'Send ' + f.name + ' a treat' }),
+            f.treat && spare.length ? button('Give a find', () => { giving = open ? null : f.login; draw(); }, { 'aria-expanded': String(!!open), 'aria-label': 'Give ' + f.name + ' a find' }) : null,
+            busy(f) ? null : button(f.nudge ? 'Nudge' : 'Nudged', () => { send('nudge', f.login); say(f.name + ' will hear a friendly meow.'); }, { disabled: !f.nudge, 'aria-label': 'Nudge ' + f.name }))), open ? parcel(f) : null]; }).flat() : el('p', null, 'Whoever looks after your server can make a link for each person. They show up here once they have used it.')),
         el('div', { class: 'c', style: 'gap:14px' }, el('div', { class: 'r w', style: 'justify-content:space-between' }, el('h2', null, 'Leaderboard'), el('div', { class: 'r', style: 'gap:6px' }, pick('Today', board === 'today', () => { board = 'today'; draw(); }), pick('This week', board === 'week', () => { board = 'week'; draw(); }))),
           places.length ? places.map(([n, m, now], i) => el('div', { class: 'c', style: 'gap:5px' }, el('div', { class: 'r', style: 'justify-content:space-between;min-height:28px' }, el('span', { class: 'r', style: 'gap:8px' }, el('strong', { style: 'overflow-wrap:anywhere' }, n), i ? null : image(things.crown, 'Most time', 24)), ticking(el('span', { class: 'n', style: 'font-weight:700' }), () => long(m()))),
             el('div', { style: 'height:16px;border-radius:5px;background:' + (i ? 'var(--off)' : '#b03a36') + ';width:' + Math.max(3, now / places[0][2] * 100) + '%' }))) : el('p', null, 'The first one to study ' + (board === 'today' ? 'today' : 'this week') + ' gets the crown.'))));
   },
 
   stats() {
+    if (card) return postcard();
     const today = day(S.today);
     let from, to, title;
     if (range === 'Day') { from = to = plus(today, back); title = back === 0 ? 'today' : back === -1 ? 'yesterday' : 'on ' + from.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' }); }
@@ -328,7 +397,7 @@ const views = {
       el('div', { class: 'r w', style: 'margin-top:24px;padding-top:18px;border-top:1px solid var(--line)' }, el('label', { for: 'plan', style: 'font-weight:700' }, 'Plan for the week'),
         select('plan', [0, 2, 3, 4, 5, 6, 7].map((n) => [n, n ? 'Study on ' + n + ' days' : 'No plan']), S.target, (v) => send('target', v)),
         S.target ? el('span', null, S.days + ' of ' + S.target + ' days so far' + (S.days >= S.target ? '. You did it!' : '. From 15 minutes on, a day counts.')) : null,
-        el('span', { class: 'grow' }), button('Save as a file\u2026', () => send('csv'), { disabled: !sessions.length, title: 'Everything you studied, for Excel or Google Sheets' })));
+        el('span', { class: 'grow' }), button('Make a postcard', () => { card = { back: range === 'Week' ? back : 0, subjects: true }; main.scrollTop = 0; draw(); }), button('Save as a file\u2026', () => send('csv'), { disabled: !sessions.length, title: 'Everything you studied, for Excel or Google Sheets' })));
   },
 
   play() {
@@ -342,13 +411,32 @@ const views = {
   },
 
   finds() {
-    const found = S.counts.filter(Boolean).length;
+    const found = S.counts.filter(Boolean).length, enough = S.spares >= S.price;
+    const some = (from, to) => el('div', { class: 'finds', style: 'margin-top:8px' }, S.counts.slice(from, to).map((n, k) => { const i = from + k; return el('button', { disabled: !n, onclick: () => send('find', i) }, el('img', { src: things.finds[i], alt: '' }), n ? S.names[i] + (n > 1 ? ' \u00d7 ' + n : '') : '???'); }));
+    const each = (S.counts.length - S.allYear) / S.seasons.length, from = ['December', 'March', 'June', 'September'], last = ['February', 'May', 'August', 'November'];
     return el('div', null, el('h1', null, found ? Cat() + ' found ' + found + ' of ' + S.counts.length + ' things' : 'Nothing found yet'),
       el('p', { class: 'm', style: 'margin-top:6px' }, found ? 'Click one, and ' + he() + ' puts it down next to ' + him() + '.' : He() + ' looks for them while you study, 15 minutes or more.'),
-      el('div', { class: 'finds', style: 'margin-top:20px' }, S.counts.map((n, i) => el('button', { disabled: !n, onclick: () => send('find', i) }, el('img', { src: things.finds[i], alt: '' }), n ? S.names[i] + (n > 1 ? ' \u00d7 ' + n : '') : '???'))),
+      el('h2', { style: 'margin-top:20px' }, 'All year'), some(0, S.allYear),
+      el('div', { class: 'g', style: 'margin-top:22px;gap:18px 40px' }, S.seasons.map((name, k) => [k, name]).sort(([a], [b]) => (a - S.season + 4) % 4 - (b - S.season + 4) % 4).map(([k, name]) => el('div', null, el('h2', null, name), el('p', { class: 'm' }, k === S.season ? 'To be found now, until the end of ' + last[k] : 'From ' + from[k] + ' on'), some(S.allYear + k * each, S.allYear + (k + 1) * each)))),
+      el('div', { class: 'box r w', style: 'margin-top:22px' }, el('div', { style: 'flex:1 1 260px' }, el('h2', null, 'Swap spare ones'), el('p', { class: 'm' }, S.price + ' spare ones become ' + (S.missing ? 'something ' + he() + ' hasn\u2019t found yet' : 'a golden fish') + '. One of each always stays. ' + (S.spares ? 'You have ' + S.spares + ' to spare.' : 'You have none to spare yet.'))),
+        button('Swap ' + S.price, (e) => { hearts(e); send('swap'); }, { disabled: !enough, class: enough ? 'b p' : 'b' })),
       el('div', { class: 'g', style: 'margin-top:26px;padding-top:22px;border-top:1px solid var(--line)' },
         el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Diary'), S.diary.map((l) => el('p', null, l + '.'))),
         el('div', { class: 'c' }, el('h2', null, 'Golden fish'), el('div', { class: 'r' }, image(things.fish, '', 32), el('span', { class: 'grow' }, S.fish ? S.fish + ' saved up' : 'None left. Every 25 minutes earn one.'), button('Give one', () => send('feed'), { disabled: !S.fish })))));
+  },
+
+  shop() {
+    const kinds = [['Yarn', 'Yarn', 'For when you play'], ['Cushion', 'Cushions', S.on.includes('Bed') ? 'In ' + his() + ' basket' : 'In ' + his() + ' basket, which you can put out under Settings'], ['Hat', 'Hats', 'They hang with the others under Looks']];
+    const ware = ([name, , price, have, on], i) => el('div', { class: 'ware' }, el('div', null, el('img', { src: things.shop[i], alt: '' })), el('strong', null, name),
+      have ? button(on ? 'In use' : 'Use', () => send('use', i), { disabled: on, 'aria-label': (on ? 'In use: ' : 'Use ') + name })
+        : el('button', { class: S.fish >= price ? 'b p' : 'b', disabled: S.fish < price, 'aria-label': 'Buy ' + name + ' for ' + price + ' fish', onclick: (e) => { hearts(e); send('buy', i); } }, price + ' fish'));
+    const next = S.proud * 60, way = (what, note) => el('div', { class: 'r row', style: 'min-height:44px' }, el('span', { class: 'grow' }, what), el('span', { class: 'm', style: 'text-align:end' }, note));
+    return el('div', null, el('div', { class: 'r w', style: 'justify-content:space-between' }, el('h1', null, 'Fish shop'), el('div', { class: 'r', style: 'gap:10px' }, image(things.fish, '', 30), el('strong', { class: 'n', style: 'font-size:22px' }, times(S.fish, 'golden fish').replace(/s$/, '')))),
+      kinds.map(([kind, title, note]) => el('section', { style: 'margin-top:22px' }, el('h2', null, title), el('p', { class: 'm' }, note), el('div', { class: 'wares' }, S.shop.map((w, i) => w[1] === kind ? ware(w, i) : null)))),
+      el('div', { class: 'g', style: 'margin-top:28px;padding-top:22px;border-top:1px solid var(--line)' },
+        el('div', null, el('h2', null, 'How to earn them'), way('Study for 15 minutes or more', '1, or 1 for every 25 minutes'), way('Finish what you wanted to', '1 more'), way('10, 25, 50, 100 hours, and every 50 after that', S.proudFish + ' each'), way('Swap spare finds when none are missing', '1'), way('Grow closer than best friends', '10 each time')),
+        el('div', { class: 'c' }, el('h2', null, Math.floor(S.worked / 60) + ' hours studied'), bar('Hours to the next golden fish', Math.min(S.worked, next), next, '#d99a26'), el('p', { class: 'm' }, long(Math.max(1, next - S.worked)) + ' to go until ' + S.proud + ' hours and ' + S.proudFish + ' golden fish.'),
+          el('p', { class: 'm', style: 'margin-top:8px' }, He() + ' also just likes to eat them.'), button('Give one', (e) => { hearts(e); send('feed'); }, { disabled: !S.fish, style: 'align-self:flex-start', 'aria-label': 'Give a golden fish' }))));
   },
 
   looks() {
@@ -362,8 +450,8 @@ const views = {
         S.on.includes('SecondCat') ? who('name2', 'Name of the second cat', S.name2, S.female2, 'female2') : null,
         el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.cats.map((c, i) => pick(c, S.cat === i, () => send('cat', i))), button('Add your own\u2026', () => send('folder')))),
         S.on.includes('SecondCat') ? el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Second cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.cats.map((c, i) => pick(c, S.cat2 === i, () => send('cat2', i))))) : null,
-        el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Hat'), el('div', { class: 'r w', style: 'gap:8px' }, S.hats.map((h, i) => pick(h, S.hat === i, () => send('hat', i)))), S.hats.length < 9 ? el('p', { class: 'm' }, 'Good friends get a ' + (S.hats.length < 8 ? 'bow, and later a crown.' : 'crown one day.')) : null),
-        S.on.includes('SecondCat') ? el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Hat of the second cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.hats.map((h, i) => pick(h, S.hat2 === i, () => send('hat2', i), { 'aria-label': h + ', second cat' })))) : null,
+        el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Hat'), el('div', { class: 'r w', style: 'gap:8px' }, S.hats.map((h, i) => h && pick(h, S.hat === i, () => send('hat', i)))), S.hats.includes(null) ? el('p', { class: 'm' }, [S.hats[8] ? '' : S.hats[7] ? 'Good friends get a crown one day.' : 'Good friends get a bow, and later a crown.', S.hats[9] && S.hats[10] ? '' : 'There are more in the fish shop.'].filter(Boolean).join(' ')) : null),
+        S.on.includes('SecondCat') ? el('div', { class: 'c', style: 'gap:8px' }, el('h2', null, 'Hat of the second cat'), el('div', { class: 'r w', style: 'gap:8px' }, S.hats.map((h, i) => h && pick(h, S.hat2 === i, () => send('hat2', i), { 'aria-label': h + ', second cat' })))) : null,
         el('div', { class: 'c', style: 'gap:8px' }, el('div', { class: 'r' }, el('label', { for: 'size', class: 'grow' }, el('h2', null, 'Size')), el('span', { class: 'n', id: 'percent' }, percent(S.size))),
           el('input', { type: 'range', id: 'size', min: S.sizes[0], max: S.sizes[2], value: S.size, 'aria-valuetext': percent(S.size), oninput: (e) => { send('size', e.target.value); document.getElementById('percent').textContent = percent(e.target.value); e.target.setAttribute('aria-valuetext', percent(e.target.value)); } }))));
   },
@@ -416,7 +504,7 @@ function draw() {
   const again = id ? document.getElementById(id) : what ? like(what)[nth] : null;
   if (again) { again.focus({ preventScroll: true }); if (typed != null) again.value = typed; if (from != null) again.setSelectionRange(from, to); }
 }
-function show(v) { if (!views[v]) return; if (view === 'welcome' && v !== view) send('welcomed'); view = v; catching = adding = false; fixing = removed = null; send('view', v); back = 0; main.scrollTop = 0; draw(); }
+function show(v) { if (!views[v]) return; if (view === 'welcome' && v !== view) send('welcomed'); view = v; catching = adding = false; fixing = removed = card = giving = null; send('view', v); back = 0; main.scrollTop = 0; draw(); }
 
 const UPDATES = { checking: 'Checking for updates…', latest: 'Up to date', ready: 'Update ready: close this window to get it', newer: 'A newer version is out', failed: "Couldn't check for updates" };
 /* These stay the same ones, so that news never takes the button away from under the mouse. */

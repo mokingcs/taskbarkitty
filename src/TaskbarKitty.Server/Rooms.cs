@@ -8,7 +8,7 @@ namespace TaskbarKitty
 {
     /// <summary>
     /// What everybody on this server sees of each other: a cat, whether it is studying, and for how long. Never what somebody wants to finish.
-    /// Also passes on treats and nudges, and one person's timer between their own PCs. Kept in a small file for each person.
+    /// Also passes on treats, nudges and finds, and one person's timer between their own PCs. Kept in a small file for each person.
     /// </summary>
     public sealed class Rooms
     {
@@ -23,7 +23,8 @@ namespace TaskbarKitty
             /// <summary>The timer that was started on a phone, and the hours that clock is ahead there. No PC has to be on for it.</summary>
             public string Phone; public int Offset;
             public DateTime Heard;                                  // from a PC with that timer
-            public readonly List<(string Id, string From, bool Nudge, DateTime At)> Gifts = new();
+            public readonly List<(string Id, string From, int What, DateTime At)> Gifts = new();
+            // What: 0 for a treat, 1 for a nudge, and from 2 on for the finds.
             public readonly Dictionary<string, DateTime> Gave = new();      // "to,nudge" and when
         }
 
@@ -49,7 +50,7 @@ namespace TaskbarKitty
                     else if (line.StartsWith("timer=")) p.Timer = TimerState.Read(line[6..]);
                     else if (line.StartsWith("rounds=")) p.Plan = Rounds.Read(line[7..]);
                     else if (line.StartsWith("phone=") && v.Length == 2 && int.TryParse(v[1], out int offset)) { p.Phone = v[0]; p.Offset = offset; }
-                    else if (line.StartsWith("gift=") && v.Length == 4 && Moment.Read(v[3], out var at)) p.Gifts.Add((v[0], v[1], v[2] == "1", at));
+                    else if (line.StartsWith("gift=") && v.Length == 4 && int.TryParse(v[2], out int what) && Moment.Read(v[3], out var at)) p.Gifts.Add((v[0], v[1], what, at));
                     else if (line.StartsWith("gave=") && v.Length == 3 && Moment.Read(v[2], out var when)) p.Gave[v[0] + "," + v[1]] = when;
                 }
             return all[name] = p;
@@ -62,7 +63,7 @@ namespace TaskbarKitty
             if (p.Timer != null) lines.Add("timer=" + p.Timer);
             if (p.Plan != null) lines.Add("rounds=" + p.Plan);
             if (p.Phone != null) lines.Add($"phone={p.Phone},{p.Offset}");
-            lines.AddRange(p.Gifts.Select(g => $"gift={g.Id},{g.From},{(g.Nudge ? 1 : 0)},{Moment.Write(g.At)}"));
+            lines.AddRange(p.Gifts.Select(g => $"gift={g.Id},{g.From},{g.What},{Moment.Write(g.At)}"));
             lines.AddRange(p.Gave.Select(g => $"gave={g.Key},{Moment.Write(g.Value)}"));
             Directory.CreateDirectory(folder);
             File.WriteAllLines(FileOf(name) + ".new", lines);
@@ -210,6 +211,7 @@ namespace TaskbarKitty
             {
                 var me = Of(name);
                 bool changed = false;
+                var gave = new List<string>();
                 SettleAll(utc);
                 foreach (string line in lines.Skip(1))
                 {
@@ -256,33 +258,43 @@ namespace TaskbarKitty
                         case "got": if (me.Gifts.RemoveAll(g => g.Id == value) > 0) changed = true; break;
                         case "give":
                             var p = value.Split(',');
-                            if (p.Length != 3 || !GoodId(p[0]) || p[2] is not ("0" or "1")) throw new FormatException("not a gift");
-                            bool nudge = p[2] == "1";
+                            if (p.Length != 3 || !GoodId(p[0]) || !Records.Number(p[2], out long what) || what >= 2 + Collection.Finds.Length) throw new FormatException("not a gift");
+                            bool nudge = what == 1;
+                            // The answer to an earlier letter got lost: it has been given already.
+                            if (what > 1 && p[1] != name && people.Names.Contains(p[1]) && people.StoreOf(p[1]).Get("g/" + p[0]) != null) { gave.Add(p[0]); break; }
                             if (p[1] == name || !people.Names.Contains(p[1]) || !May(me, p[1], nudge, utc)) break;
                             var to = Of(p[1]);
                             if (to.Card == null || to.Gifts.Count >= MostGifts || nudge && Busy(to, utc))        // never wakes somebody who is studying
                             {
                                 // Not a word about why, when they would rather not be seen.
-                                if (to.Card != null && people.StoreOf(p[1]).Hidden) { me.Gave[p[1] + "," + p[2]] = utc; changed = true; }
+                                if (to.Card != null && people.StoreOf(p[1]).Hidden) { me.Gave[p[1] + "," + (nudge ? 1 : 0)] = utc; changed = true; }
                                 break;
                             }
-                            to.Gifts.Add((p[0], name, nudge, utc));
+                            if (what > 1)
+                            {
+                                // Written down for both, so that it is with the one or with the other whatever becomes of their letters.
+                                people.StoreOf(p[1]).Put(new[] { KeyValuePair.Create("g/" + p[0], Records.Day(today) + "," + (what - 2)) });
+                                people.StoreOf(name).Put(new[] { KeyValuePair.Create("c/" + p[0] + "/swap" + (what - 2), "1") });
+                                gave.Add(p[0]);
+                            }
+                            to.Gifts.Add((p[0], name, (int)what, utc));
                             Save(p[1], to);
-                            me.Gave[p[1] + "," + p[2]] = utc; changed = true;
+                            me.Gave[p[1] + "," + (nudge ? 1 : 0)] = utc; changed = true;
                             break;
                     }
                 }
-                if (me.Gifts.RemoveAll(g => utc - g.At > (g.Nudge ? BetweenNudges : KeepTreat)) > 0) changed = true;
+                if (me.Gifts.RemoveAll(g => utc - g.At > (g.What == 1 ? BetweenNudges : KeepTreat)) > 0) changed = true;
                 if (changed) Save(name, me);
 
                 var s = new StringBuilder(Room.Hello).Append("\nme=").Append(name).Append('\n');
                 if (me.Timer != null) s.Append("timer=").Append(me.Timer).Append('\n');
                 if (me.Plan != null && me.Plan.Id == me.Timer?.Id) s.Append("rounds=").Append(me.Plan).Append('\n');
-                s.Append("level=").Append(Records.Level).Append('\n');
+                s.Append("level=").Append(Records.Level).Append("\nhats=").Append(Room.LastHat).Append("\nfinds=").Append(Collection.Finds.Length).Append('\n');
+                foreach (string id in gave) s.Append("gave=").Append(id).Append('\n');
                 parties.RemoveAll(x => utc > x.End);
                 foreach (var x in parties.Select(x => Seen(x, utc)).Where(x => x != null)) s.Append("together=").Append(x).Append('\n');
                 if (goal > 0) s.Append("goal=").Append(GoalNow(today)).Append('\n');
-                foreach (var g in me.Gifts) s.Append($"gift={g.Id},{g.From},{(g.Nudge ? 1 : 0)}\n");
+                foreach (var g in me.Gifts) s.Append($"gift={g.Id},{g.From},{g.What}\n");
                 foreach (string n in people.Names.ToList())
                 {
                     if (n == name) continue;

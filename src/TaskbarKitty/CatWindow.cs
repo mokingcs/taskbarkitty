@@ -225,7 +225,7 @@ namespace TaskbarKitty
             {
                 var on = Screen.FromPoint(bed.At);
                 double zoom = ScaleOn(on.Bounds);
-                bed.Settle(art.Render(box ? Thing.Box : Thing.Bed, 0, zoom), zoom, on, Native.TaskbarTop(on));
+                bed.Settle(art.Render(box ? Thing.Box : Thing.Bed, box ? 0 : CatArt.Cushion, zoom), zoom, on, Native.TaskbarTop(on));
                 // While she lies in it, the bed is part of her own picture.
                 bool used = !hidden && brain.InBed || second != null && !second.hidden && second.brain.InBed;
                 bed.Visible = !SentAway && !used && !FullscreenOn(on.Bounds, windows);

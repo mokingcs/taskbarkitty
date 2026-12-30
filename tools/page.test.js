@@ -69,6 +69,32 @@
 
     check(Object.keys(VIEWS).every((v) => { kitty.show(v); return !main.textContent.includes('[object'); }), 'shows no page half made');
 
+    // a postcard of the week
+    const rest = sessions; tell({ running: false, name: 'Loewie' }); kitty.show('stats');
+    find('Make a postcard').click(); check(main.querySelector('canvas').getAttribute('aria-label').startsWith('Postcard: ') && fits(), 'makes a postcard');
+    const drawn = async () => { await paint(); return sheet.toDataURL(); }, colourful = await drawn();
+    find('Show subjects').click(); const plain = await drawn(); check(plain !== colourful && find('Show subjects').getAttribute('aria-pressed') === 'false', 'with or without subjects');
+    const words = document.getElementById('greeting'); words.focus(); words.value = 'Hello <b>there</b>, exams are nearly over!!!'; words.dispatchEvent(new Event('input')); tell({ fish: 77 });
+    check(document.activeElement.id === 'greeting' && document.activeElement.value.startsWith('Hello <b>') && await drawn() !== plain, 'says what you type, and leaves your typing alone');
+    find('Copy the postcard').click(); for (let i = 0; i < 40 && !last().startsWith('postcard'); i++) await new Promise((r) => setTimeout(r, 50));
+    check(last().startsWith('postcard\ncopy\niVBOR'), 'copies it'); find('Save as a picture\u2026').click(); for (let i = 0; i < 40 && !last().startsWith('postcard\nsave'); i++) await new Promise((r) => setTimeout(r, 50));
+    check(last().startsWith('postcard\nsave\niVBOR'), 'and saves it');
+    kitty.sessions([]); check(main.querySelector('canvas').getAttribute('aria-label').includes('a quiet week'), 'a week without studying is a quiet one'); kitty.sessions(rest);
+    find('Back to stats').click(); check(!main.querySelector('canvas') && find('Make a postcard'), 'and goes back');
+
+    // finds of each season, spare ones, and the shop
+    tell({ counts: S.counts.map((n, i) => i === 0 ? 4 : i === 12 ? 1 : 0), spares: 3, season: 0, missing: 13 }); kitty.show('finds');
+    check([...main.querySelectorAll('h2')].slice(0, 5).map((e) => e.textContent).join() === 'All year,Winter,Spring,Summer,Autumn' && main.textContent.includes('found 2 of 24') && fits(), 'finds go by season, this one first');
+    check([...main.querySelectorAll('.finds button')].filter((b) => !b.disabled).length === 2 && main.textContent.includes('hasn\u2019t found yet'), 'and what is missing stays a secret');
+    find('Swap 3').click(); check(last() === 'swap', 'swaps spare ones'); tell({ spares: 2, missing: 0 }); check(find('Swap 3').disabled && main.textContent.includes('become a golden fish'), 'not when there are too few');
+    const shelf = S.shop; tell({ fish: 5, shop: shelf.map((w) => [w[0], w[1], w[2], w[2] === 0, w[2] === 0]) }); kitty.show('shop');
+    check(main.querySelectorAll('.ware').length === shelf.length && things.shop.length === shelf.length && things.shop.every((p) => p.startsWith('data:')) && fits(), 'the shop has a picture of everything');
+    check(find('Buy Rainbow yarn for 15 fish').disabled && !find('Buy Blue yarn for 5 fish').disabled, 'sells what you have fish for');
+    find('Buy Blue yarn for 5 fish').click(); check(last() === 'buy\n1', 'buys'); tell({ shop: S.shop.map((w, i) => i === 1 ? [w[0], w[1], w[2], true, false] : w) }); find('Use Blue yarn').click(); check(last() === 'use\n1', 'and uses it');
+    tell({ hats: S.hats.map((h, i) => i > 6 ? null : h) }); kitty.show('looks'); check(main.textContent.includes('more in the fish shop') && !main.textContent.includes('null') && !find('Crown'), 'hats you don\u2019t have yet are not there');
+    tell({ running: false, question: null, rest: 0, last: { minutes: 30, fish: 1, find: 13, goal: 'x', subject: 'Maths', reply: 'You finished <b>x</b>', proud: '10 hours of Maths!' } }); kitty.show('timer');
+    check(main.textContent.includes('You finished <b>x</b>') && main.textContent.includes('10 hours of Maths!') && fits(), 'says something nice when you finish'); tell({ last: null });
+
     // the first time
     const usual = { name: S.name, subjects: S.subjects, room: S.room };
     tell({ welcome: true, name: '', subjects: [], running: false });
@@ -88,6 +114,10 @@
     kitty.show('friends');
     check(last() === 'view\nfriends' && main.querySelector('h1').textContent === '2 friends are studying' && main.querySelectorAll('main img').length >= 4, 'shows your friends and their cats');
     find('Send Sam a treat').click(); check(last() === 'treat\nsam', 'sends a treat');
+    tell({ counts: S.counts.map((n, i) => i === 3 ? 2 : i === 4 ? 1 : i === 12 ? 5 : 0), room: { ...S.room, finds: 12 } });
+    find('Give Alex a find').click(); check(main.querySelectorAll('.finds button').length === 1 && main.textContent.includes('Acorn \u00d7 2') && fits(), 'offers the spare finds that the server knows');
+    find('Give Alex this: Acorn').click(); check(last() === 'gift\nalex\n3' && !main.querySelector('.finds'), 'gives one to a friend');
+    tell({ room: { ...S.room, finds: 0 } }); check(!find('Give Alex a find'), 'but not through an older server'); tell({ room: { ...S.room, finds: 24 } });
     find('Nudge Alex').click(); check(last() === 'nudge\nalex' && !find('Nudge Sam'), 'nudges, but nobody who is studying');
     find('This week').click();
     check(main.textContent.includes('Matt (you)') && main.querySelectorAll('img[alt="Most time"]').length === 1, 'has a leaderboard with one crown');

@@ -11,9 +11,12 @@ namespace TaskbarKitty
     /// <summary>Counts what happens in a day, and how close the two of you have become. She never likes you less for being away.</summary>
     public sealed class Diary
     {
-        /// <summary>Points needed for each step. At most a day's worth is counted, so the last one takes three weeks.</summary>
-        static readonly int[] Steps = { 0, 15, 60, 150, 300 };
-        static readonly string[] Bonds = { "Still getting to know you", "Getting used to you", "Friends with you", "Good friends with you", "Best friends with you" };
+        /// <summary>Points needed for each step. At most a day's worth is counted, so best friends takes three weeks, and the last one a hundred days.</summary>
+        static readonly int[] Steps = { 0, 15, 60, 150, 300, Again, 2 * Again };
+        static readonly string[] Bonds = { "Still getting to know you", "Getting used to you", "Friends with you", "Good friends with you", "Best friends with you", "Inseparable from you", "Family" };
+        /// <summary>Every time you reach this many points more, there is a present of golden fish. That never ends.</summary>
+        const int Again = 750, Present = 10;
+        public static int Presents(int points) { return points / Again * Present; }
         const int MostADay = 15, MostPets = 5;
 
         public bool Female;
@@ -37,13 +40,13 @@ namespace TaskbarKitty
             if (int.TryParse(d[4], out int s)) asleep = s;
         }
 
-        /// <summary>0 for a new cat, up to 4 for best friends.</summary>
+        /// <summary>0 for a new cat, 4 for best friends, up to 6.</summary>
         public int Bond { get { int points = journal.Total("points"); return Steps.Count(s => points >= s) - 1; } }
 
         public string BondName { get { return Bonds[Bond]; } }
         public int Points { get { return journal.Total("points"); } }
-        /// <summary>The points where this step began, and where the next one does, or 0 after the last.</summary>
-        public int[] Step { get { int b = Bond; return new[] { Steps[b], b + 1 < Steps.Length ? Steps[b + 1] : 0 }; } }
+        /// <summary>The points where this step began, and where the next one does. After the last step it is the next present.</summary>
+        public int[] Step { get { int b = Bond, p = Points; return b + 1 == Steps.Length ? new[] { p / Again * Again, (p / Again + 1) * Again } : new[] { Steps[b], Steps[b + 1] }; } }
         /// <summary>Today, on this PC.</summary>
         public int Pets { get { return pets; } }
         public int Treats { get { return treats; } }
@@ -53,7 +56,7 @@ namespace TaskbarKitty
         public string Note(Deed what, DateTime today, int times = 1)
         {
             Turn(today);
-            int before = Bond, worth = what == Deed.Ate ? 2 : what == Deed.Feasted ? 4 : what == Deed.Studied ? 3 * times : 1;
+            int before = Bond, had = Presents(Points), worth = what == Deed.Ate ? 2 : what == Deed.Feasted ? 4 : what == Deed.Studied ? 3 * times : 1;
             if (what == Deed.Petted) { if (++pets > MostPets) worth = 0; }
             else if (what == Deed.Ate || what == Deed.Feasted) treats++;
             else if (what == Deed.Played) games++;
@@ -62,8 +65,9 @@ namespace TaskbarKitty
             worth = Math.Min(worth, MostADay - earned);
             if (worth > 0) { earned += worth; journal.Add("points", worth); }
             Save();
-            if (Bond == before) return null;
-            return Bonds[Bond] + "!" + (Bond == BowAt ? (Female ? " She" : " He") + " has a new hat for you to try: a bow." : Bond == CrownAt ? (Female ? " She" : " He") + " has a new hat for you to try: a crown." : "");
+            string present = Presents(Points) == had ? "" : " There is a present for you: " + Present + " golden fish.";
+            if (Bond == before) return present == "" ? null : present.Substring(1);
+            return Bonds[Bond] + "!" + present + (Bond == BowAt ? (Female ? " She" : " He") + " has a new hat for you to try: a bow." : Bond == CrownAt ? (Female ? " She" : " He") + " has a new hat for you to try: a crown." : "");
         }
 
         /// <param name="sleeping">She is asleep where you could see her.</param>

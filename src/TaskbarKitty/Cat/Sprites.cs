@@ -14,7 +14,10 @@ namespace TaskbarKitty
         public readonly int X, Y, W, H;
         /// <summary>On the sheet every cat shares, not on her own.</summary>
         public readonly bool Shared;
-        public Part(int x, int y, int w, int h, bool shared = false) { X = x; Y = y; W = w; H = h; Shared = shared; }
+        /// <summary>What the red cloth on it becomes, as red, green and blue in full light, or null to leave it red.</summary>
+        public readonly float[] Cloth;
+        public Part(int x, int y, int w, int h, bool shared = false, float[] cloth = null) { X = x; Y = y; W = w; H = h; Shared = shared; Cloth = cloth; }
+        public Part In(float[] cloth) { return new Part(X, Y, W, H, Shared, cloth); }
     }
 
     /// <summary>The sprite sheet. Reads an 8-bit RGBA PNG without any Windows code, so she can be previewed anywhere.</summary>
@@ -52,9 +55,16 @@ namespace TaskbarKitty
             Scarf = new Part(0, 684, 140, 104, true),
             Bow = new Part(150, 684, 104, 64, true),
             Crown = new Part(260, 684, 100, 72, true),
-            GoldenFish = new Part(0, 792, 64, 40, true);
+            GoldenFish = new Part(0, 792, 64, 40, true),
+            Wreath = new Part(0, 1042, 124, 56, true),
+            Cap = new Part(150, 1042, 150, 90, true);
         /// <summary>In the order of the <see cref="Collection"/>.</summary>
-        public static readonly Part[] Finds = Enumerable.Range(0, 12).Select(i => new Part(66 + i % 6 * 62, 792 + i / 6 * 62, 60, 60, true)).ToArray();
+        public static readonly Part[] Finds = Enumerable.Range(0, 24).Select(i => new Part(66 + i % 6 * 62, 792 + i / 6 * 62, 60, 60, true)).ToArray();
+
+        // red, blue, green, purple, golden
+        static readonly float[][] cloths = { null, new[] { .36f, .56f, .84f }, new[] { .42f, .68f, .42f }, new[] { .62f, .46f, .80f }, new[] { .96f, .76f, .30f } };
+        /// <summary>The two halves of the bed, by the colour of the cushion.</summary>
+        public static readonly Part[] BedBacks = cloths.Select(BedBack.In).ToArray(), BedFronts = cloths.Select(BedFront.In).ToArray();
 
         static Sprites props;
         public static Sprites Props
@@ -250,7 +260,10 @@ namespace TaskbarKitty
                     if (sx < 0 || sy < 0 || sx >= p.W || sy >= p.H) continue;
                     float k = (i == 0 ? 1 - u : u) * (j == 0 ? 1 - v : v);
                     int o = ((p.Y + sy) * w + p.X + sx) * 4;
-                    r += px[o] * k; g += px[o + 1] * k; b += px[o + 2] * k; a += px[o + 3] * k;
+                    float red = px[o], green = px[o + 1], blue = px[o + 2];
+                    // The cloth is as green as it is blue, and the wicker isn't.
+                    if (p.Cloth != null && red > 1.8f * green && green < 1.3f * blue) { float light = red / .83f; red = Math.Min(1, light * p.Cloth[0]); green = Math.Min(1, light * p.Cloth[1]); blue = Math.Min(1, light * p.Cloth[2]); }
+                    r += red * k; g += green * k; b += blue * k; a += px[o + 3] * k;
                 }
         }
     }

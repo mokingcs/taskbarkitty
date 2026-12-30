@@ -104,6 +104,34 @@ namespace TaskbarKitty
             }
         }
 
+        void SavePicture(string name, byte[] png)
+        {
+            using (var ask = new SaveFileDialog { FileName = name, Filter = "Picture (*.png)|*.png", DefaultExt = "png" })
+            {
+                if (ask.ShowDialog(window) != DialogResult.OK) return;
+                try { File.WriteAllBytes(ask.FileName, png); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say("I couldn't save that. " + e.Message); }
+            }
+        }
+
+        static bool CopyPicture(byte[] png)
+        {
+            try
+            {
+                using (var bytes = new MemoryStream(png))
+                using (var picture = new Bitmap(bytes))
+                using (var plain = new MemoryStream(png))
+                {
+                    var data = new DataObject();
+                    data.SetData("PNG", false, plain);              // some programs take only this one, others only a bitmap
+                    data.SetImage(picture);
+                    Clipboard.SetDataObject(data, true, 5, 100);
+                }
+                return true;
+            }
+            catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException || e is ArgumentException) { return false; }
+        }
+
         // ---- the keys that work in any program ----
 
         Shortcut keys;
@@ -166,6 +194,8 @@ namespace TaskbarKitty
             public void Play(string game) { at.Play(game); }
             public bool DecimalComma { get { return System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator == ","; } }
             // Not from inside the page's own message: it would wait for the answer.
+            public void SavePicture(string name, byte[] png) { at.BeginInvoke((Action)(() => at.SavePicture(name, png))); }
+            public bool CopyPicture(byte[] png) { return CatWindow.CopyPicture(png); }
             public void Save(string name, string text) { at.BeginInvoke((Action)(() => at.Save(name, text))); }
             public Shortcut Keys { get { return at.keys; } }
             public string UseKeys(Shortcut keys) { return at.UseKeys(keys); }

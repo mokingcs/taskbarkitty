@@ -17,9 +17,11 @@ namespace TaskbarKitty
         long wall;                  // the window she is heading up, 0 when none
         int wallSide;               // 1 when the wall is on her right, -1 on her left
         double stillFor, lastMouseX, lastMouseY, pounceRest = 10, coveredFor, lastLaserX, laserStill;
-        enum Plan { None, Groom, Nap, Chase, Come, Greet }
+        enum Plan { None, Groom, Nap, Chase, Come, Greet, Celebrate }
         Plan plan;                  // what she is on her way to the other cat, or to you, for
         bool running;
+        int laps;                   // how often she still runs to and fro
+        double home;                // around where
         double toBed;               // how long she will stay in the bed she is walking to, 0 when she isn't
         bool peek;                  // she only wants to sit in it
         bool outing;                // you sent her on this walk
@@ -155,7 +157,7 @@ namespace TaskbarKitty
             if (Pose == Pose.Walk)
             {
                 targetX = Clamp(targetX, minX, maxX);
-                double step = (!Calm && (running || Toy != null || !double.IsNaN(LaserX)) ? 44 : 22) * scale * dt;
+                double step = (!Calm && (running || Toy != null || !double.IsNaN(LaserX)) ? plan == Plan.Celebrate ? 66 : 44 : 22) * scale * dt;
                 if (Math.Abs(targetX - X) > step) X += targetX > X ? step : -step;
                 else
                 {
@@ -429,6 +431,25 @@ namespace TaskbarKitty
             return true;
         }
 
+        /// <summary>Something went well: she runs to and fro, and is happy. A calm cat is only happy.</summary>
+        /// <returns>False when she is busy: try again later.</returns>
+        public bool Celebrate()
+        {
+            if (ground == null || InAir || Pose == Pose.Stretch || Pose == Pose.Meow || Pose == Pose.Eat || Pose == Pose.Happy || Pose == Pose.Crouch) return false;
+            Forget();
+            if (Calm) { Enter(Pose.Happy, 5); return true; }
+            home = X; laps = 4;
+            Dash();
+            return true;
+        }
+
+        void Dash()
+        {
+            double half = CatArt.W * lastScale / 2, to = laps == 1 ? home : home + (laps % 2 == 0 ? 60 : -60) * lastScale;
+            WalkTo(Clamp(to, ground.Left - half, ground.Right - half));
+            plan = Plan.Celebrate; running = true;
+        }
+
         /// <summary>The time is up: she wakes, stretches and tells you.</summary>
         public void Wake()
         {
@@ -467,6 +488,7 @@ namespace TaskbarKitty
         {
             var what = plan;
             Forget();
+            if (what == Plan.Celebrate) { if (--laps > 0) Dash(); else Enter(Pose.Happy, 4); return; }
             if (what == Plan.Come || what == Plan.Greet)
             {
                 if (!double.IsNaN(MouseX)) FaceLeft = MouseX < X + CatArt.W * scale / 2;

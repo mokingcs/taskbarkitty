@@ -57,10 +57,11 @@ He looks for a new release on GitHub shortly after he starts and every few hours
 | --- | --- |
 | **Timer** | Your subjects, each with today's time, a to-do list and the date of the exam. See [Studying](#studying). |
 | **Friendship** | How close you and your cat are, what you did together, and the treats you and your friends sent each other. See [You and your cat](#you-and-your-cat). |
-| **Friends** | Who else on your server is studying, studying together, a goal for the week, a leaderboard, and treats to send. See [Friends](#friends). |
-| **Stats** | What you studied by day, week or month, sessions to put right, a plan for the week, and **Save as a file** for Excel or Google Sheets. |
+| **Friends** | Who else on your server is studying, studying together, a goal for the week, a leaderboard, and treats and finds to send. See [Friends](#friends). |
+| **Stats** | What you studied by day, week or month, sessions to put right, a plan for the week, a postcard of your week, and **Save as a file** for Excel or Google Sheets. |
 | **Play** | Pet him, feed him and play with him, also with only the keyboard. |
-| **Finds and diary** | The twelve things he can find for you, the golden fish you have earned, and how his days were. |
+| **Finds and diary** | The things he can find for you, all year and in each season, swapping the spare ones, and how his days were. |
+| **Fish shop** | Yarn, cushions and hats for your golden fish. See [Golden fish and finds](#golden-fish-and-finds). |
 | **Looks** | The cat's name, male or female, one of five coats or a cat of your own, hat, and a slider for the size. A second cat has a coat and a hat of its own. |
 | **Settings** | A basket or a cardboard box, a second cat, a calm cat that doesn't run, climb or pounce, a keyboard shortcut to start and stop, sounds, rain, a fire or purring while you study, whether friends see you study, quiet times, clothes for the weather, updates and your server. |
 
@@ -74,7 +75,7 @@ Add your subjects under **Timer**, and press play next to one. The **Stopwatch**
 
 When you stop, or the time is up:
 
-- the cat asks if you finished what you wanted to: yes, partly or not yet.
+- the cat asks if you finished what you wanted to: yes, partly or not yet. For a yes he runs around for joy, and a session of 15 minutes or more earns one more golden fish.
 - from 15 minutes on you earn a golden fish, with one for every 25 minutes, and get something the cat found: a button, a feather, or with luck something rare.
 - there is a break of 5 minutes, or 10 after 50 minutes of work, in which the cat wants to play.
 
@@ -86,9 +87,17 @@ Forgot to stop? If you hadn't touched the PC for a while, he offers the time you
 
 **Stats** > **Plan for the week** is for a number of days, not a streak. A day with 15 minutes counts, and the week that goes as planned brings you a find you don't have yet, the rarest first. You never hear about a day you missed.
 
+**Stats** > **Make a postcard** draws your week with your cat on it, and with whatever he found this season. Choose what he says and whether your subjects show, and copy it into a chat or save it as a picture. It is made on your PC and goes nowhere by itself. What you wanted to finish is never on it.
+
+## Golden fish and finds
+
+Golden fish come from studying: one from 15 minutes on and one for every 25 minutes, one more when you finish what you wanted to, and three more at 10, 25, 50 and 100 hours and every 50 hours after that. What you did before counts too. Give them to him to eat, after which he runs around, or spend them in the **Fish shop**: yarn in other colours, cushions for his basket, a flower wreath and a graduate's cap. What you buy is yours for good, on all your PCs.
+
+He finds twelve things all year round, and three more in each season: look for the snowflake before the end of February. Three spare ones can be swapped for something he hasn't found yet, or for a golden fish when nothing is missing. One of each always stays.
+
 ## You and your cat
 
-**Friendship** shows how close the two of you are and how far it is to the next step. It counts the treats, golden fish, pets and games you gave him. Treats, pets and games are counted from the first version that has this page.
+**Friendship** shows how close the two of you are and how far it is to the next step. After best friends there are two more steps, and ten golden fish every time you get that much closer again. It counts the treats, golden fish, pets and games you gave him. Treats, pets and games are counted from the first version that has this page.
 
 Switch on **Look after him**, there or under **Settings**, and he gets hungry, bored and cuddly while you are at the PC. He asks once when he needs something. He also has three wishes a day, and when all three come true he finds you something. It pauses while you study or are away, and you never lose anything by it. It is off until you want it.
 
@@ -102,7 +111,7 @@ With a [server](#your-own-server) you can study together. Paste your link under 
 - a leaderboard for today and for this week, with a crown for the most time
 - up to four of their cats, asleep on your taskbar near the clock while their people study. Rest the mouse on one to see whose it is. **Settings** > **Friends' cats come over** switches that off.
 
-**Send a treat** and their cat gets it in the next break. **Nudge** somebody who isn't studying, once an hour at most, and their cat meows at them.
+**Send a treat** and their cat gets it in the next break. **Give a find** sends one of your spare ones instead; the last one of a kind always stays with you, and so does one that can't be delivered. This needs a server that is up to date. A friend with an older version of the app sees a treat, and the find is there once they update. **Nudge** somebody who isn't studying, once an hour at most, and their cat meows at them.
 
 **Study together**: choose how long, and everybody gets a message and can join. It starts after two minutes, with the same time and the same break for everybody, and your cats lie close together. Leaving early is fine.
 
