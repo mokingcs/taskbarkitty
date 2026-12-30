@@ -29,6 +29,9 @@ namespace TaskbarKitty
 
         public Pose Pose { get; private set; }
         public double Time { get; private set; }
+        int fast = 1;               // how many times her walking speed she goes
+        /// <summary>What she looks like: a walk in a hurry is a run.</summary>
+        public Pose Look { get { return Pose == Pose.Walk && fast > 1 ? Pose.Run : Pose; } }
         public bool FaceLeft { get; private set; }
         /// <summary>Left edge of the cat, and the line her paws are on.</summary>
         public double X, Feet;
@@ -74,6 +77,7 @@ namespace TaskbarKitty
         public void Update(double dt, IReadOnlyList<Ledge> ledges, double scale)
         {
             Time += dt;
+            fast = 1;
             pounceRest -= dt;
             lastScale = scale;
             if (Pose == Pose.Held) return;
@@ -109,7 +113,7 @@ namespace TaskbarKitty
                     Launch();                       // no time to crouch with nothing underfoot
                     return;
                 }
-                vx = Pose == Pose.Walk ? (FaceLeft ? -22 : 22) * scale : 0;
+                vx = Pose == Pose.Walk ? (FaceLeft ? -1 : 1) * CatArt.WalkSpeed * scale : 0;
                 vy = 0; ground = null; hopping = false; Forget();
                 Enter(Pose.Fall, 0);
                 return;
@@ -157,7 +161,9 @@ namespace TaskbarKitty
             if (Pose == Pose.Walk)
             {
                 targetX = Clamp(targetX, minX, maxX);
-                double step = (!Calm && (running || Toy != null || !double.IsNaN(LaserX)) ? plan == Plan.Celebrate ? 66 : 44 : 22) * scale * dt;
+                fast = !Calm && (running || Toy != null || !double.IsNaN(LaserX)) ? plan == Plan.Celebrate ? 3 : 2 : 1;
+                double step = fast * CatArt.WalkSpeed * scale * dt;
+                Time += (fast - 1) * dt;            // her legs keep up when she runs
                 if (Math.Abs(targetX - X) > step) X += targetX > X ? step : -step;
                 else
                 {

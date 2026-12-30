@@ -406,7 +406,7 @@ namespace TaskbarKitty
         void Draw(int w, int h)
         {
             int x = (int)Math.Round(brain.X), y = (int)Math.Round(brain.Feet) - h;
-            uint[] px = art.Render(brain.Pose, brain.Time, brain.FaceLeft, Worn(first == null ? hat : hat2), scale, Who, mind.Weather.Wear);
+            uint[] px = art.Render(brain.Look, brain.Time, brain.FaceLeft, Worn(first == null ? hat : hat2), scale, Who, mind.Weather.Wear);
             if (px == shown && x == shownX && y == shownY) return;      // the same picture in the same place
             shown = px; shownX = x; shownY = y;
 
